@@ -136,7 +136,9 @@ order as the list (`orderPetAnimations`) and wrap around, for pets you have and
 for gallery pets. The **Outfits** panel beside it owns what the pet wears.
 For catalog pets the header also has a small **Rate** button that opens the five
 paws in a popover; one click saves the rating, and only then does it ask what
-stands out. **What {name} can do** lists everything the pet can show in plain
+stands out. A gallery pet has the paws in its About panel, where that question opens
+in a card floating over the page, so rating moves nothing; the mood beside the paws
+shows the picked tags and opens the card again. **What {name} can do** lists everything the pet can show in plain
 groups: just hanging out (idle variants), walking (including `held` while
 dragged, when declared), when you click (`greet`), games (fetch), reactions
 (`acknowledge`, `celebrate`, `error`, plus optional `eat` and `petted`), while busy

@@ -2331,7 +2331,7 @@ button.cc-creator.is-compact:hover {
 }
 
 .cc-rate-popover.cc-popover[popover] {
-  width: 336px;
+  width: 440px;
   padding: 16px;
   border: 1px solid var(--cc-overlay-line);
   border-radius: 14px;
@@ -2377,14 +2377,53 @@ button.cc-creator.is-compact:hover {
 .cc-rating-input {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 17px;
 }
 
 .cc-rating-mood {
   color: var(--cc-ink-2);
+  font: inherit;
   font-size: 13px;
   font-weight: 600;
   white-space: nowrap;
+}
+
+button.cc-rating-mood {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  height: 28px;
+  margin-left: -9px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
+}
+
+button.cc-rating-mood > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+button.cc-rating-mood:hover,
+button.cc-rating-mood[aria-expanded="true"] {
+  border-color: var(--cc-line);
+  background: var(--cc-surface-2);
+}
+
+.cc-rating-mood svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: var(--cc-accent-ink);
+}
+
+.cc-rating-mood .cc-rating-mood-open {
+  width: 14px;
+  height: 14px;
+  color: var(--cc-muted);
 }
 
 .cc-rating-paws {
@@ -2470,7 +2509,11 @@ button.cc-creator.is-compact:hover {
 .cc-rating-vibes {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
+}
+
+/* Under the paws in the same card; on its own it needs no divider. */
+.cc-rating-main + .cc-rating-vibes {
   padding-top: 14px;
   border-top: 1px solid var(--cc-line);
 }
@@ -2484,9 +2527,10 @@ button.cc-creator.is-compact:hover {
   font-size: 13px;
 }
 
+/* Equal columns, so a chip never moves its neighbors when its count appears. */
 .cc-vibe-row {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
 
@@ -2494,10 +2538,11 @@ button.cc-creator.is-compact:hover {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 30px;
-  padding: 0 12px;
+  min-width: 0;
+  min-height: 32px;
+  padding: 0 11px;
   border: 0;
-  border-radius: 999px;
+  border-radius: 9px;
   background: var(--cc-control);
   color: var(--cc-ink);
   font: inherit;
@@ -2531,7 +2576,14 @@ body.theme-dark .cc-vibe-chip.is-selected {
   cursor: default;
 }
 
+.cc-vibe-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .cc-vibe-count {
+  margin-left: auto;
   font-variant-numeric: tabular-nums;
   opacity: 0.7;
 }

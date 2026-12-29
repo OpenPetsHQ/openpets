@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
+  IconChevronDown,
   IconCode,
   IconCoffee,
   IconMoodSmile,
@@ -17,6 +18,7 @@ import {
   type PetRatingTagId,
 } from "../../../pets/pet-rating-contract.js";
 import { PawScore, pawScoreSteps } from "../components/PawScore.js";
+import { useAnchoredPopover } from "../hooks/useAnchoredPopover.js";
 import type { PetDetailTranslate } from "./pet-detail-types.js";
 
 const vibeTagMeta: Readonly<Record<PetRatingTagId, { readonly labelKey: string; readonly icon: React.ReactNode }>> = {
@@ -45,31 +47,56 @@ export type RatePet = (paws: number | null, tags: readonly PetRatingTagId[]) => 
 /**
  * Rate a pet with one click on five paws. What others gave sits under the
  * title; the "what stands out" tags only appear once the user has rated,
- * because they are saved with the rating.
+ * because they are saved with the rating. On a page they open in a card above
+ * it (`floatingTags`), so rating never moves anything around it.
  */
 export function PetRatingPanel({
   petName,
   stats,
   userRating,
+  floatingTags = false,
   onRate,
   t,
 }: {
   readonly petName: string;
   readonly stats?: CatalogPetInsights | null;
   readonly userRating?: PersistedPetRating | null;
+  readonly floatingTags?: boolean;
   readonly onRate: RatePet;
   readonly t: PetDetailTranslate;
 }) {
   const [hoveredPaws, setHoveredPaws] = useState<number | null>(null);
   const [celebrating, setCelebrating] = useState(false);
+  const [tagsOpen, setTagsOpen] = useState(false);
   const celebrationTimer = useRef<number | undefined>(undefined);
+  const inputRef = useRef<HTMLDivElement | null>(null);
+  const tagsButtonRef = useRef<HTMLButtonElement | null>(null);
+  const tagsPopoverRef = useRef<HTMLDivElement | null>(null);
   const myPaws = userRating?.paws ?? 0;
   const myTags = userRating?.tags ?? [];
   const shownPaws = hoveredPaws ?? myPaws;
+  const mood = shownPaws > 0 ? t(moodLabelKeys[shownPaws - 1]) : "";
+  const tagsQuestion = t("cc.pet.rating.vibesLabel", { max: maxPetRatingTags });
+
+  function closeTags(): void {
+    if (tagsPopoverRef.current?.contains(document.activeElement)) tagsButtonRef.current?.focus();
+    setTagsOpen(false);
+  }
+
+  useAnchoredPopover({
+    open: floatingTags && tagsOpen && myPaws > 0,
+    onClose: closeTags,
+    triggerRef: inputRef,
+    popoverRef: tagsPopoverRef,
+    placement: "bottom-start",
+    offset: 6,
+    returnFocusOnEscape: false,
+  });
 
   useEffect(() => () => window.clearTimeout(celebrationTimer.current), []);
 
   function ratePaws(paws: number): void {
+    setTagsOpen(true);
     if (paws === myPaws) return;
     onRate(paws, myTags);
     window.clearTimeout(celebrationTimer.current);
@@ -79,12 +106,29 @@ export function PetRatingPanel({
     }
   }
 
+  function clearRating(): void {
+    closeTags();
+    onRate(null, []);
+  }
+
   function toggleTag(tag: PetRatingTagId): void {
     const nextTags = myTags.includes(tag)
       ? myTags.filter((candidate) => candidate !== tag)
       : [...myTags, tag];
     if (nextTags.length <= maxPetRatingTags) onRate(myPaws, nextTags);
   }
+
+  const tagPicker = myPaws > 0 && (
+    <div className="cc-rating-vibes">
+      <div className="cc-rating-vibes-head">
+        <span>{tagsQuestion}</span>
+        <button type="button" className="cc-link-button" onClick={clearRating}>
+          {t("cc.pet.rating.clear")}
+        </button>
+      </div>
+      <VibeTags stats={stats} selected={myTags} onToggle={toggleTag} t={t} />
+    </div>
+  );
 
   return (
     <section className="cc-rating" aria-label={t("cc.pet.rating.sectionLabel", { name: petName })}>
@@ -94,7 +138,7 @@ export function PetRatingPanel({
           <CommunityScore stats={stats} t={t} />
         </div>
 
-        <div className="cc-rating-input">
+        <div ref={inputRef} className="cc-rating-input">
           <div className="cc-rating-paws" onPointerLeave={() => setHoveredPaws(null)}>
             {pawScoreSteps.map((paws) => {
               const label = t("cc.pet.rating.ariaValue", { paws });
@@ -123,23 +167,28 @@ export function PetRatingPanel({
               </span>
             )}
           </div>
-          <span className="cc-rating-mood" role="status">
-            {shownPaws > 0 ? t(moodLabelKeys[shownPaws - 1]) : ""}
-          </span>
+          {floatingTags && myPaws > 0 ? (
+            <button
+              ref={tagsButtonRef}
+              type="button"
+              className="cc-rating-mood"
+              aria-expanded={tagsOpen}
+              title={tagsQuestion}
+              onClick={() => setTagsOpen((current) => !current)}
+            >
+              <span role="status">{mood}</span>
+              {myTags.map((tag) => <React.Fragment key={tag}>{vibeTagMeta[tag].icon}</React.Fragment>)}
+              <IconChevronDown className="cc-rating-mood-open" aria-hidden="true" />
+            </button>
+          ) : (
+            <span className="cc-rating-mood" role="status">{mood}</span>
+          )}
         </div>
       </div>
 
-      {myPaws > 0 && (
-        <div className="cc-rating-vibes">
-          <div className="cc-rating-vibes-head">
-            <span>{t("cc.pet.rating.vibesLabel", { max: maxPetRatingTags })}</span>
-            <button type="button" className="cc-link-button" onClick={() => onRate(null, [])}>
-              {t("cc.pet.rating.clear")}
-            </button>
-          </div>
-          <VibeTags stats={stats} selected={myTags} onToggle={toggleTag} t={t} />
-        </div>
-      )}
+      {floatingTags
+        ? <div ref={tagsPopoverRef} popover="manual" className="cc-popover cc-rate-popover">{tagPicker}</div>
+        : tagPicker}
     </section>
   );
 }
@@ -192,7 +241,7 @@ function VibeTags({ stats, selected, onToggle, t }: {
             onClick={() => onToggle(tag)}
           >
             {meta.icon}
-            <span>{t(meta.labelKey)}</span>
+            <span className="cc-vibe-label">{t(meta.labelKey)}</span>
             {count > 0 && <span className="cc-vibe-count">{count}</span>}
           </button>
         );

@@ -147,6 +147,7 @@ export function AboutPanel({
             petName={pet.displayName}
             stats={stats}
             userRating={pet.userRating}
+            floatingTags
             onRate={onRatePet}
             t={t}
           />
