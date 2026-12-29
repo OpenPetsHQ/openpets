@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 
 import { findBlinkFrame } from "../../src/preload/pet/classic-sleep-face.js";
 import { locatePetHead } from "../../src/preload/pet/pet-head-anchor.js";
+import { createHeadLine } from "../../src/preload/pet/pet-head-line.js";
 import { createRubGesture } from "../../src/preload/pet/pet-rub-gesture.js";
 import { selectStandingSign, type PetFeelingsInput } from "../../src/preload/pet/pet-sign-selection.js";
 
@@ -84,6 +85,47 @@ describe("head position", () => {
       region: { x: 0, y: 0, width: 10, height: 10 },
       rect: { left: 0, top: 0, width: 10, height: 10 },
     }), null);
+  });
+});
+
+describe("resting on the head", () => {
+  const stepMs = 80;
+
+  /** Follows a head that is at each of the given heights for one step. */
+  const restingHeights = (headHeights: readonly number[], pushedByJumps = true): number[] => {
+    const line = createHeadLine({ pushedByJumps, settleMs: 900 });
+    return headHeights.map((headHeight, index) => line.follow({ headHeight, petHeight: 100, atMs: index * stepMs }));
+  };
+  const hold = (headHeight: number, durationMs: number): number[] => {
+    return new Array<number>(Math.ceil(durationMs / stepMs)).fill(headHeight);
+  };
+
+  const jump = [100, 110, 125, 130, 125, 110];
+
+  it("stays still while the pet breathes", () => {
+    const breathing = [100, 98, 96, 95, 96, 98, 100];
+    const heights = restingHeights([...breathing, ...breathing, ...hold(95, 3_000)]);
+    assert.deepEqual([...new Set(heights)], [100]);
+  });
+
+  it("never lets a jumping pet run into a bubble, and comes back down after the landing", () => {
+    const heights = restingHeights([...jump, ...hold(100, 2_000)]);
+    jump.forEach((headHeight, index) => assert.ok(heights[index]! >= headHeight, `covered at ${headHeight}`));
+    assert.equal(heights[jump.length], 130, "the bubble does not drop the moment the pet lands");
+    assert.ok(heights.at(-1)! <= 106, `still at ${heights.at(-1)}`);
+  });
+
+  it("keeps a chat box still while the pet jumps", () => {
+    const heights = restingHeights([...jump, ...hold(100, 2_000)], false);
+    assert.deepEqual([...new Set(heights)], [100]);
+  });
+
+  it("follows a pet that lies down and gets up again", () => {
+    for (const pushedByJumps of [true, false]) {
+      const heights = restingHeights([...hold(100, 500), ...hold(60, 2_000), ...hold(100, 2_000)], pushedByJumps);
+      assert.ok(heights.includes(60));
+      assert.equal(heights.at(-1), 100);
+    }
   });
 });
 

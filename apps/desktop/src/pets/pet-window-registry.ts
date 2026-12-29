@@ -104,6 +104,8 @@ export interface PetWindowRecord {
   shapeState?: PetWindowShapeState;
   /** Where the pet's signs currently draw; Linux clips drawing outside its shape. */
   signArea?: PetShapeRectangle;
+  /** Where the pet document put its speech bubble or chat: distance from the window bottom (DIP). */
+  measuredOverlayBottom?: number;
   measuredPinnedHud?: { readonly lift: number; readonly hudHeight?: number };
   bodyState?: ReturnType<typeof createPetBodyState>;
   fetchObservers?: Set<() => void>;

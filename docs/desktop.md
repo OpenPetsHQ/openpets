@@ -450,9 +450,10 @@ history. Submitting a turn hands off response rendering directly to the pet spee
 
 When full history is explicitly opened via the transcript affordance, the carrier window expands to
 420×640 using bijective coordinate transforms from `default-pet-chat-geometry.ts` that
-preserve the pet's on-screen anchor point. The attached chat panel is anchored directly above
-the scaled pet sprite with a 10px gap, growing upward from 220px to 500px as content changes
-while the pet remains stationary at the bottom. Non-pinned floating speech bubbles and quick
+preserve the pet's on-screen anchor point. The attached chat panel rests right above the
+pet's head (see [Position](#speech-bubble-look-size-and-duration)), growing upward from 220px to 500px as content
+changes while the pet remains stationary at the bottom. It gets shorter when a large pet
+leaves less room, so its header never leaves the window. Non-pinned floating speech bubbles and quick
 launcher buttons are suppressed while full chat is open; pinned HUD bubbles remain visible and
 lift both chat surfaces with the pet, regardless of HUD scale.
 
@@ -469,7 +470,8 @@ states. The rects handed to `setShape()` are DIP (logical) pixels, which Electro
 physical pixels internally; they must not be pre-multiplied by the display scaleFactor,
 which double-scales the mask and clipped the pet's top at fractional scales (#238).
 The mask also clips drawing, so the pet document reports where its signs draw
-(`openpets:pet-sign-area`) and the mask includes that box while they show.
+(`openpets:pet-sign-area`) and where its speech bubble or chat rests
+(`openpets:pet-overlay-bottom`), and the mask includes both while they show.
 Focus semantics are handled separately by `shouldPetWindowBeFocusable()` in
 `wayland-backend.ts`: X11/XWayland pet windows (the default under the forced
 `--ozone-platform=x11`, see above) are always created focusable, because some X11 window
@@ -783,6 +785,20 @@ its name to `bubbleStyleOptions`, one block to the stylesheet, and its label.
 Two things never follow the look, so they stay recognizable: status icon colors,
 and requests that need an answer (`.is-reviewable`, such as permission prompts).
 Those keep the plain font for the request and fixed Allow and Deny colors.
+
+**Position.** There is no position setting: the bubble rests right above the head
+the pet is showing. Artwork frames have a different amount of empty space above
+every pet and pose, so the frame height alone would leave the bubble floating.
+`preload/pet/pet-overlay-placement.ts` finds the head in the current frame while a
+bubble shows and sets `--pet-overlay-line`; until the artwork can be read, the
+position from `pet-window-styles.ts` applies. A jumping head pushes the bubble up
+at once, and the bubble comes back down about a second after the pet settles, so
+breathing never moves it (`pet-head-line.ts`). Near the top of the pet window a
+tall bubble may cover the ears, never the face.
+
+The compact composer, the chat panel and the check-in card rest on the same line,
+but hold still while the pet jumps, because people type in them. They only move
+once the pet has lain down or got up.
 
 The fonts are bundled in `assets/fonts` with their licenses and declared in
 `assets/pet-bubble-fonts.css`. Characters a font lacks fall back to another

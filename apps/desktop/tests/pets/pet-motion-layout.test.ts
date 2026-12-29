@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { calculateMotionLayout, type MotionLayoutInput } from "../../src/pets/pet-motion-layout.js";
 import { calculatePetInteractiveShape } from "../../src/pets/pet-window-shape.js";
-import { defaultPetSprite } from "@open-pets/pet-format/animation";
 
 function input(width: number, height: number, x: number, y: number, requestedScale = 0.75): MotionLayoutInput {
   return { geometry: { width, height, pixelsPerUnit: 1, footAnchor: { x, y } }, requestedScale, windowWidth: 340, windowHeight: 420, hitboxBottomInset: 0, hitPadding: 8, flipped: false };
@@ -84,21 +83,19 @@ test("native input shape covers both fitted hitbox and shifted body after expans
   }
 });
 
-test("Motion bubble and compact composer masks follow the committed document scale", () => {
-  const layout = calculateMotionLayout(input(1280, 1280, 640, 640));
+test("Motion bubble and compact composer masks follow the committed document layout", () => {
+  const base = input(600, 641, 320, 617, 0.5);
+  const layout = calculateMotionLayout({ ...base, geometry: { ...base.geometry, pixelsPerUnit: 2.4639 } });
   const common = {
-    windowWidth: 340, windowHeight: 420, spriteWidth: 1280, spriteHeight: 1280,
-    scale: 0.75, motionDocumentScale: 0.75, motionLayout: layout,
+    windowWidth: 340, windowHeight: 420, spriteWidth: 600, spriteHeight: 641,
+    scale: 0.5, motionDocumentBodyHeight: layout.bodyBounds.height, motionLayout: layout,
   };
-  const overlayHeight = Math.ceil(defaultPetSprite.frameHeight * 0.75);
-  const bubbleBottom = 22 + overlayHeight + 8;
+  const overlayHeight = Math.ceil(layout.bodyBounds.height);
   const bubble = calculatePetInteractiveShape({ ...common, hasBubble: true }).shape.at(-1)!;
-  assert.equal(bubble.y, 420 - bubbleBottom - 156);
-  assert.ok(bubble.y <= 80 && bubble.y + bubble.height >= 230);
+  assert.equal(bubble.y, 420 - (22 + overlayHeight + 8) - 156);
 
   const composer = calculatePetInteractiveShape({ ...common, hasBubble: false, isCompactOpen: true }).compactComposer!;
   assert.equal(composer.y, 420 - (22 + overlayHeight + 18) - 152);
-  assert.ok(composer.y <= 80 && composer.y + composer.height >= 200);
 });
 
 test("live Motion scale overrides change body bounds but not document overlay masks", () => {
@@ -108,7 +105,7 @@ test("live Motion scale overrides change body bounds but not document overlay ma
   const overridden = calculateMotionLayout({ ...base, geometry, requestedScale: 2 });
   const common = {
     windowWidth: 340, windowHeight: 420, spriteWidth: 600, spriteHeight: 641,
-    scale: 0.35, motionDocumentScale: 0.35,
+    scale: 0.35, motionDocumentBodyHeight: committed.bodyBounds.height,
   };
   assert.notEqual(committed.bodyBounds.height, overridden.bodyBounds.height);
   for (const overlay of [{ hasBubble: true }, { hasBubble: false, isCompactOpen: true }, { hasBubble: false, isExpanded: true }]) {

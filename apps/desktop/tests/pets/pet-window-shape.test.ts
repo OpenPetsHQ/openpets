@@ -305,4 +305,23 @@ assert.equal(getPetWindowSpriteBottomInset(true, 1.25), 98);
   assert.ok(oversized.shape.every((rect) => isRectangleContained(rect, window)), "the region stays inside the window");
 }
 
+// The renderer rests bubbles and chats on the pet's head, so the clickable region must follow them.
+{
+  const pet = {
+    windowWidth: defaultPetWindowSize.width,
+    windowHeight: defaultPetWindowSize.height,
+    spriteWidth: 192,
+    spriteHeight: 208,
+    scale: 0.5,
+    hasBubble: false,
+  };
+  const measuredOverlayBottom = 60;
+  for (const open of [{ hasBubble: true }, { isCompactOpen: true }, { isExpanded: true, panelHeight: 300 }]) {
+    const overlay = calculatePetInteractiveShape({ ...pet, ...open, measuredOverlayBottom }).shape.at(-1)!;
+    assert.equal(overlay.y + overlay.height, pet.windowHeight - measuredOverlayBottom);
+  }
+  const bubble = calculatePetInteractiveShape({ ...pet, hasBubble: true, measuredOverlayBottom }).shape.at(-1)!;
+  assert.equal(bubble.height, getBubbleMaxHeight(false), "the tallest bubble stays clickable");
+}
+
 console.log("pet-window-shape tests passed.");

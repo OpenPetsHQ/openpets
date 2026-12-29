@@ -22,6 +22,7 @@ export function ensureRendererLayoutListeners(): void {
   if (rendererLayoutListenersInstalled) return;
   rendererLayoutListenersInstalled = true;
   installSignAreaListener();
+  installOverlayBottomListener();
   ipcMain.on("openpets:pet-pinned-hud-layout", (event, payload: unknown) => {
     const senderWindow = BrowserWindow.fromWebContents(event.sender);
     if (!senderWindow || senderWindow.isDestroyed() || !trackedPetWindows.has(senderWindow)) return;
@@ -61,6 +62,16 @@ function installSignAreaListener(): void {
     const senderWindow = BrowserWindow.fromWebContents(event.sender);
     if (!senderWindow || senderWindow.isDestroyed() || !trackedPetWindows.has(senderWindow)) return;
     ensurePetWindowRecord(senderWindow).signArea = readSignArea(payload);
+    refreshLinuxPetWindowShape(senderWindow);
+  });
+}
+
+function installOverlayBottomListener(): void {
+  ipcMain.on("openpets:pet-overlay-bottom", (event, bottom: unknown) => {
+    const senderWindow = BrowserWindow.fromWebContents(event.sender);
+    if (!senderWindow || senderWindow.isDestroyed() || !trackedPetWindows.has(senderWindow)) return;
+    if (typeof bottom !== "number" || !Number.isFinite(bottom)) return;
+    ensurePetWindowRecord(senderWindow).measuredOverlayBottom = bottom;
     refreshLinuxPetWindowShape(senderWindow);
   });
 }
@@ -138,7 +149,7 @@ export function applyLinuxPetWindowShape(
     spriteHeight: record.spriteGeometry?.height ?? defaultPetSprite.frameHeight,
     scale,
     motionLayout: currentMotionLayout(window),
-    motionDocumentScale: record.motionLayout?.input.requestedScale,
+    motionDocumentBodyHeight: record.motionLayout?.bodyBounds.height,
     hasBubble,
     hasPinned,
     hudScale,
@@ -148,6 +159,7 @@ export function applyLinuxPetWindowShape(
     bubbleTextScale: preferences.bubbleTextScale,
     bubbleHasMedia: hasMediaBubble,
     bubbleIsReviewable: hasReviewableBubble,
+    measuredOverlayBottom: record.measuredOverlayBottom,
     signArea: record.signArea,
     isExpanded,
     isCompactOpen: !isExpanded && panelState === "compact-chat",
@@ -180,7 +192,7 @@ export function applyLinuxPetWindowShapeWithExpansion(
     spriteHeight: record?.spriteGeometry?.height ?? defaultPetSprite.frameHeight,
     scale,
     motionLayout: currentMotionLayout(window),
-    motionDocumentScale: record?.motionLayout?.input.requestedScale,
+    motionDocumentBodyHeight: record?.motionLayout?.bodyBounds.height,
     hasPinned,
     hasBubble: false,
     hudScale,
@@ -188,6 +200,7 @@ export function applyLinuxPetWindowShapeWithExpansion(
     measuredPinnedHudHeight: measuredPinned?.hudHeight,
     isExpanded,
     isCompactOpen: !isExpanded && isCompactOpen,
+    measuredOverlayBottom: record?.measuredOverlayBottom,
     signArea: record?.signArea,
     isSessionOpen: getPetWindowSurfacePort().getCarrierPanelState(window) === "expanded-session",
     panelHeight,

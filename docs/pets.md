@@ -280,7 +280,7 @@ default falls back to the built-in pet.
   Assistant chat panel (`default-pet-chat.ts`).
 
 The primary carrier's compact composer and expanded chat are main-process-owned
-states. In expanded chat, the panel anchors 10px directly above the pet sprite and
+states. In expanded chat, the panel rests right above the pet's head and
 grows upward as content changes while the pet remains stationary at the bottom.
 Unpinned floating bubbles are suppressed during full chat, while assistant activity
 and reaction animations continue on the pet sprite without duplicating speech text.

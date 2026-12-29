@@ -4,7 +4,6 @@ import {
   defaultPetChatPanelLayout,
 } from "./default-pet-chat-geometry.js";
 import type { MotionLayout } from "./pet-motion-layout.js";
-import { defaultPetSprite } from "@open-pets/pet-format/animation";
 
 export type PetShapeRectangle = {
   readonly x: number;
@@ -20,8 +19,8 @@ export type PetInteractiveShapeOptions = {
   readonly spriteHeight: number;
   readonly scale: number;
   readonly motionLayout?: MotionLayout;
-  /** Scale used to generate the committed document's overlay CSS, not a live sprite override. */
-  readonly motionDocumentScale?: number;
+  /** Body height the committed document's overlay CSS was built with, not a live sprite override. */
+  readonly motionDocumentBodyHeight?: number;
   readonly hasBubble: boolean;
   readonly hasPinned?: boolean;
   readonly hudScale?: number;
@@ -36,6 +35,8 @@ export type PetInteractiveShapeOptions = {
   /** The transient bubble shows a media preview, which can be larger than a text bubble. */
   readonly bubbleHasMedia?: boolean;
   readonly bubbleIsReviewable?: boolean;
+  /** Where the renderer put the bubble or chat (DIP from the window bottom), once it has found the pet's head. */
+  readonly measuredOverlayBottom?: number;
   /** Where the signs above or beside the pet currently draw, in window coordinates (DIP). */
   readonly signArea?: PetShapeRectangle;
   readonly isExpanded?: boolean;
@@ -45,7 +46,6 @@ export type PetInteractiveShapeOptions = {
   readonly panelWidth?: number;
   readonly panelHeight?: number;
   readonly panelTop?: number;
-  readonly panelBottom?: number;
 };
 
 export type PetInteractiveShape = {
@@ -136,9 +136,7 @@ export function getPetWindowSpriteBottomInset(hasPinned: boolean, hudScale = 1):
 export function calculatePetInteractiveShape(options: PetInteractiveShapeOptions): PetInteractiveShape {
   const scaledWidth = Math.ceil(options.motionLayout?.bodyBounds.width ?? options.spriteWidth * options.scale);
   const scaledHeight = Math.ceil(options.motionLayout?.bodyBounds.height ?? options.spriteHeight * options.scale);
-  const overlayHeight = options.motionLayout
-    ? Math.ceil(defaultPetSprite.frameHeight * (options.motionDocumentScale ?? options.scale))
-    : scaledHeight;
+  const overlayHeight = Math.ceil(options.motionDocumentBodyHeight ?? scaledHeight);
   const measuredLift = typeof options.measuredPinnedLift === "number" && Number.isFinite(options.measuredPinnedLift)
     ? Math.max(0, Math.min(200, Math.round(options.measuredPinnedLift)))
     : undefined;
@@ -200,7 +198,7 @@ export function calculatePetInteractiveShape(options: PetInteractiveShapeOptions
   if (options.isExpanded) {
     const width = options.panelWidth ?? defaultPanelWidth;
     const height = options.panelHeight ?? defaultPanelHeight;
-    const panelBottom = options.panelBottom ?? calculateChatPanelBottom(overlayHeight, petBottom, defaultPetChatPanelLayout.gap, pinnedLift);
+    const panelBottom = options.measuredOverlayBottom ?? calculateChatPanelBottom(overlayHeight, petBottom, defaultPetChatPanelLayout.gap, pinnedLift);
     const y = options.panelTop !== undefined
       ? options.panelTop
       : calculateChatPanelY(options.windowHeight, height, panelBottom);
@@ -214,7 +212,7 @@ export function calculatePetInteractiveShape(options: PetInteractiveShapeOptions
   } else if (options.isCompactOpen) {
     const width = Math.min(compactComposerGeometry.maxWidth, Math.max(0, options.windowWidth - compactComposerGeometry.horizontalInset * 2));
     const height = Math.min(compactComposerGeometry.maxHeight, options.windowHeight);
-    const compactComposerBottom = Math.ceil(petBottom + overlayHeight + compactComposerGeometry.bottomGap) + pinnedLift;
+    const compactComposerBottom = options.measuredOverlayBottom ?? Math.ceil(petBottom + overlayHeight + compactComposerGeometry.bottomGap) + pinnedLift;
     compactComposer = {
       x: Math.round((options.windowWidth - width) / 2),
       y: options.windowHeight - compactComposerBottom - height,
@@ -225,9 +223,10 @@ export function calculatePetInteractiveShape(options: PetInteractiveShapeOptions
   }
 
   if (options.hasBubble && !options.isExpanded && !options.isCompactOpen) {
-    const bubbleBottom = Math.ceil(petBottom + overlayHeight + 8) + pinnedLift;
+    const stylesheetBottom = Math.ceil(petBottom + overlayHeight + 8) + pinnedLift;
+    const bubbleBottom = options.measuredOverlayBottom ?? stylesheetBottom;
     const hasMedia = options.bubbleHasMedia === true;
-    const bubbleScale = getEffectiveBubbleScale(options.bubbleScale ?? 1, options.windowWidth, options.windowHeight, bubbleBottom, hasMedia, options.bubbleTextScale);
+    const bubbleScale = getEffectiveBubbleScale(options.bubbleScale ?? 1, options.windowWidth, options.windowHeight, stylesheetBottom, hasMedia, options.bubbleTextScale);
     const maxHeight = options.bubbleIsReviewable
       ? Math.min(options.windowHeight * 0.72, 520)
       : getBubbleMaxHeight(hasMedia, options.bubbleTextScale);

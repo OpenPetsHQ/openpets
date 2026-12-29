@@ -1,12 +1,12 @@
 html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: transparent; user-select: none; -webkit-font-smoothing: antialiased; }
 html { color: #172033; }
 body { -webkit-app-region: no-drag; pointer-events: none; }
-.stage { width: 100%; height: 100%; position: relative; box-sizing: border-box; overflow: visible; --bubble-scale: var(--pet-bubble-scale); --bubble-lift: 0px; }
+.stage { width: 100%; height: 100%; position: relative; box-sizing: border-box; overflow: visible; --bubble-scale: var(--pet-bubble-scale); --bubble-lift: 0px; --bubble-bottom: var(--pet-overlay-line, calc(var(--pet-bubble-bottom) + var(--bubble-lift))); }
 .stage.has-pinned { --bubble-scale: var(--pet-pinned-bubble-scale); --bubble-lift: var(--pinned-hud-lift); }
 .stage .bubble {
   --bubble-max-height: var(--pet-bubble-max-height);
   /* Height left above the pet, before the bubble is scaled. */
-  --bubble-room: calc(max(56px, 100vh - var(--pet-bubble-bottom) - var(--bubble-lift) - 4px) / var(--bubble-scale));
+  --bubble-room: calc(max(56px, 100vh - var(--bubble-bottom) - 4px) / var(--bubble-scale));
 }
 .stage .bubble.has-media { --bubble-scale: var(--pet-media-bubble-scale); --bubble-max-height: var(--pet-media-bubble-max-height); }
 .stage.has-pinned .bubble.has-media { --bubble-scale: var(--pet-pinned-media-bubble-scale); }
@@ -109,7 +109,9 @@ html[data-pet-alpha-transparent="true"] .pet-shell { -webkit-app-region: no-drag
 .stage .bubble {
   position: absolute;
   left: 50%;
-  bottom: calc(var(--pet-bubble-bottom) + var(--bubble-lift));
+  /* The preload keeps --pet-overlay-line right above the pet's head. */
+  bottom: var(--bubble-bottom);
+  transition: bottom 160ms cubic-bezier(0.2, 0, 0, 1);
   z-index: 4;
   max-width: 220px;
   max-height: calc(min(var(--bubble-max-height), var(--bubble-room)) - var(--b-overhang, 0px));
@@ -140,14 +142,15 @@ html[data-pet-alpha-transparent="true"] .pet-shell { -webkit-app-region: no-drag
 }
 @keyframes pinned-bubble-in { from { opacity: 0; transform: translateX(-50%) translateY(4px) scale(var(--pet-hud-scale-in)); } to { opacity: 1; transform: translateX(-50%) translateY(0) scale(var(--pet-hud-scale)); } }
 .stage.has-pinned .pet-hitbox { bottom: calc(var(--pet-hitbox-bottom) + var(--pinned-hud-lift)); }
-.stage.has-pinned ~ .openpets-compact-composer { bottom: calc(var(--pet-compact-composer-bottom) + var(--pinned-hud-lift)); }
+.stage.has-pinned ~ .openpets-compact-composer { bottom: var(--pet-overlay-line, calc(var(--pet-compact-composer-bottom) + var(--pinned-hud-lift))); }
 .stage.has-pinned ~ .openpets-chat-panel,
-.stage.has-pinned ~ .openpets-check-in-panel { bottom: calc(var(--pet-chat-panel-bottom) + var(--pinned-hud-lift)); }
+.stage.has-pinned ~ .openpets-check-in-panel { bottom: var(--pet-overlay-line, calc(var(--pet-chat-panel-bottom) + var(--pinned-hud-lift))); }
 /* --- In-Pet Compact Composer --- */
 .openpets-compact-composer {
   position: absolute;
   left: 50%;
-  bottom: var(--pet-compact-composer-bottom);
+  bottom: var(--pet-overlay-line, var(--pet-compact-composer-bottom));
+  transition: bottom 160ms cubic-bezier(0.2, 0, 0, 1);
   transform: translateX(-50%);
    width: calc(100% - var(--pet-compact-composer-inset-x2));
    max-width: var(--pet-compact-composer-max-width);
@@ -346,13 +349,14 @@ html[data-check-in-expanded="true"] .bubble:not(.is-pinned) {
 /* --- In-Pet Attached Chat Panel --- */
 .openpets-chat-panel {
   position: absolute;
-  bottom: var(--pet-chat-panel-bottom);
+  bottom: var(--pet-overlay-line, var(--pet-chat-panel-bottom));
+  transition: bottom 160ms cubic-bezier(0.2, 0, 0, 1);
   left: 50%;
   transform: translateX(-50%);
   transform-origin: 50% 100%;
   width: var(--pet-chat-panel-width);
   min-height: var(--pet-chat-panel-min-height);
-  max-height: var(--pet-chat-panel-max-height);
+  max-height: min(var(--pet-chat-panel-max-height), calc(100vh - var(--pet-overlay-line, var(--pet-chat-panel-bottom)) - 4px));
   height: fit-content;
   z-index: 100;
   box-sizing: border-box;
@@ -886,13 +890,14 @@ html[data-chat-expanded="true"] .openpets-chat-panel {
 /* --- In-Pet Manager Check-in Panel --- */
 .openpets-check-in-panel {
   position: absolute;
-  bottom: var(--pet-chat-panel-bottom);
+  bottom: var(--pet-overlay-line, var(--pet-chat-panel-bottom));
+  transition: bottom 160ms cubic-bezier(0.2, 0, 0, 1);
   left: 50%;
   transform: translateX(-50%);
   transform-origin: 50% 100%;
   width: var(--pet-chat-panel-width);
   min-height: 0;
-  max-height: 520px;
+  max-height: min(520px, calc(100vh - var(--pet-overlay-line, var(--pet-chat-panel-bottom)) - 4px));
   height: fit-content;
   z-index: 100;
   box-sizing: border-box;
@@ -1289,6 +1294,7 @@ html[data-pet-happy] .pet-shell { transform-origin: 50% 100%; animation: pet-snu
   50% { opacity: 0.95; }
 }
 @media (prefers-reduced-motion: reduce) {
+  .stage .bubble, .openpets-compact-composer, .openpets-chat-panel, .openpets-check-in-panel { transition: none; }
   .sprite, .installed-sprite, .bubble, .bubble-status-icon::before,
   .openpets-talk-button.is-active, .openpets-talk-button.is-processing,
   html[data-pet-asleep] .pet-shell, html[data-pet-happy] .pet-shell,
