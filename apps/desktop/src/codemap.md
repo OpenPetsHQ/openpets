@@ -215,7 +215,7 @@ main.ts → initializePluginService(options).start()
 ├── plugin-diagnostics.ts records plugin errors/quota/settings blocks for inspector/health UI
 ├── plugin-runtime.ts reloads enabled manifests
 │   ├── declarative runtime schedules timer triggers
-│   ├── plugin-js-host.ts starts hidden sandboxed BrowserWindow hosts for JavaScript plugins
+│   ├── plugin-js-host.ts starts hidden sandboxed BrowserWindow hosts for JavaScript plugins, kept off the network by plugin-window-network.ts
 │   └── plugin-sdk-bridge.ts dispatches namespaced SDK routes
 │       ├── plugin-sdk-audio.ts/plugin-voice.ts → renderer/OS playback, MiniMax speech synthesis, and one-shot voice surfaces
 │       │   ├── voice-capture.ts/voice-capture-electron.ts → bounded microphone ownership, cleanup, and lifecycle diagnostics
@@ -537,6 +537,7 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `plugin-i18n.ts`: Plugin locale catalog loader and `$t:`/`ctx.t()` resolver with English fallback.
 - `plugin-oauth.ts`: Host-mediated OAuth/PKCE flow and token session lifecycle for plugins, validating requested scopes against the shared provider scope rules enforced with manifest-declared approvals in `plugin-sdk-bridge.ts`.
 - `plugin-panels.ts`: Sandboxed plugin panel BrowserWindow coordinator and message bridge.
+- `plugin-window-network.ts`: Keeps plugin host and panel windows off the network (including WebRTC) so `ctx.net` is the only way out.
 - `plugin-pet-registry.ts`: Registry for default and plugin-spawned pets, including lifecycle and SDK targeting.
 - `plugin-platform-settings.ts`: Global plugin-platform settings for audio, voice, speech, microphone, quiet hours, and independent provider profiles/selections; versioned migration/quarantine; host-owned atomic profile/credential/role saves and redacted-header add/replace/delete patches; no legacy `ai` object is read.
 - `provider-contract.ts`: Pure canonical provider adapter definitions, typed adapter-specific profiles (including native ElevenLabs Scribe STT), role support, credential policies, default auth, and preset catalog owned by the host and exposed through the renderer contract.

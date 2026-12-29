@@ -9,6 +9,7 @@ import { debug, info, warn } from "../shared/logger.js";
 import { logPluginDiagnostic, truncatePluginConsoleMessage } from "./plugin-diagnostics.js";
 import { isUnderPath } from "./plugin-manifest-reader.js";
 import type { PluginPanelHostHandle } from "./plugin-sdk-bridge.js";
+import { blockDirectPluginNetwork } from "./plugin-window-network.js";
 import { createHardenedBrowserWindow } from "../shared/window-factory.js";
 
 /**
@@ -101,6 +102,7 @@ export async function openPluginPanel(options: OpenPluginPanelOptions): Promise<
   });
 
   debug("plugin", "panel loading", { pluginId: options.pluginId, panel: panelLabel });
+  await blockDirectPluginNetwork(panelSession, window.webContents);
   await window.loadFile(realPanel);
   window.show();
   info("plugin", "panel opened", { pluginId: options.pluginId });

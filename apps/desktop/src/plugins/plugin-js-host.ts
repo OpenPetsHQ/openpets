@@ -9,6 +9,7 @@ import { classifyPluginError, logPluginDiagnostic, truncatePluginConsoleMessage 
 import type { PluginRuntimeLogger, PluginSdkApi } from "./plugin-sdk-bridge.js";
 import { isPluginSdkRoute, pluginSdkSyncRoutes, type PluginSdkRoute } from "./plugin-sdk-routes.js";
 import type { PluginStateRecord } from "./plugin-state.js";
+import { blockDirectPluginNetwork } from "./plugin-window-network.js";
 import { buildHtmlDataUrl } from "../shared/html-document.js";
 import { createHardenedBrowserWindow } from "../shared/window-factory.js";
 
@@ -146,7 +147,7 @@ export class ElectronPluginJsHost implements PluginJsHost {
       window.webContents.once("render-process-gone", gone);
       window.webContents.once("unresponsive", unresponsive);
       logPluginDiagnostic(logger, "debug", "plugin js host load", { pluginId: options.record.id, runtime: "javascript", phase: "begin" });
-      window.loadURL(htmlUrl).then(() => logPluginDiagnostic(logger, "debug", "plugin js host load", { pluginId: options.record.id, runtime: "javascript", phase: "success" })).catch((error: unknown) => { logPluginDiagnostic(logger, "warn", "plugin js host load", { pluginId: options.record.id, runtime: "javascript", phase: "fail", reason: error instanceof Error ? error.message : String(error), errorCode: classifyPluginError(error) }); fail(error instanceof Error ? error : new Error("JavaScript plugin failed to load.")); });
+      blockDirectPluginNetwork(pluginSession, window.webContents).then(() => window.loadURL(htmlUrl)).then(() => logPluginDiagnostic(logger, "debug", "plugin js host load", { pluginId: options.record.id, runtime: "javascript", phase: "success" })).catch((error: unknown) => { logPluginDiagnostic(logger, "warn", "plugin js host load", { pluginId: options.record.id, runtime: "javascript", phase: "fail", reason: error instanceof Error ? error.message : String(error), errorCode: classifyPluginError(error) }); fail(error instanceof Error ? error : new Error("JavaScript plugin failed to load.")); });
     });
 
     if (stopped.value) throw new Error("JavaScript plugin stopped during startup.");
