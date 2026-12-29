@@ -94,7 +94,7 @@ export function buildProvisioningSkill(cli: AiSetupCliInfo): string {
     "",
     "- **Pets & Companions:** `pet search`, `pet install <id> --show --primary`, `pet set <id> --name ... --visible ... --roaming ...`, `pet personality <id> ...`, `pet wardrobe <id> ...`, `pet activities <id> ...`, `pet play <id> <activity>`.",
     "- **Plugins & Marketplace:** `plugin search`, `plugin inspect <id>` (read `configSchema` & `effectiveConfig` before editing), `plugin install <id>`, `plugin enable|disable <id>`, `plugin config <id> --set key=val` (merges by default), `plugin presenter <id> <petId|primary>`, `plugin run <id> <command>`.",
-    "- **Unified Settings & Quiet Hours:** `settings get --json`, `settings set --json '{...}'` (covers scale, motion speed, physics, bubbles, shortcuts, theme, locale, quietHours, and plugin audio/voice/speech/mic gates).",
+    "- **Unified Settings & Quiet Hours:** `settings get --json`, `settings set --json '{...}'` (covers scale, motion speed, physics, bubbles, shortcuts, theme, locale, quietHours, and plugin audio/voice/mic gates).",
     "- **Assistant Providers:** `provider list --json`, `provider save ...` (prefer `--api-key-env ENV_VAR`), `provider select --role text|stt|tts <id>`, `provider test <id>`.",
     "- **Custom Plugins / Automations:** `plugin new <name>`, `plugin validate <dir>`, `plugin test <dir>`, `plugin dev <dir>`, `plugin reload <id>`, `plugin logs <id>`.",
     "- **Diagnostics:** `diagnostics --json`, `doctor --json`.",

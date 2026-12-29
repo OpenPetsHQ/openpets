@@ -22,12 +22,11 @@ import {
 
 export type BubbleSpecValidatorDeps = {
   readonly requirePermission: (permission: PluginPermission) => void;
-  readonly dynamicSpeechAllowed: () => boolean;
   readonly resolveAssetRef: (ref: unknown, kinds: readonly PluginAssetKind[]) => { kind: PluginAssetKind; name: string; path: string };
 };
 
 export function createBubbleSpecValidator(deps: BubbleSpecValidatorDeps): (spec: unknown, forUpdate?: boolean) => PluginBubbleDescriptor {
-  const { requirePermission, dynamicSpeechAllowed, resolveAssetRef } = deps;
+  const { requirePermission, resolveAssetRef } = deps;
 
   const assignIndicatorAssetPath = (indicator: PluginBubbleIndicator, path: string): void => {
     if (path.toLowerCase().endsWith(".svg")) indicator.iconSvgPath = path;
@@ -119,11 +118,6 @@ export function createBubbleSpecValidator(deps: BubbleSpecValidatorDeps): (spec:
     if (!isRecord(raw)) throw new Error("Invalid plugin bubble descriptor.");
     const out: PluginBubbleDescriptor = { priority: "normal" };
     const dynamic = raw.dynamic === true;
-    if (dynamic) {
-      requirePermission("pet:speak:dynamic");
-      check(dynamicSpeechAllowed(), "AI-generated pet speech is disabled in settings.");
-      out.dynamic = true;
-    }
     const pinned = raw.pin === true;
     if (raw.text !== undefined) {
       out.text = dynamic

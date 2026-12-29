@@ -217,8 +217,7 @@ forcing desktop clients to scrape every plugin detail:
   - Exclude `source === "team"` from `PluginsPage` mutating controls (or show
     read-only rows with a **"Manage in Teams"** link).
   - Add `"ui:session"` to `renderer/src/plugins/plugin-types.ts` and
-    `apps/desktop/src/i18n/locales/en.ts`; add `"network:write"` to
-    `sensitivePermissions` in `plugin-display.tsx`.
+    `apps/desktop/src/i18n/locales/en.ts`.
   - Fix the broken CSS merge in `apps/desktop/src/renderer/src/plugins/plugins-page.css`.
 
 ---
@@ -574,7 +573,7 @@ the desktop binary).
   - Fix Control Center UX: modal-local notices, `pendingApproval` / update row
     badges + permission diff card, neutral `"Up to date"` status, bulk
     Check/Update plugins, `"Revert to bundled"` for overlays, Teams isolation,
-    `ui:session` i18n + `network:write` sensitive styling, and `plugins-page.css`
+    `ui:session` i18n, and `plugins-page.css`
     cleanup.
 - **Verify:** HUD raster/SVG rendering tests, disabled plugin protocol test,
   Control Center component/IPC tests for modal notices and `pendingApproval`

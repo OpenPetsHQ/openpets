@@ -81,7 +81,7 @@ await scenario("diagnostics sanitizer collapses home dir, redacts tokens and URL
 });
 
 await scenario("plugin text surfaces allow normal words and slashes while enforcing structure and dynamic secret redaction", async ({ store }) => {
-  const permissions: PluginJavascriptPermission[] = ["pet:speak", "pet:speak:dynamic", "pet:pin", "ui:toast", "notify"];
+  const permissions: PluginJavascriptPermission[] = ["pet:speak", "pet:pin", "ui:toast", "notify"];
   const record = { ...store.getRecord("plug")!, approvedPermissions: permissions };
   store.upsertRecord(record);
   const seenBubbles: Array<{ text?: string; markdownHtml?: string; indicatorLabel?: string; hudLabel?: string }> = [];
@@ -99,7 +99,6 @@ await scenario("plugin text surfaces allow normal words and slashes while enforc
   };
   capabilities.toast = async (spec) => { seenToasts.push(spec.text); };
   capabilities.notify = async (spec) => { seenNotifications.push({ title: spec.title, body: spec.body }); };
-  capabilities.settings.dynamicSpeechAllowed = () => true;
   const bridge = new PluginSdkBridge({
     stateStore: store,
     petApi: { speak() {}, moveBy() {}, wander() {}, moveToHome() {} },
@@ -1206,7 +1205,7 @@ function createTestCapabilities(): TestCapabilities {
     auth: { oauth: async () => ({ accessToken: "" }), refresh: async () => ({ accessToken: "" }), signOut: async () => undefined },
     files: { pick: async () => [], read: async () => "", save: async () => undefined },
     system: { info: async () => ({ platform: "mac", locale: "en-US", timezone: "UTC", theme: "light", appVersion: "0.0.0", online: true }), metrics: async () => ({ cpuPercent: 0, memUsedPercent: 0 }), openExternal: async () => undefined, readClipboardText: async () => "", writeClipboardText: async () => undefined },
-    settings: { audioAllowed: () => true, dynamicSpeechAllowed: () => false, voiceAllowed: () => true, listenAllowed: () => false, inQuietHours: () => false },
+    settings: { audioAllowed: () => true, voiceAllowed: () => true, listenAllowed: () => false, inQuietHours: () => false },
   };
 }
 

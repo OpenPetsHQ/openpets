@@ -1,4 +1,4 @@
-import type { PermissionTone, TeamPluginEntry, TeamsSnapshot } from "./teams-types.js";
+import type { TeamPluginEntry, TeamsSnapshot } from "./teams-types.js";
 
 export type TeamsTranslate = (key: string, vars?: Record<string, string | number>) => string;
 
@@ -311,15 +311,6 @@ const PERMISSION_DESCRIPTIONS: Record<string, string> = {
   clipboard: "Reads and writes text to your system clipboard",
 };
 
-const SENSITIVE_PERMISSIONS = new Set<string>([
-  "voice:listen",
-  "clipboard",
-  "pet:speak:dynamic",
-  "network:local",
-  "files",
-  "secrets",
-]);
-
 export function getPermissionLabel(permission: string, t?: TeamsTranslate): string {
   if (t) {
     const key = `plugins.permission.${permission}`;
@@ -377,27 +368,6 @@ export function getPermissionDescription(permission: string, t?: TeamsTranslate)
   );
   const key = PERMISSION_DESCRIPTION_KEYS[permission];
   return key ? translate(t, key, fallback) : fallback;
-}
-
-export function isSensitivePermission(permission: string): boolean {
-  return SENSITIVE_PERMISSIONS.has(permission);
-}
-
-export type { PermissionTone } from "./teams-types.js";
-
-export function getPermissionTone(permission: string): PermissionTone {
-  if (isSensitivePermission(permission)) {
-    return "red";
-  }
-  if (
-    permission === "network" ||
-    permission === "network:write" ||
-    permission === "network:local" ||
-    permission === "files"
-  ) {
-    return "orange";
-  }
-  return "blue";
 }
 
 export function countPendingPluginApprovals(plugins: readonly TeamPluginEntry[]): number {

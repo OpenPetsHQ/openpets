@@ -452,7 +452,6 @@ export function createMockContext(optionsOrConfig: MockContextOptions | Record<s
     const normalized: OpenPetsBubble = typeof spec === "string" ? { text: spec } : { ...spec };
     if (normalized.actions || normalized.input) requirePermission("pet:interact");
     if (normalized.pin) requirePermission("pet:pin");
-    if (normalized.dynamic) requirePermission("pet:speak:dynamic");
     const id = newId("bubble");
     const callbacks: { onAction?: (actionId: string) => void | Promise<void>; onSubmit?: (values: Record<string, string | number>) => void | Promise<void>; onDismiss?: (reason: OpenPetsBubbleDismissReason) => void } = {};
     const record: RecordedBubble = {

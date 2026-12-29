@@ -737,7 +737,6 @@ export type ControlCenterProviderStatus = {
 
 export type ControlCenterProviderGates = {
   readonly allowPluginAudio: boolean;
-  readonly allowDynamicSpeech: boolean;
   readonly allowPluginVoice: boolean;
   readonly allowMicrophone: boolean;
   readonly quietHours: {

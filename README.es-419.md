@@ -100,7 +100,7 @@ El sistema de plugins de OpenPets ofrece un SDK seguro y fácil de usar para des
 ### Seguridad y arquitectura
 - **Entorno de ejecución aislado (Sandboxed Runtime)**: Cada plugin de JS se ejecuta dentro de un entorno de host BrowserWindow aislado (sandboxed).
 - **Interfaz de usuario renderizada por el host (Host-Rendered UI)**: Los plugins describen acciones, HUD y notificaciones; el host de escritorio se encarga de renderizarlos. El código HTML/JS no puede renderizar HTML puro ni ejecutar scripts arbitrarios dentro de una ventana de mascota.
-- **Modelo de permisos**: Los permisos deben declararse en el manifiesto y ser aprobados por el usuario durante la instalación. Las API marcadas como sensibles (como `voice:listen`, `clipboard` y `pet:speak:dynamic`) requieren interruptores de consentimiento explícitos.
+- **Modelo de permisos**: Los permisos deben declararse en el manifiesto y ser aprobados por el usuario durante la instalación. La entrada de micrófono (`voice:listen`) además permanece desactivada hasta que el usuario la active.
 - **Protecciones contra SSRF y hosts privados**: Las solicitudes de red (fetch) se limitan a los nombres de host declarados por el desarrollador y están protegidas contra SSRF local.
 
 ### La superficie del SDK (`ctx`)
@@ -271,4 +271,4 @@ Explora la documentación detallada sobre la arquitectura y la plataforma dentro
 - **Solo local (Local-Only)**: El IPC de OpenPets funciona mediante un socket local/tubería con nombre (named pipe), protegido con un token de seguridad aleatorio por ejecución.
 - **Seguridad contra SSRF**: Las conexiones de red de los plugins están restringidas a dominios aprobados y bloqueadas para el acceso a redes locales o direcciones IP privadas.
 - **Sanitización de contenido dinámico**: Cualquier texto de diálogo de IA dinámico pasa por filtros locales estrictos para censurar/redactar rutas, URL, secretos o fragmentos de código de varias líneas.
-- **Consentimiento para permisos sensibles**: Las funciones que acceden al portapapeles, el micrófono o las respuestas dinámicas de IA están desactivadas por defecto y requieren la autorización explícita del usuario.
+- **Micrófono opcional**: Los plugins no pueden usar el micrófono hasta que el usuario lo active.

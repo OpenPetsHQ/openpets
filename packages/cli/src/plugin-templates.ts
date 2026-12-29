@@ -522,7 +522,7 @@ console.log("ambient template tests passed.");
 
   "ai-chat": {
     description: "A chat pet on the host AI gateway with model-generated speech.",
-    permissions: ["pet:speak", "pet:speak:dynamic", "pet:interact", "pet:reaction", "commands", "status", "ai"],
+    permissions: ["pet:speak", "pet:interact", "pet:reaction", "commands", "status", "ai"],
     configSchema: {
       personality: { type: "textarea", label: "Personality", default: "You are a tiny upbeat desktop pet. Reply in one short sentence.", maxLength: 500 },
     },
@@ -572,7 +572,7 @@ export function register(OpenPetsPlugin) {
 `,
     test: () => `${sharedTestHeader}
 const h = createTestHarness(register, {
-  permissions: ["pet:speak", "pet:speak:dynamic", "pet:interact", "pet:reaction", "commands", "status", "ai"],
+  permissions: ["pet:speak", "pet:interact", "pet:reaction", "commands", "status", "ai"],
 });
 h.ai.mock(() => {
   assert.equal(h.companions.state("default"), "processing");
@@ -586,7 +586,7 @@ const live = h.calls.bubbles.find((bubble) => bubble.spec.dynamic);
 assert.ok(live, "asked question produced a dynamic bubble");
 assert.ok(live.updates.length > 0, "streaming updated the bubble in place");
 const unavailable = createTestHarness(register, {
-  permissions: ["pet:speak", "pet:speak:dynamic", "pet:interact", "pet:reaction", "commands", "status", "ai"],
+  permissions: ["pet:speak", "pet:interact", "pet:reaction", "commands", "status", "ai"],
   initialPets: [],
 });
 unavailable.ai.mock(() => "Still working.");
@@ -594,7 +594,7 @@ await unavailable.start();
 await unavailable.runCommand("ask-pet", { question: "Hello?" });
 assert.equal(unavailable.calls.aiCalls.length, 1);
 const failing = createTestHarness(register, {
-  permissions: ["pet:speak", "pet:speak:dynamic", "pet:interact", "pet:reaction", "commands", "status", "ai"],
+  permissions: ["pet:speak", "pet:interact", "pet:reaction", "commands", "status", "ai"],
 });
 failing.ai.mock(() => { throw new Error("AI unavailable"); });
 await failing.start();

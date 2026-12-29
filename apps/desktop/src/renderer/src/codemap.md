@@ -53,7 +53,7 @@ React/Tailwind source for the Control Center management UI. This renderer presen
   - `settings/settings-types.ts`: Renderer shapes of the settings snapshot, preference patch, launch-at-login and update status.
   - `settings/ShortcutRecorder.tsx`: Click-to-record global shortcut control shared by Settings and Assistant, with inline invalid-combo guidance (styles in `settings/shortcut-recorder.css`).
 - `control-center-api.ts` / `global.d.ts`: `controlCenterApi()` returns the strongly typed `window.openPetsControlCenter` (`ControlCenterApi` from `src/ipc/control-center-ipc-contract.ts`) preload bridge; component `*Api` interfaces derive via `Pick<ControlCenterApi, ...>` and indexed contract types.
-- `plugins/PluginPermissionsPanel.tsx`: Self-loading global plugin gates (sound, voice, AI speech, microphone) and the quiet-hours window, mounted by the Plugins page.
+- `plugins/PluginPermissionsPanel.tsx`: Self-loading global plugin gates (sound, voice, microphone) and the quiet-hours window, mounted by the Plugins page.
 - `integrations/ConnectionsPanel.tsx`: Self-loading LAN office-pet status and Remote Agent Control (listener, paired clients, pair/rotate/revoke dialogs); a new token is handed to the root's one-time handoff dialog. Shapes in `integrations/connections-types.ts`, styles in `integrations/connections.css`.
 - **General Settings**: Modularized under `settings/general/` for host-wide preferences:
   - `settings/general/AppLaunchersSection.tsx`: Local app management with editable display names, optional icons, availability, replacement, order, and removal through a path-free snapshot API.
@@ -72,7 +72,6 @@ React/Tailwind source for the Control Center management UI. This renderer presen
   - `settings/providers/ModelControls.tsx`: Separate normal-text and realtime model fields for OpenAI Realtime profiles.
   - `settings/providers/VoiceControl.tsx`: Curated/custom voice selection for network TTS profiles and system-default voice presentation.
   - `settings/providers/AdvancedConnectionSettings.tsx`: Host-applied custom auth and redacted-header editing controls; opaque credential references are not exposed.
-  - `settings/providers/ProviderGatesSection.tsx`: Host capability toggles for audio playback, dynamic speech, voice output, microphone capture, and quiet hours.
   - `settings/providers/presets.ts`: Renderer adapter for the canonical snapshot preset catalog, with a fallback for unavailable snapshots.
   - `settings/providers/types.ts`: TypeScript contracts for provider adapters, roles, snapshots, inputs, and form draft states.
 - **Bridge Contract**: All Control Center data and actions go through `window.openPetsControlCenter`; page snapshots intentionally omit raw install paths and unrelated app state. Manager Check-ins uses this bridge for sync, immutable history, and device-private pause/resume only; explicit submission is owned by the pet preload/card and its host service.

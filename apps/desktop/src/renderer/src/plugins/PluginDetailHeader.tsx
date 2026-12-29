@@ -14,7 +14,6 @@ import {
   PluginIconTile,
   permissionLabel,
   pluginCanToggle,
-  sensitivePermissions,
   type PluginHealth,
 } from "./plugin-display.js";
 import { MarketplaceHeroIcon, pluginSourceLabel } from "./PluginMarketplaceSections.js";
@@ -172,15 +171,9 @@ export function PluginDetailHeader({
             <div className="cc-plugin-pending-update-group">
               <strong>{t("cc.plugins.detail.addedPermissions")}</strong>
               <div className="cc-chip-row">
-                {installedPlugin.update.pendingApproval.addedPermissions.map((permission) => {
-                  const sensitive = sensitivePermissions.has(permission);
-                  return (
-                    <span key={permission} className={`cc-chip-static ${sensitive ? "sensitive" : ""}`}>
-                      {sensitive && <IconShieldExclamation aria-hidden="true" />}
-                      {permissionLabel(permission, t)}
-                    </span>
-                  );
-                })}
+                {installedPlugin.update.pendingApproval.addedPermissions.map((permission) => (
+                  <span key={permission} className="cc-chip-static">{permissionLabel(permission, t)}</span>
+                ))}
               </div>
             </div>
           )}
@@ -189,7 +182,7 @@ export function PluginDetailHeader({
               <strong>{t("cc.plugins.detail.addedHosts")}</strong>
               <div className="cc-chip-row">
                 {installedPlugin.update.pendingApproval.addedNetworkHosts.map((host) => (
-                  <span key={host} className="cc-chip-static sensitive">{host}</span>
+                  <span key={host} className="cc-chip-static">{host}</span>
                 ))}
               </div>
             </div>
@@ -199,7 +192,7 @@ export function PluginDetailHeader({
               <strong>{t("cc.plugins.detail.addedAuthScopes")}</strong>
               <div className="cc-chip-row">
                 {installedPlugin.update.pendingApproval.addedAuthScopes!.map((scope) => (
-                  <span key={scope} className="cc-chip-static sensitive">{scope}</span>
+                  <span key={scope} className="cc-chip-static">{scope}</span>
                 ))}
               </div>
             </div>

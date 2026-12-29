@@ -282,7 +282,6 @@ export class PluginSdkBridge {
 
     const validateBubbleSpec = createBubbleSpecValidator({
       requirePermission,
-      dynamicSpeechAllowed: () => caps.settings.dynamicSpeechAllowed(),
       resolveAssetRef,
     });
 

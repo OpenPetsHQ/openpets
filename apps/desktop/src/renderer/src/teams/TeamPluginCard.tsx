@@ -7,8 +7,6 @@ import { Switch } from "../shell/page-kit.js";
 import {
   getPermissionDescription,
   getPermissionLabel,
-  getPermissionTone,
-  isSensitivePermission,
 } from "./teams-state.js";
 import type { TeamPluginEntry, TeamPluginPresentation } from "./teams-types.js";
 
@@ -118,13 +116,10 @@ export function TeamPluginCard({
             <ul className="cc-team-permissions">
               {requestedPermissions.map((permission) => (
                 <li key={permission}>
-                  <span className={`cc-status cc-status-${getPermissionTone(permission)}`}>
+                  <span className="cc-status cc-status-blue">
                     {getPermissionLabel(permission, t)}
                   </span>
                   <span className="cc-team-permission-text">{getPermissionDescription(permission, t)}</span>
-                  {isSensitivePermission(permission) && (
-                    <span className="cc-status cc-status-red">{t("cc.teams.plugin.sensitive")}</span>
-                  )}
                 </li>
               ))}
             </ul>

@@ -180,8 +180,17 @@ constrained to declared hosts, and `auth` OAuth requests are constrained to
 declared and user-approved `auth.<provider>.scopes` entries (for example
 `auth.google.scopes` or `auth.spotify.scopes`). Adding new OAuth scopes in a
 plugin update is treated as a permission expansion and blocks silent background
-auto-updates until approved. This is defense in depth: manifest validation,
-user approval, runtime permission check, and quotas all apply.
+auto-updates until approved.
+
+The approval dialog (`plugin-dialogs.ts`, `formatPluginAccessSummary`) is a
+plain-language list of the access worth knowing about: network hosts, local
+services, sign-in, microphone, clipboard, files, and AI provider use. Harmless
+permissions such as timers or pinned bubbles are still declared and enforced,
+but are not listed. There is no separate "sensitive" class of permission.
+
+`pet:speak:dynamic` no longer grants or gates anything. Manifests that declare
+it stay valid, but new plugins should omit it: `dynamic: true` on a bubble only
+selects the long-form text limits.
 
 ### Assistant capabilities
 
@@ -312,8 +321,7 @@ definitions and presets: supported roles, credential policy, default auth, and
 adapter defaults are not duplicated between the main process and renderer.
 `plugin-platform-settings.ts` persists typed adapter-specific profiles plus
 exactly three independent selections: one `text`, one `stt`, and one `tts`
-profile, while retaining audio, dynamic speech, microphone, voice, and
-quiet-hour gates.
+profile, while retaining audio, microphone, voice, and quiet-hour gates.
 
 Profiles use an exhaustive adapter-specific shape. Text adapters carry their
 normal model; an `openai-realtime` profile carries both its normal text model
@@ -526,7 +534,7 @@ replacement generation's deliveries, pets, or motion.
   failures in the app log.
 - `plugin-diagnostics.ts` - per-plugin error/quota/settings-block collector for
   the inspector and health UI.
-- `plugin-platform-settings.ts` - global gates for audio, voice, speech,
+- `plugin-platform-settings.ts` - global gates for audio, voice,
   microphone, quiet hours, and validated provider profiles/selections. The
   provider service resolves opaque credentials from `PluginSecretsStore` only
   at operation start and exposes redacted role/realtime diagnostics. Users change
