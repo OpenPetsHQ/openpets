@@ -7,7 +7,6 @@ import {
   IconPlayerPlay,
   IconRefresh,
   IconRotateClockwise,
-  IconShieldExclamation,
   IconTrash,
 } from "@tabler/icons-react";
 
@@ -33,7 +32,7 @@ import {
 import { PluginOverviewBlocks } from "./PluginOverviewBlocks.js";
 import { PluginPresenterSetting } from "./PluginPresenterSetting.js";
 import type { PluginsPageApi } from "./PluginsPage.js";
-import { permissionLabel, sensitivePermissions, type PluginHealth } from "./plugin-display.js";
+import { permissionLabel, type PluginHealth } from "./plugin-display.js";
 import type {
   PluginCommand,
   PluginConfig,
@@ -295,15 +294,9 @@ export function PluginDetailTabs({
           <p className="cc-muted">{t("plugins.inspector.noPermissions")}</p>
         ) : (
           <div className="cc-chip-row">
-            {installedPlugin.approvedPermissions.map((permission) => {
-              const sensitive = sensitivePermissions.has(permission);
-              return (
-                <span key={permission} className={`cc-chip-static ${sensitive ? "sensitive" : ""}`}>
-                  {sensitive && <IconShieldExclamation aria-hidden="true" />}
-                  {permissionLabel(permission, t)}
-                </span>
-              );
-            })}
+            {installedPlugin.approvedPermissions.map((permission) => (
+              <span key={permission} className="cc-chip-static">{permissionLabel(permission, t)}</span>
+            ))}
           </div>
         )}
         {(installedPlugin.approvedAuthScopes?.length ?? 0) > 0 && (

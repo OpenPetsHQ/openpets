@@ -216,23 +216,12 @@ export function PluginsPage({
     [plugins],
   );
 
-  const activePermissionUsage = useMemo(() => {
-    let dynamicSpeech = 0;
-    let microphone = 0;
-    for (const plugin of plugins) {
-      if (!plugin.enabled) continue;
-      if (
-        plugin.approvedPermissions.includes("voice:speak")
-        || plugin.approvedPermissions.includes("pet:speak:dynamic")
-      ) {
-        dynamicSpeech += 1;
-      }
-      if (plugin.approvedPermissions.includes("voice:listen")) {
-        microphone += 1;
-      }
-    }
-    return { dynamicSpeech, microphone };
-  }, [plugins]);
+  const microphonePluginCount = useMemo(
+    () => plugins.filter((plugin) => (
+      plugin.enabled && plugin.approvedPermissions.includes("voice:listen")
+    )).length,
+    [plugins],
+  );
 
   const selectedInstalled = selected ? (plugins.find((plugin) => plugin.id === selected.id) ?? null) : null;
   const selectedTeamManaged = Boolean(
@@ -547,7 +536,7 @@ export function PluginsPage({
       {tab === "permissions" && (
         <div className="cc-bounded" role="tabpanel" aria-label={t("cc.plugins.tab.permissions")}>
           <PluginPermissionsPanel
-            activePermissionUsage={activePermissionUsage}
+            microphonePluginCount={microphonePluginCount}
             onStatusMessage={setMessage}
             onErrorMessage={setError}
           />

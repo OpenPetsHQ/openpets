@@ -155,7 +155,7 @@ export function printSettingsUsage(io: ManageIo = defaultIo): void {
       + "motionPlaybackSpeed, idleCursorGazeEnabled, petGravityEnabled, petBounciness, petFloorFriction, petConfinementEnabled,\n"
       + "petCrossDisplayEnabled, petPoolEnabled, petPoolOrder, showChatButton, showTalkButton, petButtonsPosition, petButtonsSize,\n"
       + "voiceAssistantShortcut, chatShortcut, petToggleShortcut, appearanceTheme, locale, openDefaultPetOnLaunch, autoUpdate*)\n"
-      + "and global plugin gates (quietHours, allowPluginAudio, allowPluginVoice, allowDynamicSpeech, allowMicrophone).\n",
+      + "and global plugin gates (quietHours, allowPluginAudio, allowPluginVoice, allowMicrophone).\n",
   );
 }
 
@@ -798,7 +798,6 @@ const settingsFlagAliases: Readonly<Record<string, string>> = {
   "allow-plugin-audio": "allowPluginAudio",
   "allow-voice": "allowPluginVoice",
   "allow-plugin-voice": "allowPluginVoice",
-  "allow-dynamic-speech": "allowDynamicSpeech",
   "allow-mic": "allowMicrophone",
   "allow-microphone": "allowMicrophone",
 };

@@ -52,6 +52,7 @@ export type OpenPetsPermission =
   | "pet:interact"
   | "pet:pin"
   | "pet:animate"
+  /** @deprecated No longer needed or checked; long-form bubbles only need `pet:speak`. */
   | "pet:speak:dynamic"
   | "pet:drop"
   | "pets:read"
@@ -205,9 +206,8 @@ export interface OpenPetsBubble {
   /** Theme-token name, not a raw color string. */
   accent?: string;
   /**
-   * Marks content as model-generated. Requires `pet:speak:dynamic` and the
-   * global "allow AI speech" setting; uses the relaxed dynamic screen instead
-   * of the static ambient filter (§13.1).
+   * Long-form text, such as a model reply: `text` and `markdown` may span
+   * multiple lines and use up to 2,000 characters.
    */
   dynamic?: boolean;
 

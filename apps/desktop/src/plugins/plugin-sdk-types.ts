@@ -76,7 +76,6 @@ export type PluginBubbleDescriptor = {
   imagePath?: string;
   tone?: "info" | "success" | "warning" | "error";
   accent?: string;
-  dynamic?: boolean;
   durationMs?: number;
   sticky?: boolean;
   pin?: boolean;
@@ -210,7 +209,6 @@ export interface PluginHostCapabilities {
   };
   settings: {
     audioAllowed(): boolean;
-    dynamicSpeechAllowed(): boolean;
     voiceAllowed(): boolean;
     listenAllowed(): boolean;
     inQuietHours(): boolean;

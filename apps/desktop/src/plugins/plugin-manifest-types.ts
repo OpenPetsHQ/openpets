@@ -22,8 +22,6 @@ export const OPENPETS_PLUGIN_MANIFEST_FILENAME = "openpets.plugin.json";
 export const openPetsPluginManifestFilename = OPENPETS_PLUGIN_MANIFEST_FILENAME;
 
 export type PluginJavascriptPermission = Exclude<PluginPermission, "timer">;
-/** Permissions flagged sensitive in the UI (louder consent, global toggles). */
-export const sensitivePluginPermissions: ReadonlySet<PluginPermission> = new Set(["voice:listen", "clipboard", "pet:speak:dynamic", "network:local", "network:write"]);
 export type PluginConfigFieldType = "text" | "textarea" | "number" | "boolean" | "select" | "time" | "date" | "multiSelect" | "list" | "secret" | "sound";
 
 /** Asset kinds a v3 plugin can declare and bundle. */
@@ -107,6 +105,7 @@ export const pluginV3Permissions = [
   "pet:interact",
   "pet:pin",
   "pet:animate",
+  /** No longer grants anything; accepted so already published manifests stay valid. */
   "pet:speak:dynamic",
   "pet:drop",
   "pets:read",
