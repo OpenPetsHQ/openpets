@@ -12,6 +12,7 @@ import {
 import { AiSetupPanel, type AiSetupPageApi } from "../ai-setup/AiSetupPage.js";
 import { ConfirmDialog } from "../components/ui/AccessibleDialog.js";
 import { Button } from "../components/ui/Button.js";
+import { RowSkeletons } from "../components/ui/Loading.js";
 import { useLatestRequest } from "../hooks/useLatestRequest.js";
 import { useTransientToast } from "../hooks/useTransientToast.js";
 import { useI18n } from "../i18n.js";
@@ -233,27 +234,9 @@ function CodingAgentsPanel({ api }: { readonly api: IntegrationsApi }) {
       );
     }
     return (
-      <div className="cc-stack" aria-busy="true" aria-label={t("integrations.loading")}>
-        <div className="cc-agents-toolbar cc-agents-toolbar-skeleton" aria-hidden="true">
-          <span className="cc-skeleton cc-agent-skel-select" />
-          <span className="cc-spacer" />
-          <span className="cc-skeleton cc-agent-skel-btn" />
-          <span className="cc-skeleton cc-agent-skel-btn" />
-        </div>
-        <SettingsGroup title={t("cc.agents.list.title")}>
-          {[0, 1, 2, 3, 4].map((index) => (
-            <div key={index} className="cc-row cc-agent-row" aria-hidden="true">
-              <span className="cc-skeleton cc-agent-skel-icon" />
-              <div className="cc-row-text">
-                <span className="cc-skeleton cc-agent-skel-title" />
-                <span className="cc-skeleton cc-agent-skel-desc" />
-              </div>
-              <span className="cc-skeleton cc-agent-skel-pill" />
-              <span className="cc-skeleton cc-agent-skel-btn" />
-            </div>
-          ))}
-        </SettingsGroup>
-      </div>
+      <SettingsGroup title={t("cc.agents.list.title")}>
+        <RowSkeletons count={5} label={t("integrations.loading")} />
+      </SettingsGroup>
     );
   }
 

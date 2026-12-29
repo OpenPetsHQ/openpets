@@ -39,6 +39,7 @@ import {
   formatChallengeCountdown,
   resolveDesktopChallengeCover,
 } from "./challenge-theme.js";
+import { FeedCardSkeletons } from "./FeedCardSkeletons.js";
 
 const studioAtlasLayout = getCatalogPetSpriteLayout(2);
 
@@ -171,10 +172,7 @@ export function ChallengeDetailView({
           <IconArrowLeft size={15} aria-hidden="true" />
           {t("cc.feed.challenges.backToAll")}
         </button>
-        <div className="cc-feed-skeleton-list" aria-busy="true" aria-label={t("cc.feed.loading")}>
-          <div className="cc-feed-skeleton-card" />
-          <div className="cc-feed-skeleton-card is-short" />
-        </div>
+        <FeedCardSkeletons count={2} />
       </div>
     );
   }

@@ -1,3 +1,5 @@
+import { defaultOutfitId } from "./pets/wardrobe-state.js";
+
 export interface PetSpriteLayout {
   readonly version: 1 | 2;
   readonly frameWidth: number;
@@ -47,6 +49,37 @@ export function isSafePetImageUrl(value: string | undefined, allowDevLoopback = 
   } catch {
     return false;
   }
+}
+
+export function installedPetSpritesheetUrl(petId: string, outfitId?: string): string {
+  const base = `openpets-installed://spritesheet/${encodeURIComponent(petId)}`;
+  return outfitId && outfitId !== defaultOutfitId ? `${base}/${encodeURIComponent(outfitId)}` : base;
+}
+
+interface PetArtwork {
+  readonly preview?: string;
+  readonly previewClip?: string;
+  readonly spritesheet?: string;
+}
+
+/**
+ * The pictures an installed pet's card shows. They come from the pet on disk,
+ * so a card is right at once and never changes picture when the online catalog
+ * arrives. A broken pet has none; the catalog may still know what it looked like.
+ */
+export function installedPetArtwork(
+  pet: { readonly id: string; readonly outfitId?: string; readonly broken?: boolean },
+  catalogArtwork: PetArtwork | undefined,
+): PetArtwork {
+  if (pet.broken) {
+    return { preview: catalogArtwork?.preview, spritesheet: catalogArtwork?.spritesheet };
+  }
+  const wearsDefaultOutfit = (pet.outfitId ?? defaultOutfitId) === defaultOutfitId;
+  return {
+    spritesheet: installedPetSpritesheetUrl(pet.id, pet.outfitId),
+    // The catalog's clip only shows the default outfit.
+    previewClip: wearsDefaultOutfit ? catalogArtwork?.previewClip : undefined,
+  };
 }
 
 export interface PetSpritePreviewModel {

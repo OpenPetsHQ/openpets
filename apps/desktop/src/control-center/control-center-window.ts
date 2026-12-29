@@ -1,6 +1,6 @@
 import { join } from "node:path";
 
-import { app, BrowserWindow, screen } from "electron";
+import { app, BrowserWindow, nativeTheme, screen } from "electron";
 
 import { createAppIcon } from "../app/assets.js";
 import type {
@@ -14,6 +14,7 @@ import { subscribePetWardrobeChanges } from "../pets/pet-wardrobe.js";
 import { setPetWindowOverlaySuppressed } from "../pets/pet-window.js";
 import { debug, error as logError, info, warn } from "../shared/logger.js";
 import { createHardenedBrowserWindow } from "../shared/window-factory.js";
+import { getAppStateSnapshot } from "../state/state-store.js";
 import type { StudioBillingLinkEvent } from "../studio/studio-billing-contract.js";
 import type { MotionUnlocksChangeEvent } from "../studio/motion-unlocks-service.js";
 import type { UpdateStatus } from "../updates/update-contract.js";
@@ -37,6 +38,13 @@ export interface ControlCenterWindowCleanupCallbacks {
 // The renderer layout reads slightly oversized at native scale; zoom the whole
 // control center out a notch so more content fits without restyling every view.
 const controlCenterZoomFactor = 0.9;
+
+/** The page colour of the chosen theme, so the window never flashes white before the page draws. */
+function controlCenterBackgroundColor(): string {
+  const { appearanceTheme } = getAppStateSnapshot().preferences;
+  const dark = appearanceTheme === "system" ? nativeTheme.shouldUseDarkColors : appearanceTheme === "dark";
+  return dark ? "#0f1219" : "#f2f5fc";
+}
 
 let controlCenterWindow: BrowserWindow | null = null;
 let inspectedPluginId: string | null = null;
@@ -248,7 +256,7 @@ export function openControlCenterWindowTarget(target: ControlCenterRouteTarget):
     minHeight: 560,
     show: false,
     icon: createAppIcon(),
-    backgroundColor: "#f8fbff",
+    backgroundColor: controlCenterBackgroundColor(),
     webPreferences: {
       preload: getControlCenterPreloadPath(),
       zoomFactor: controlCenterZoomFactor,

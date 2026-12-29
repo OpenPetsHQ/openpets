@@ -31,6 +31,7 @@ import { challengeThemeClass, resolveDesktopChallengeCover } from "./challenge-t
 import { FeedBallotCard } from "./FeedBallotCard.js";
 import { FeedItemCard } from "./FeedItemCard.js";
 import { MotionDropsCard } from "./MotionDropsCard.js";
+import { FeedCardSkeletons } from "./FeedCardSkeletons.js";
 
 /**
  * Clean bounded single-column stream for Community -> Feed (`max-width: 720px`):
@@ -246,21 +247,7 @@ export function FeedStreamTab({
       })()}
 
       {loading && streamEntries.length === 0 ? (
-        <div className="cc-feed-skeleton-list" aria-busy="true" aria-label={t("cc.feed.loading")}>
-          {[false, false, true].map((short, index) => (
-            <div key={index} className={`cc-feed-skeleton-card ${short ? "is-short" : ""}`} aria-hidden="true">
-              <div className="cc-feed-skel-head">
-                <span className="cc-skeleton cc-feed-skel-avatar" />
-                <div className="cc-feed-skel-meta">
-                  <span className="cc-skeleton cc-feed-skel-name" />
-                  <span className="cc-skeleton cc-feed-skel-sub" />
-                </div>
-              </div>
-              <span className="cc-skeleton cc-feed-skel-line" />
-              {!short && <span className="cc-skeleton cc-feed-skel-media" />}
-            </div>
-          ))}
-        </div>
+        <FeedCardSkeletons count={2} />
       ) : streamEntries.length === 0 && !hasInteractiveHero ? (
         <IllustratedEmpty
           art={communityError ? "empty-offline" : "empty-community"}

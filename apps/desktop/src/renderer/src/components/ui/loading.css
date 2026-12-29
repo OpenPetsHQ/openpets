@@ -1,0 +1,261 @@
+/* Loading states: flat placeholders and walking paw prints (Loading.tsx). */
+
+/* Nothing shows for the first moment, so a load that is already done never flashes. */
+.cc-loading,
+.cc-paw-trail {
+  animation: cc-loading-in 180ms ease-out 140ms both;
+}
+
+@keyframes cc-loading-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.cc-skeleton {
+  display: block;
+  flex: none;
+  border-radius: 4px;
+  background: var(--cc-skeleton);
+}
+
+.cc-skeleton-text {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  width: 100%;
+}
+
+.cc-skeleton-title {
+  width: 132px;
+  max-width: 62%;
+  height: 12px;
+}
+
+.cc-skeleton-line {
+  width: 220px;
+  max-width: 84%;
+  height: 10px;
+}
+
+.cc-skeleton-pill {
+  width: 34px;
+  height: 20px;
+  border-radius: 999px;
+}
+
+/* The paw is quiet at rest and lights up when the pet "steps" on it. */
+.cc-paw-mark {
+  width: 48px;
+  height: 48px;
+  color: var(--cc-accent);
+  opacity: 0.18;
+}
+
+/* Real pet cards keep the walk going until their pictures arrive. */
+:is(.cc-loading, .cc-gallery-grid) > :nth-child(6n + 2) {
+  --cc-step-delay: 180ms;
+}
+
+:is(.cc-loading, .cc-gallery-grid) > :nth-child(6n + 3) {
+  --cc-step-delay: 360ms;
+}
+
+:is(.cc-loading, .cc-gallery-grid) > :nth-child(6n + 4) {
+  --cc-step-delay: 540ms;
+}
+
+:is(.cc-loading, .cc-gallery-grid) > :nth-child(6n + 5) {
+  --cc-step-delay: 720ms;
+}
+
+:is(.cc-loading, .cc-gallery-grid) > :nth-child(6n) {
+  --cc-step-delay: 900ms;
+}
+
+.cc-loading-card .cc-card-open {
+  cursor: default;
+}
+
+.cc-loading-card .cc-card-open > .cc-skeleton-text {
+  gap: 9px;
+  padding: 3px 4px 5px;
+}
+
+.cc-loading-card .cc-card-foot {
+  min-height: 46px;
+}
+
+.cc-loading-card .cc-card-foot .cc-skeleton-line {
+  width: 64px;
+}
+
+.cc-loading-tile {
+  display: grid;
+  place-items: center;
+  min-height: 186px;
+  border: 1px solid var(--cc-card-line);
+  border-radius: var(--cc-radius);
+  background: var(--cc-card);
+}
+
+.cc-loading .cc-row-icon .cc-paw-mark {
+  width: 20px;
+  height: 20px;
+}
+
+.cc-paw-trail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 18px;
+  color: var(--cc-muted);
+  font-size: 12.5px;
+}
+
+.cc-paw-trail-steps {
+  display: flex;
+  gap: 7px;
+  color: var(--cc-accent);
+}
+
+/* Left and right feet: every other print sits lower, toes forward. */
+.cc-paw-trail-steps svg {
+  width: 16px;
+  height: 16px;
+  rotate: 90deg;
+  translate: 0 -4px;
+  opacity: 0.18;
+}
+
+.cc-paw-trail-steps svg:nth-child(even) {
+  translate: 0 4px;
+}
+
+/* The page header's text line, before the page knows what to say. */
+.cc-hero-description-loading {
+  margin: 5px 0;
+  animation: cc-loading-in 180ms ease-out 140ms both;
+}
+
+.cc-challenges-grid > .cc-loading-tile {
+  min-height: 320px;
+}
+
+.cc-anim-grid > .cc-loading-tile {
+  min-height: 0;
+  aspect-ratio: 1.06;
+  border: 0;
+  border-radius: 12px;
+  background: var(--cc-art);
+}
+
+.cc-outfit-grid > .cc-loading-tile {
+  min-height: 146px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--cc-art);
+}
+
+.cc-page-loading {
+  display: grid;
+  place-items: center;
+  min-height: 60vh;
+}
+
+.cc-page-loading .cc-paw-trail-steps {
+  gap: 12px;
+}
+
+.cc-page-loading .cc-paw-trail-steps svg {
+  width: 26px;
+  height: 26px;
+}
+
+/* A pet picture that has not arrived yet: the paw holds its place. */
+.pet-picture-image {
+  transition: opacity 140ms ease-out;
+}
+
+.is-loading > .pet-picture-image,
+.is-failed > .pet-picture-image {
+  opacity: 0;
+}
+
+.pet-picture-paw {
+  display: grid;
+  place-items: center;
+  grid-area: 1 / 1;
+  animation: cc-loading-in 180ms ease-out 140ms both;
+}
+
+.pet-preview-image-shell > .pet-picture-paw {
+  width: 100%;
+}
+
+.pet-preview-image-shell .cc-paw-mark {
+  width: clamp(16px, 48%, 48px);
+  height: auto;
+}
+
+.sprite-frame .cc-paw-mark {
+  width: 24px;
+  height: 24px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .cc-loading .cc-paw-mark,
+  .is-loading .cc-paw-mark {
+    animation: cc-paw-press 1.8s ease-in-out var(--cc-step-delay, 0ms) infinite;
+  }
+
+  .cc-paw-trail-steps svg {
+    animation: cc-paw-step 1.8s ease-in-out infinite;
+  }
+
+  .cc-paw-trail-steps svg:nth-child(2) {
+    animation-delay: 200ms;
+  }
+
+  .cc-paw-trail-steps svg:nth-child(3) {
+    animation-delay: 400ms;
+  }
+
+  .cc-paw-trail-steps svg:nth-child(4) {
+    animation-delay: 600ms;
+  }
+
+  .cc-paw-trail-steps svg:nth-child(5) {
+    animation-delay: 800ms;
+  }
+}
+
+@keyframes cc-paw-press {
+  0%,
+  56%,
+  100% {
+    opacity: 0.18;
+    scale: 0.94;
+  }
+  14%,
+  28% {
+    opacity: 0.62;
+    scale: 1;
+  }
+}
+
+@keyframes cc-paw-step {
+  0%,
+  64%,
+  100% {
+    opacity: 0.18;
+    scale: 0.88;
+  }
+  12%,
+  36% {
+    opacity: 1;
+    scale: 1;
+  }
+}

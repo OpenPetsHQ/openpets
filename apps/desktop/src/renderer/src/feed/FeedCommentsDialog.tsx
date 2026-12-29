@@ -10,6 +10,7 @@ import type {
 import { safeStudioMediaUrl } from "../components/PetSprite.js";
 import { AccessibleDialog, ConfirmDialog } from "../components/ui/AccessibleDialog.js";
 import { Button } from "../components/ui/Button.js";
+import { PawTrail } from "../components/ui/Loading.js";
 import { useI18n } from "../i18n.js";
 import { PageNotice } from "../shell/page-kit.js";
 
@@ -239,7 +240,7 @@ export function FeedCommentsDialog({
           {error && <PageNotice tone="error">{error}</PageNotice>}
 
           {loading && !thread ? (
-            <p className="cc-feed-muted">{t("cc.feed.loading")}</p>
+            <PawTrail label={t("cc.feed.loadingMore")} />
           ) : thread && thread.comments.length > 0 ? (
             <div className="cc-feed-comment-list">
               {thread.comments.map((comment) => (

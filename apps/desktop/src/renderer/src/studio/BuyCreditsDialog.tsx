@@ -18,6 +18,7 @@ import type {
 } from "../../../studio/studio-billing-contract.js";
 import { AccessibleDialog } from "../components/ui/AccessibleDialog.js";
 import { Button } from "../components/ui/Button.js";
+import { PawTrail, TileSkeletons } from "../components/ui/Loading.js";
 import { useI18n } from "../i18n.js";
 import {
   estimatePetsForPack,
@@ -286,11 +287,7 @@ export function BuyCreditsDialog({
       )}
 
       {loading && packs.length === 0 ? (
-        <div className="cc-credit-pack-grid" aria-busy="true" aria-label={t("cc.credits.buy.loading")}>
-          <div className="cc-studio-skeleton-card" />
-          <div className="cc-studio-skeleton-card" />
-          <div className="cc-studio-skeleton-card" />
-        </div>
+        <TileSkeletons count={3} className="cc-credit-pack-grid" label={t("cc.credits.buy.loading")} />
       ) : !enabled ? (
         <div className="cc-studio-empty-inline">{t("cc.credits.buy.unavailable")}</div>
       ) : (
@@ -411,7 +408,7 @@ export function BuyCreditsDialog({
         {historyOpen && (
           <div className="cc-studio-history-list">
             {purchases === null ? (
-              <p className="cc-studio-muted">{t("cc.credits.buy.loading")}</p>
+              <PawTrail label={t("cc.credits.buy.loading")} />
             ) : purchases.length === 0 ? (
               <p className="cc-studio-muted">{t("cc.credits.history.empty")}</p>
             ) : (

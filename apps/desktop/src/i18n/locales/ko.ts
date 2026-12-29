@@ -871,6 +871,7 @@ export const ko: Messages = {
   "cc.companions.showPrimary": "{name} 표시",
   "cc.companions.descriptionEmpty": "내 펫이 여기에 보관됩니다. 펫을 추가하면 데스크톱에 나타납니다.",
   "cc.companions.add": "펫 추가",
+  "cc.companions.loadFailed": "펫을 불러올 수 없습니다.",
   "cc.companions.emptyTitle": "아직 펫이 없습니다",
   "cc.companions.emptyBody": "갤러리에서 펫을 입양하거나, Pet Studio에서 직접 만들거나, 펫 파일을 가져오세요.",
   "cc.companions.onDesktop": "데스크톱에 표시 중",

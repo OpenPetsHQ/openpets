@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import defaultThumbUrl from "../../../../assets/built-in-pet/thumbnail.webp";
 import {
   buildPetSpritePreviewModel,
@@ -6,6 +6,7 @@ import {
   isSafeStudioMediaUrl,
   type PetSpriteLayout,
 } from "../pet-preview-state.js";
+import { PawMark } from "./ui/Loading.js";
 
 // Pet images and animated sprite frames shared by Control Center views. Main
 // process parsers and protocol handlers validate origins and paths; this layer
@@ -18,13 +19,14 @@ export function safeStudioMediaUrl(value: string | undefined): string | undefine
   return isSafeStudioMediaUrl(value, import.meta.env.DEV) ? value : undefined;
 }
 
-export function safePetImage(value: string | undefined): string | undefined {
-  return isSafePetImageUrl(value, import.meta.env.DEV) ? value : undefined;
+/** A Classic pet's thumbnail, when it is a picture of its own and not the sheet or the bundled fallback. */
+export function classicPetStill(pet: { readonly preview?: string; readonly spritesheet?: string }): string | undefined {
+  if (!pet.spritesheet || pet.preview === pet.spritesheet || pet.preview === defaultThumbUrl) return undefined;
+  return pet.preview;
 }
 
-export function installedPetSpritesheetUrl(petId: string, outfitId?: string): string {
-  const base = `openpets-installed://spritesheet/${encodeURIComponent(petId)}`;
-  return outfitId && outfitId !== "default" ? `${base}/${encodeURIComponent(outfitId)}` : base;
+export function safePetImage(value: string | undefined): string | undefined {
+  return isSafePetImageUrl(value, import.meta.env.DEV) ? value : undefined;
 }
 
 export function imageDebug(value: string | undefined): string {
@@ -44,6 +46,67 @@ export function logPetsEvent(event: string, fields: Record<string, unknown>): vo
 
 function logPetsError(event: string, fields: Record<string, unknown>): void {
   console.error(`[ControlCenterPets] ${JSON.stringify({ event, ...fields })}`);
+}
+
+type PictureState = "loading" | "ready" | "failed";
+
+/**
+ * Follows one pet picture so a paw can hold its place until it arrives, and
+ * keep it when the file is missing. A picture that has shown once stays on
+ * screen while a replacement loads.
+ */
+function usePictureState(): {
+  readonly className: string;
+  readonly ready: boolean;
+  readonly failed: boolean;
+  readonly showPaw: boolean;
+  /** For SVG pictures, next to `markReady`. React already covers this for `<img>`. */
+  readonly watch: (node: SVGImageElement | null) => void;
+  readonly markReady: () => void;
+  readonly markFailed: () => void;
+} {
+  const [state, setState] = useState<PictureState>("loading");
+
+  // A picture can finish, or fail, before React mounts it, and that event is then lost.
+  const watch = useCallback((node: SVGImageElement | null) => {
+    if (!node) return;
+    node.decode().then(
+      () => setState("ready"),
+      () => {
+        // Also rejects for an element that was replaced meanwhile, which says nothing about the picture.
+        if (node.isConnected) setState("failed");
+      },
+    );
+  }, []);
+
+  return {
+    className: `is-${state}`,
+    ready: state === "ready",
+    failed: state === "failed",
+    showPaw: state !== "ready",
+    watch,
+    markReady: () => setState("ready"),
+    markFailed: () => setState("failed"),
+  };
+}
+
+const sheetFetchDelayMs = 150;
+
+/**
+ * Whether to fetch an animation sheet, which can weigh several megabytes. A
+ * deferred one waits until the pet has to move, and briefly longer so that a
+ * pointer passing over a gallery fetches nothing.
+ */
+function useSheetWanted(deferred: boolean, moving: boolean): boolean {
+  const [wanted, setWanted] = useState(false);
+
+  useEffect(() => {
+    if (!deferred || !moving || wanted) return;
+    const timer = window.setTimeout(() => setWanted(true), sheetFetchDelayMs);
+    return () => window.clearTimeout(timer);
+  }, [deferred, moving, wanted]);
+
+  return !deferred || wanted;
 }
 
 const spriteFrameSizes = {
@@ -68,6 +131,8 @@ export type SpriteFrameState = keyof typeof spriteStates;
 
 export function SpriteFrame({
   src,
+  stillSrc,
+  deferSheet = false,
   label,
   spriteLayout,
   state = "idle",
@@ -75,6 +140,10 @@ export function SpriteFrame({
   playing,
 }: {
   src?: string;
+  /** A small picture of the pet standing, shown until the sheet has loaded. */
+  stillSrc?: string;
+  /** Show only the still until the pet plays, for galleries with many pets. */
+  deferSheet?: boolean;
   label: string;
   spriteLayout?: PetSpriteLayout;
   state?: SpriteFrameState;
@@ -82,9 +151,17 @@ export function SpriteFrame({
   /** Leave out for a plain picture: a pet with a standing pose then holds it instead of playing its idle loop. */
   playing?: boolean;
 }) {
+  const sheet = usePictureState();
+  const still = usePictureState();
+  const safeStillSrc = safePetImage(stillSrc);
+  const hasStill = Boolean(safeStillSrc) && !still.failed;
+  const sheetWanted = useSheetWanted(deferSheet && hasStill, playing === true);
   const safeSrc = safePetImage(src);
   if (!safeSrc) return <img src={defaultThumbUrl} alt="" />;
+  const showStill = hasStill && !sheet.ready;
+  const picture = showStill ? still : sheet;
   const frame = spriteFrameSizes[size];
+  const pawSize = Math.round(frame.width * (size === "detail" ? 0.3 : 0.55));
   const sprite = spriteStates[state];
   const preview = buildPetSpritePreviewModel(spriteLayout, sprite, state === "idle" && playing !== true);
   const xValues = preview.frameColumns.map((column) => String(-column * frame.width)).join(";");
@@ -94,16 +171,59 @@ export function SpriteFrame({
   return (
     <svg
       key={animating ? `playing-${state}` : `static-${state}`}
-      className={`sprite-frame sprite-${state} sprite-${size}`}
+      className={`sprite-frame sprite-${state} sprite-${size} ${picture.className}`}
       width={frame.width}
       height={frame.height}
       viewBox={`0 0 ${frame.width} ${frame.height}`}
       role="img"
       aria-label={label}
     >
-      <image href={safeSrc} x={x} y={y} width={frame.width * preview.atlasColumns} height={frame.height * preview.atlasRows} preserveAspectRatio="none" onError={() => logPetsError("sprite-failed", { label, state, size, src: imageDebug(safeSrc) })}>
-        {animating && <animate attributeName="x" values={xValues} dur={sprite.duration} repeatCount="indefinite" calcMode="discrete" />}
-      </image>
+      {picture.showPaw && (
+        <svg
+          className="pet-picture-paw"
+          x={(frame.width - pawSize) / 2}
+          y={(frame.height - pawSize) / 2}
+          width={pawSize}
+          height={pawSize}
+          viewBox="0 0 24 24"
+        >
+          <PawMark />
+        </svg>
+      )}
+      {showStill && (
+        <image
+          ref={still.watch}
+          className="pet-picture-image"
+          href={safeStillSrc}
+          width={frame.width}
+          height={frame.height}
+          onLoad={still.markReady}
+          onError={() => {
+            still.markFailed();
+            logPetsError("still-failed", { label, size, src: imageDebug(safeStillSrc) });
+          }}
+        />
+      )}
+      {sheetWanted && (
+        <image
+          ref={sheet.watch}
+          className="pet-picture-image"
+          href={safeSrc}
+          x={x}
+          y={y}
+          width={frame.width * preview.atlasColumns}
+          height={frame.height * preview.atlasRows}
+          preserveAspectRatio="none"
+          visibility={sheet.ready ? undefined : "hidden"}
+          onLoad={sheet.markReady}
+          onError={() => {
+            sheet.markFailed();
+            logPetsError("sprite-failed", { label, state, size, src: imageDebug(safeSrc) });
+          }}
+        >
+          {animating && <animate attributeName="x" values={xValues} dur={sprite.duration} repeatCount="indefinite" calcMode="discrete" />}
+        </image>
+      )}
     </svg>
   );
 }
@@ -125,6 +245,7 @@ function StaticOrAnimatedPetImage({
   readonly previewHeight?: number;
   readonly playing: boolean;
 }) {
+  const picture = usePictureState();
   const [animatedReady, setAnimatedReady] = useState(false);
   const shouldPlayAnimated = Boolean(playing && safeAnimatedSrc && safeAnimatedSrc !== safeSrc);
 
@@ -136,7 +257,7 @@ function StaticOrAnimatedPetImage({
   const aspect = previewWidth && previewHeight ? `${previewWidth} / ${previewHeight}` : "1 / 1";
   return (
     <div
-      className={`pet-preview-image-shell sprite-${size}`}
+      className={`pet-preview-image-shell sprite-${size} ${picture.className}`}
       style={{
         width: frame.width,
         height: frame.height,
@@ -150,7 +271,9 @@ function StaticOrAnimatedPetImage({
       role="img"
       aria-label={label}
     >
+      {picture.showPaw && <span className="pet-picture-paw"><PawMark /></span>}
       <img
+        className="pet-picture-image"
         src={safeSrc}
         alt={label}
         style={{
@@ -161,9 +284,13 @@ function StaticOrAnimatedPetImage({
           minHeight: 0,
           objectFit: "contain",
           imageRendering: "auto",
-          opacity: shouldPlayAnimated && animatedReady ? 0 : 1,
+          opacity: shouldPlayAnimated && animatedReady ? 0 : undefined,
         }}
-        onError={() => logPetsError("preview-image-failed", { label, size, src: imageDebug(safeSrc) })}
+        onLoad={picture.markReady}
+        onError={() => {
+          picture.markFailed();
+          logPetsError("preview-image-failed", { label, size, src: imageDebug(safeSrc) });
+        }}
       />
       {shouldPlayAnimated && safeAnimatedSrc && (
         <img
@@ -198,6 +325,8 @@ function StaticOrAnimatedPetImage({
 
 export function PetPreviewCard({
   src,
+  stillSrc,
+  deferSheet,
   animatedSrc,
   label,
   spriteLayout,
@@ -209,6 +338,9 @@ export function PetPreviewCard({
   playing,
 }: {
   src?: string;
+  /** For an animation sheet: see `SpriteFrame`. */
+  stillSrc?: string;
+  deferSheet?: boolean;
   animatedSrc?: string;
   label: string;
   spriteLayout?: PetSpriteLayout;
@@ -234,7 +366,18 @@ export function PetPreviewCard({
       />
     );
   }
-  return <SpriteFrame src={src} label={label} spriteLayout={spriteLayout} state={state} size={size} playing={playing} />;
+  return (
+    <SpriteFrame
+      src={src}
+      stillSrc={stillSrc}
+      deferSheet={deferSheet}
+      label={label}
+      spriteLayout={spriteLayout}
+      state={state}
+      size={size}
+      playing={playing}
+    />
+  );
 }
 
 export function PetImage({ src, alt = "", debugLabel }: { src?: string; alt?: string; debugLabel: string }) {

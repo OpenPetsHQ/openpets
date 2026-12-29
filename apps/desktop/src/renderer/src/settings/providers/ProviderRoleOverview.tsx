@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { IconBrain, IconEar, IconRefresh, IconVolume, IconWaveform } from "@tabler/icons-react";
 
 import { Button } from "../../components/ui/Button.js";
+import { RowSkeletons } from "../../components/ui/Loading.js";
 import { useI18n } from "../../i18n.js";
 import { PageNotice, Select, SettingsGroup } from "../../shell/page-kit.js";
 import { ProviderStatusBadge } from "./ProviderStatusBadge.js";
@@ -94,16 +95,7 @@ export function ProviderRoleOverview({
   if (loading && snapshot === null) {
     return (
       <SettingsGroup title={t("cc.assistant.providers.rolesTitle")} description={t("cc.assistant.providers.rolesDescription")}>
-        {[0, 1, 2].map((index) => (
-          <div key={index} className="cc-row cc-provider-skeleton-row" aria-hidden="true">
-            <span className="cc-skeleton cc-provider-skeleton-icon" />
-            <div className="cc-row-text">
-              <span className="cc-skeleton cc-provider-skeleton-title" />
-              <span className="cc-skeleton cc-provider-skeleton-sub" />
-            </div>
-            <span className="cc-skeleton cc-provider-skeleton-pill" />
-          </div>
-        ))}
+        <RowSkeletons count={3} />
       </SettingsGroup>
     );
   }

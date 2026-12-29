@@ -871,6 +871,7 @@ export const fr: Messages = {
   "cc.companions.showPrimary": "Afficher {name}",
   "cc.companions.descriptionEmpty": "Vos mascottes vivent ici. Ajoutez-en une et elle apparaîtra sur votre bureau.",
   "cc.companions.add": "Ajouter une mascotte",
+  "cc.companions.loadFailed": "Impossible de charger tes mascottes.",
   "cc.companions.emptyTitle": "Aucune mascotte pour le moment",
   "cc.companions.emptyBody": "Adoptez une mascotte depuis la galerie, créez la vôtre dans Pet Studio ou importez un fichier de mascotte.",
   "cc.companions.onDesktop": "Sur votre bureau",

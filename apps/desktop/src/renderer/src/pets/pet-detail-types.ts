@@ -43,6 +43,8 @@ export interface PetDetailPet {
   readonly installedZip?: string;
   readonly sourceKind?: "installed" | "catalog" | "codex";
   readonly installed?: boolean;
+  /** The outfit an installed pet is set to wear. */
+  readonly outfitId?: string;
   readonly builtIn?: boolean;
   readonly protected?: boolean;
   readonly broken?: boolean;

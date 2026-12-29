@@ -4,6 +4,7 @@ import { useI18n } from "../i18n.js";
 import { IconChevronDown, IconChevronUp, IconPencil, IconTrash } from "@tabler/icons-react";
 
 import { Button } from "../components/ui/Button.js";
+import { PawTrail } from "../components/ui/Loading.js";
 import { IllustratedEmpty, Segmented, Select } from "../shell/page-kit.js";
 import type { PetWardrobeState } from "./use-pet-wardrobe.js";
 import {
@@ -34,7 +35,7 @@ export function OutfitSchedule({ petName, state }: {
   const wardrobe = state.wardrobe;
 
   if (wardrobe === undefined) {
-    return <p className="cc-muted">{t("cc.schedule.loading")}</p>;
+    return <PawTrail label={t("cc.schedule.loading")} />;
   }
   if (wardrobe === null || wardrobe.outfits.length === 0) {
     return (

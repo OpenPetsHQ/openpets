@@ -11,6 +11,7 @@ import type { PetDetailPet, PetDetailTranslate } from "./pet-detail-types.js";
 import { PetAnimationPreview } from "./PetAnimationPreview.js";
 import { usePrefersReducedMotion } from "./use-pet-animations.js";
 import type { PetActivitiesState } from "./use-pet-activities.js";
+import { TileSkeletons } from "../components/ui/Loading.js";
 
 const exploreGroupOrder: readonly ExploreAnimationGroup[] = ["idle", "movement", "reactions", "busy"];
 
@@ -204,7 +205,7 @@ export function AnimationLibrary({
   const shown = group === "all" ? ordered : ordered.filter((entry) => entry.group === group);
 
   if (error) return <p className="cc-error" role="alert">{error}</p>;
-  if (loading) return <p className="cc-muted">{t("cc.pet.animations.loading")}</p>;
+  if (loading) return <TileSkeletons count={6} className="cc-anim-grid" label={t("cc.pet.animations.loading")} />;
   if (entries.length === 0) return <p className="cc-muted">{t("cc.pet.animations.empty")}</p>;
 
   return (

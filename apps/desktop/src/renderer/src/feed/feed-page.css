@@ -97,26 +97,6 @@
   background: var(--cc-surface);
 }
 
-.cc-feed-skeleton-card.is-short {
-  gap: 10px;
-}
-
-.cc-feed-skeleton-card:empty {
-  height: 184px;
-  padding: 0;
-  background: var(--cc-track);
-}
-
-.cc-feed-skeleton-card.is-short:empty {
-  height: 116px;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .cc-feed-skeleton-card:empty {
-    animation: cc-skeleton-pulse 1.3s ease-in-out infinite;
-  }
-}
-
 .cc-feed-skel-head {
   display: flex;
   align-items: center;
@@ -130,35 +110,12 @@
   border-radius: 999px;
 }
 
-.cc-feed-skel-meta {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  flex: 1;
-}
-
-.cc-feed-skel-name {
-  width: 132px;
-  height: 12px;
-  border-radius: 4px;
-}
-
-.cc-feed-skel-sub {
-  width: 84px;
-  height: 10px;
-  border-radius: 4px;
-}
-
-.cc-feed-skel-line {
-  width: 78%;
-  height: 12px;
-  border-radius: 4px;
-}
-
 .cc-feed-skel-media {
-  width: 100%;
-  height: 112px;
+  display: grid;
+  place-items: center;
+  height: 168px;
   border-radius: var(--cc-radius-sm);
+  background: var(--cc-stage);
 }
 
 .cc-feed-offline-notice {

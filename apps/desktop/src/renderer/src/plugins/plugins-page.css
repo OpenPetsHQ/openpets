@@ -42,49 +42,6 @@ body.theme-dark .cc-plugin-icon {
   min-width: 180px;
 }
 
-.cc-plugin-skeleton-row {
-  min-height: 62px;
-}
-
-.cc-plugin-skeleton-row:empty {
-  background: var(--cc-track);
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .cc-plugin-skeleton-row:empty {
-    animation: cc-skeleton-pulse 1.3s ease-in-out infinite;
-  }
-}
-
-.cc-plugin-skel-icon {
-  width: 40px;
-  height: 40px;
-  flex: none;
-  border-radius: 11px;
-}
-
-.cc-plugin-skel-title {
-  display: block;
-  width: 148px;
-  height: 13px;
-  border-radius: 4px;
-}
-
-.cc-plugin-skel-desc {
-  display: block;
-  width: 248px;
-  height: 11px;
-  margin-top: 6px;
-  border-radius: 4px;
-}
-
-.cc-plugin-skel-toggle {
-  width: 34px;
-  height: 20px;
-  flex: none;
-  border-radius: 999px;
-}
-
 .cc-plugin-row-menu-wrap {
   position: relative;
   flex: none;
@@ -1385,12 +1342,6 @@ body.theme-dark .cc-ov-pill.tone-warning {
 .cc-market-state svg {
   width: 14px;
   height: 14px;
-}
-
-.cc-market-skeleton {
-  min-height: 140px;
-  background: var(--cc-track);
-  animation: cc-skeleton-pulse 1.3s ease-in-out infinite;
 }
 
 .cc-market-facts {

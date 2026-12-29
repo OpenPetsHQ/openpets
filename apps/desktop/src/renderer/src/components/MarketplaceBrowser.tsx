@@ -4,6 +4,7 @@ import type { ControlCenterApi } from "../../../ipc/control-center-ipc-contract.
 import { useI18n } from "../i18n.js";
 import { IllustratedEmpty, PageNotice, SearchInput, Select } from "../shell/page-kit.js";
 import { Button } from "./ui/Button.js";
+import { PawMark, SkeletonGroup, SkeletonText } from "./ui/Loading.js";
 import type { MarketplacePlugin, MarketplacePage } from "../../../plugins/plugin-marketplace-types.js";
 
 export type MarketplaceBrowserApi = Pick<
@@ -223,9 +224,22 @@ export function MarketplaceBrowser({
       )}
 
       {loadingList ? (
-        <div className="cc-market-grid" aria-busy="true" aria-label={t("marketplace.loadingList")}>
-          {Array.from({ length: 6 }, (_, index) => <div key={index} className="cc-market-card cc-market-skeleton" />)}
-        </div>
+        <SkeletonGroup count={6} className="cc-market-grid" label={t("marketplace.loadingList")}>
+          <div className="cc-market-card cc-loading-card" aria-hidden="true">
+            <span className="cc-market-open">
+              <span className="cc-market-head">
+                <span className="cc-row-icon"><PawMark /></span>
+                <SkeletonText />
+              </span>
+              <span className="cc-skeleton cc-skeleton-line" />
+            </span>
+            <span className="cc-card-foot">
+              <span className="cc-skeleton cc-skeleton-line" />
+              <span className="cc-spacer" />
+              <span className="cc-skeleton cc-skeleton-pill" />
+            </span>
+          </div>
+        </SkeletonGroup>
       ) : listError ? (
         <IllustratedEmpty
           art="empty-offline"

@@ -18,6 +18,7 @@ import {
 import type { ControlCenterApi } from "../../../ipc/control-center-ipc-contract.js";
 import type { AiSetupSnapshot } from "../../../integrations/agent-provisioning-service.js";
 import { Button } from "../components/ui/Button.js";
+import { PawTrail } from "../components/ui/Loading.js";
 import { useI18n } from "../i18n";
 import { IntegrationIcon } from "../integrations/IntegrationIcon.js";
 import { PageHeader, PageNotice, SettingsGroup } from "../shell/page-kit.js";
@@ -238,12 +239,7 @@ export function AiSetupPanel({ api }: { readonly api: AiSetupPageApi }) {
       >
         <div className="ai-setup-composer">
           {loading && !snapshot ? (
-            <div className="ai-setup-prompt-skeleton" aria-busy="true" aria-label={t("cc.aiSetup.cliChecking")}>
-              <span className="cc-skeleton ai-setup-skel-line" />
-              <span className="cc-skeleton ai-setup-skel-line short" />
-              <span className="cc-skeleton ai-setup-skel-line" />
-              <span className="cc-skeleton ai-setup-skel-line medium" />
-            </div>
+            <PawTrail label={t("cc.aiSetup.cliChecking")} />
           ) : promptText ? (
             <div className={`ai-setup-prompt-wrap ${promptExpanded ? "is-expanded" : ""}`}>
               <pre className="ai-setup-prompt-code"><code>{promptText}</code></pre>

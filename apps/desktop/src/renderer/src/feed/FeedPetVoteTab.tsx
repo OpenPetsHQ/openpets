@@ -5,6 +5,7 @@ import { isPetChoiceRoundOpen } from "../../../studio/feed-timeline.js";
 import type { PetChoiceRound, StudioChallengeSummary } from "../../../studio/studio-contract.js";
 import { safeStudioMediaUrl } from "../components/PetSprite.js";
 import { Button } from "../components/ui/Button.js";
+import { TileSkeletons } from "../components/ui/Loading.js";
 import { useI18n } from "../i18n.js";
 import { IllustratedEmpty, PageNotice } from "../shell/page-kit.js";
 import { FeedBallotCard } from "./FeedBallotCard.js";
@@ -68,10 +69,7 @@ export function FeedPetVoteTab({
 
   if (loading && rounds.length === 0) {
     return (
-      <div className="cc-pet-vote-tab" aria-busy="true" aria-label={t("cc.feed.loading")}>
-        <div className="cc-feed-skeleton-card" />
-        <div className="cc-feed-skeleton-card is-short" />
-      </div>
+      <TileSkeletons count={2} className="cc-challenges-grid" label={t("cc.feed.loading")} />
     );
   }
 

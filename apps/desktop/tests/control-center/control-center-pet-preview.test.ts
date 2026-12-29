@@ -6,6 +6,7 @@ import {
   buildReactionPreviewModel,
   defaultPetSpriteLayout,
   getCatalogPetSpriteLayout,
+  installedPetArtwork,
   isSafePetImageUrl,
   isSafeStudioMediaUrl,
 } from "../../src/renderer/src/pet-preview-state.js";
@@ -134,3 +135,22 @@ assert.deepEqual(
 );
 
 console.log("Control Center Codex V1/V2 preview behavior passed.");
+
+// An installed pet's card must not swap pictures, or change clothes, when the online catalog arrives.
+const catalogArtwork = {
+  preview: "https://openpets.dev/pets/hoodie-cat/thumb.webp",
+  spritesheet: "https://openpets.dev/pets/hoodie-cat/spritesheet.webp",
+};
+for (const outfitId of [undefined, "raincoat"]) {
+  const pet = { id: "hoodie-cat", outfitId };
+  assert.deepEqual(
+    installedPetArtwork(pet, catalogArtwork),
+    installedPetArtwork(pet, undefined),
+    `the card picture stays the same with outfit ${outfitId ?? "unset"}`,
+  );
+}
+assert.equal(
+  installedPetArtwork({ id: "hoodie-cat", broken: true }, catalogArtwork).spritesheet,
+  catalogArtwork.spritesheet,
+  "a pet whose files are broken can still be recognised by its catalog picture",
+);

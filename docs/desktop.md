@@ -375,6 +375,22 @@ scene has a contact shadow, a pet on a plain stage does not. The pet window's
 chat boxes and the Classic speech bubble follow the same flat rules; the other
 bubble styles keep their own character.
 
+Waiting has one look, built from `renderer/src/components/ui/Loading.tsx`: paw
+prints that light up one after another, as if a pet walks across the page.
+
+- Lists and galleries show placeholders in the shape of what is coming, with a
+  paw where each picture will be. Whole pages and small boxes show a short paw
+  trail.
+- Placeholders fade in only after a short delay, so a fast load shows nothing
+  extra. With reduced motion the paws stand still.
+- A page never states something it does not know yet. "No pets", "0 messages" or
+  a sign-in screen appears only once the answer is in; a failed load says so and
+  offers Retry.
+- What is on this computer never waits for the internet: My pets and installed
+  pet pages draw from local files, and the online catalog adds to them when it
+  arrives.
+- A picture that is loading or missing keeps its place with a paw.
+
 A one-time **What's new** dialog (`renderer/src/whats-new/WhatsNewDialog.tsx`)
 opens over whichever route Control Center starts on when the running version has
 unseen changelog entries. The changelog and selection rules live in

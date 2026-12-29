@@ -199,7 +199,10 @@ function SidebarAccountFooter({ account }: { readonly account: ShellAccountFoote
 
   if (account.loading) {
     return (
-      <div className="cc-account-skeleton" aria-busy="true" aria-label={t("cc.account.loading")} />
+      <div className="cc-account-skeleton" role="status" aria-busy="true" aria-label={t("cc.account.loading")}>
+        <span className="cc-skeleton cc-account-skeleton-avatar" />
+        <span className="cc-skeleton cc-skeleton-title" />
+      </div>
     );
   }
 

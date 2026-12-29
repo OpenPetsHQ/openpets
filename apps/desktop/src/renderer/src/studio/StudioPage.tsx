@@ -19,6 +19,7 @@ import type {
 import { SpriteFrame } from "../components/PetSprite.js";
 import { ConfirmDialog } from "../components/ui/AccessibleDialog.js";
 import { Button } from "../components/ui/Button.js";
+import { TileSkeletons } from "../components/ui/Loading.js";
 import { useI18n } from "../i18n.js";
 import { PageHeader, PageNotice } from "../shell/page-kit.js";
 import { QuickCreatePetDialog } from "./QuickCreatePetDialog.js";
@@ -119,6 +120,8 @@ export function StudioPage({
     : null;
 
   const fullPetCost = costs.look + costs.animate;
+  // Until both answers are in, neither the sign-in page nor "nothing here yet" would be true.
+  const waitingForProjects = !sessionLoaded || (signedIn && loadingProjects && projects.length === 0);
 
   const isProjectInstalled = (project: StudioProjectSummary): boolean => (
     installedPetIds.has(project.petId) || installedPetIds.has(project.id)
@@ -289,7 +292,9 @@ export function StudioPage({
         </PageNotice>
       )}
 
-      {!signedIn ? (
+      {waitingForProjects ? (
+        <TileSkeletons count={3} className="cc-studio-grid" label={t("cc.credits.buy.loading")} />
+      ) : !signedIn ? (
         <>
           <section className="cc-studio-showcase">
             <div className="cc-studio-showcase-copy">
@@ -393,13 +398,7 @@ export function StudioPage({
             </article>
           </div>
         </>
-      ) : loadingProjects && projects.length === 0 ? (
-        <div className="cc-studio-grid" aria-busy="true" aria-label={t("cc.credits.buy.loading")}>
-          <div className="cc-studio-skeleton-card" />
-          <div className="cc-studio-skeleton-card" />
-          <div className="cc-studio-skeleton-card" />
-        </div>
-      ) : projects.length === 0 ? (
+      ) : projects.length === 0 && projectsError ? null : projects.length === 0 ? (
         <>
           <section className="cc-studio-empty-stage">
             <div className="cc-studio-empty-art">

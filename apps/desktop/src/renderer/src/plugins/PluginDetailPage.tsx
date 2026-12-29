@@ -4,6 +4,7 @@ import { IconAdjustments, IconChevronLeft, IconInfoCircle, IconLayoutDashboard }
 import { isMarketplaceVersionNewer } from "../components/MarketplaceBrowser.js";
 import { ConfirmDialog } from "../components/ui/AccessibleDialog.js";
 import { Button } from "../components/ui/Button.js";
+import { RowSkeletons } from "../components/ui/Loading.js";
 import { useEscapeBack } from "../hooks/useEscapeBack.js";
 import { useI18n } from "../i18n.js";
 import { IllustratedEmpty, PageTabs } from "../shell/page-kit.js";
@@ -275,24 +276,7 @@ export function PluginDetailPage({
       </button>
 
       {!installedPlugin && detail.loadingMarketplace ? (
-        <div className="cc-stack" aria-busy="true" aria-label={t("marketplace.loadingDetail")}>
-          <div className="cc-list">
-            <div className="cc-row cc-plugin-skeleton-row" aria-hidden="true">
-              <span className="cc-skeleton cc-plugin-skel-icon" />
-              <div className="cc-row-text">
-                <span className="cc-skeleton cc-plugin-skel-title" />
-                <span className="cc-skeleton cc-plugin-skel-desc" />
-              </div>
-            </div>
-            <div className="cc-row cc-plugin-skeleton-row" aria-hidden="true">
-              <span className="cc-skeleton cc-plugin-skel-icon" />
-              <div className="cc-row-text">
-                <span className="cc-skeleton cc-plugin-skel-title" />
-                <span className="cc-skeleton cc-plugin-skel-desc" />
-              </div>
-            </div>
-          </div>
-        </div>
+        <div className="cc-list"><RowSkeletons count={2} label={t("marketplace.loadingDetail")} /></div>
       ) : !installedPlugin && detail.marketplaceError ? (
         <IllustratedEmpty
           art="empty-offline"

@@ -3,7 +3,7 @@ import { IconPlayerPause, IconPlayerPlay } from "@tabler/icons-react";
 
 import type { CatalogMotionPreviewClip } from "@open-pets/pet-format/catalog-validation";
 import type { PetAnimationEntry } from "../../../pets/pet-animation-catalog-types.js";
-import { PetPreviewCard, safePetImage } from "../components/PetSprite.js";
+import { classicPetStill, PetPreviewCard, safePetImage } from "../components/PetSprite.js";
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n.js";
 import type { PetSpriteLayout } from "../pet-preview-state.js";
@@ -27,7 +27,7 @@ export function PreviewPanel({
   exploreClassic,
   exploreMotion,
   spritesheet,
-  loading,
+  stillSrc,
   playing,
   pausedByUser,
   onTogglePlaying,
@@ -44,7 +44,8 @@ export function PreviewPanel({
   readonly exploreClassic: ExploreClassicAnimation;
   readonly exploreMotion: CatalogMotionPreviewClip | null;
   readonly spritesheet?: string;
-  readonly loading: boolean;
+  /** An installed pet's own picture, shown until its animations are ready. */
+  readonly stillSrc?: string;
   readonly playing: boolean;
   readonly pausedByUser: boolean;
   readonly onTogglePlaying: () => void;
@@ -89,7 +90,7 @@ export function PreviewPanel({
 
   return (
     <div className="cc-panel cc-preview-panel">
-      <div className={`cc-stage ${stageScene.imageUrl ? "has-scene" : ""}`}>
+      <div className={`cc-stage ${stageScene.imageUrl ? "has-scene" : ""} ${stillSrc ? "is-own-pet" : ""}`}>
         {stageScene.imageUrl && (
           <img className="cc-stage-scene" src={stageScene.imageUrl} alt="" draggable={false} />
         )}
@@ -104,11 +105,10 @@ export function PreviewPanel({
             size="stage"
             playing={playing}
           />
-        ) : loading ? (
-          <span className="cc-muted">{t("cc.pet.preview.loading")}</span>
         ) : (
           <PetPreviewCard
-            src={catalogPreviewSrc}
+            src={stillSrc ?? catalogPreviewSrc}
+            stillSrc={stillSrc || pet.format === "motion" ? undefined : classicPetStill(pet)}
             label={label}
             spriteLayout={pet.spriteLayout}
             previewFormat={pet.format === "motion" ? "image" : pet.previewFormat}

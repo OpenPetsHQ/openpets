@@ -10,6 +10,7 @@ import {
 import { PetPreviewCard } from "../../components/PetSprite.js";
 import { ConfirmDialog } from "../../components/ui/AccessibleDialog.js";
 import { Button } from "../../components/ui/Button.js";
+import { PawTrail } from "../../components/ui/Loading.js";
 import { controlCenterApi } from "../../control-center-api.js";
 import { useI18n } from "../../i18n.js";
 import { IllustratedEmpty, SearchInput } from "../../shell/page-kit.js";
@@ -259,7 +260,7 @@ export function ConversationArchiveSection({
           disabled={loading}
           onChange={setSearchQuery}
         />
-        <span className="cc-muted">{countLabel}</span>
+        {!loading && <span className="cc-muted">{countLabel}</span>}
         <span className="cc-spacer" />
         <button
           type="button"
@@ -283,9 +284,7 @@ export function ConversationArchiveSection({
       </div>
 
       {loading ? (
-        <div className="cc-list cc-history-loading" aria-busy="true">
-          <span className="cc-muted">{t("cc.assistant.history.loading")}</span>
-        </div>
+        <div className="cc-list"><PawTrail label={t("cc.assistant.history.loading")} /></div>
       ) : filteredMessages.length === 0 ? (
         <IllustratedEmpty
           art="empty-search"

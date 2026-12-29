@@ -871,6 +871,7 @@ export const ru: Messages = {
   "cc.companions.showPrimary": "Показать {name}",
   "cc.companions.descriptionEmpty": "Здесь живут ваши питомцы. Добавьте одного, и он появится на рабочем столе.",
   "cc.companions.add": "Добавить питомца",
+  "cc.companions.loadFailed": "Не удалось загрузить питомцев.",
   "cc.companions.emptyTitle": "Питомцев пока нет",
   "cc.companions.emptyBody": "Заведите питомца из галереи, создайте своего в Studio или импортируйте файл питомца.",
   "cc.companions.onDesktop": "На рабочем столе",

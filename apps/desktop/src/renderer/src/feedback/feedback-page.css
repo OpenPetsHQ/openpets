@@ -354,14 +354,6 @@ body.theme-dark .fb-chip-shipped {
   margin-top: 8px;
 }
 
-.fb-skeleton {
-  height: 92px;
-  border-radius: var(--cc-radius);
-  border: 1px solid var(--cc-line);
-  background: var(--cc-track);
-  animation: cc-skeleton-pulse 1.3s ease-in-out infinite;
-}
-
 /* Detail view */
 
 .fb-back-row {

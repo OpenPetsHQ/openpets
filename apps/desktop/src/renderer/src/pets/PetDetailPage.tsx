@@ -6,7 +6,8 @@ import type { PetInstallProgress } from "../../../pets/pet-installation.js";
 import type { PetRatingTagId } from "../../../pets/pet-rating-contract.js";
 import type { BubbleLook } from "../../../state/bubble-look-core.js";
 import type { CompanionRecord } from "../../../state/companion-state.js";
-import { installedPetSpritesheetUrl, logPetsEvent, safePetImage } from "../components/PetSprite.js";
+import { logPetsEvent, safePetImage } from "../components/PetSprite.js";
+import { installedPetSpritesheetUrl } from "../pet-preview-state.js";
 import { AccessibleDialog } from "../components/ui/AccessibleDialog.js";
 import { useEscapeBack } from "../hooks/useEscapeBack.js";
 import { useLatestRequest } from "../hooks/useLatestRequest.js";
@@ -109,7 +110,8 @@ export function PetDetailPage({
   const name = companion?.displayName ?? pet.displayName;
 
   const wardrobe = usePetWardrobe(usable ? pet.id : null, wardrobeApi);
-  const outfitId = wardrobe.wardrobe?.wearing ?? wardrobe.wardrobe?.requested ?? defaultOutfitId;
+  // The saved outfit until the wardrobe answers, so the pet never flashes its default clothes.
+  const outfitId = wardrobe.wardrobe?.wearing ?? wardrobe.wardrobe?.requested ?? pet.outfitId ?? defaultOutfitId;
   const catalog = usePetAnimationCatalog(usable ? pet.id : null, outfitId, api);
   const activitiesApi = useMemo<PetActivitiesApi>(() => ({
     load: api.getPetActivities,
@@ -357,7 +359,7 @@ export function PetDetailPage({
               exploreClassic={selectedExploreClassic}
               exploreMotion={selectedExploreMotion}
               spritesheet={spritesheet}
-              loading={catalog.loading && !catalog.value}
+              stillSrc={usable ? avatarSrc : undefined}
               playing={previewPlaying && !showStickyMiniPreview}
               pausedByUser={!previewPlaying}
               onTogglePlaying={() => setPreviewPlaying((current) => !current)}

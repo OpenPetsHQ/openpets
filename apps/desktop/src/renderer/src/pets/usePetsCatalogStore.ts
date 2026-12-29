@@ -119,15 +119,29 @@ export function usePetsCatalogStore(options: {
     const owner = petsRequestOwnerRef.current;
     const generation = ++owner.generation;
     setError("");
-    const [nextState, nextCatalog, nextCompanions, nextCustomSceneIds] = await Promise.all([
-      api.getPetsState(),
+    // The user's own pets are on disk: show them at once instead of after the online catalog.
+    const loadInstalledPets = async () => {
+      const [installedState, installedCompanions, sceneIds] = await Promise.all([
+        api.getPetsState(),
+        api.getCompanions(),
+        // Scenes are decoration: a pet falls back to its default one instead of blocking the page.
+        api.listCustomScenes().catch((err: unknown) => {
+          logPetsEvent("custom-scenes-load-failed", { error: String((err as Error)?.message ?? err) });
+          return [];
+        }),
+      ]);
+      if (owner.mounted && owner.generation === generation) {
+        setState(installedState);
+        setFavoritePetIds(installedState.preferences.favoritePetIds ?? []);
+        setPetRatings(installedState.preferences.petRatings ?? {});
+        setCompanions(installedCompanions);
+        setCustomSceneIds(sceneIds);
+      }
+      return { nextState: installedState, nextCompanions: installedCompanions };
+    };
+    const [{ nextState, nextCompanions }, nextCatalog] = await Promise.all([
+      loadInstalledPets(),
       api.getCatalog(),
-      api.getCompanions(),
-      // Scenes are decoration: a pet falls back to its default one instead of blocking the page.
-      api.listCustomScenes().catch((err: unknown) => {
-        logPetsEvent("custom-scenes-load-failed", { error: String((err as Error)?.message ?? err) });
-        return [];
-      }),
     ]);
     if (!owner.mounted || owner.generation !== generation) return;
     logPetsEvent("load-complete", {
@@ -147,15 +161,10 @@ export function usePetsCatalogStore(options: {
           }
         : null,
     });
-    setState(nextState);
     setCatalog((current) => ({
       ...nextCatalog,
       motionPets: nextCatalog.motionPets ?? current?.motionPets,
     }));
-    setFavoritePetIds(nextState.preferences.favoritePetIds ?? []);
-    setPetRatings(nextState.preferences.petRatings ?? {});
-    setCompanions(nextCompanions);
-    setCustomSceneIds(nextCustomSceneIds);
     const basePage = nextCatalog.page ?? 0;
     setCatalogPage(basePage);
     setCatalogPages((current) => (
@@ -244,8 +253,7 @@ export function usePetsCatalogStore(options: {
     };
   }, [api, petsDataNeeded]);
 
-  useEffect(() => {
-    if (!petsDataNeeded) return;
+  const reloadPetsData = useCallback(() => {
     const owner = petsRequestOwnerRef.current;
     const request = loadPetsData();
     const generation = owner.generation;
@@ -254,7 +262,11 @@ export function usePetsCatalogStore(options: {
         setError(String((err as Error)?.message ?? err));
       }
     });
-  }, [petsDataNeeded, loadPetsData]);
+  }, [loadPetsData]);
+
+  useEffect(() => {
+    if (petsDataNeeded) reloadPetsData();
+  }, [petsDataNeeded, reloadPetsData]);
 
   // Companion and pet changes made elsewhere (a pet's menu, CLI / AI Setup)
   // keep the companion list, gallery badges, and detail actions current.
@@ -788,6 +800,7 @@ export function usePetsCatalogStore(options: {
     installedPetIdSet,
     composerPets,
     loadPetsData,
+    reloadPetsData,
     hydrateDeepLinkedPet,
     allPets,
     galleryPets,

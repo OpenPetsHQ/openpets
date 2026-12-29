@@ -25,6 +25,7 @@ import type { MotionUnlockState } from "@open-pets/pet-format/motion-unlocks";
 import type { CatalogPetInsights } from "../../../pets/pet-catalog-insights.js";
 import type { PetInstallProgress } from "../../../pets/pet-installation.js";
 import type { PersistedPetRating } from "../../../pets/pet-rating-contract.js";
+import { PetCardSkeletons } from "../components/ui/Loading.js";
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n";
 import type { PetSpriteLayout } from "../pet-preview-state.js";
@@ -412,11 +413,7 @@ export function GetPetsPage({
         )}
 
         {loading ? (
-          <div className="cc-gallery-grid" aria-busy="true">
-            {Array.from({ length: showMotionTab ? 4 : 10 }, (_, index) => (
-              <div key={index} className="cc-card cc-gallery-skeleton" />
-            ))}
-          </div>
+          <PetCardSkeletons count={showMotionTab ? 4 : 10} className="cc-gallery-grid" label={t("cc.getPets.title")} />
         ) : displayedPets.length === 0 ? (
           catalogError ? (
             <IllustratedEmpty

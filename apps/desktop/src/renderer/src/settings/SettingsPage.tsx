@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { IconAdjustmentsHorizontal, IconDeviceDesktop, IconMicrophone, IconRefresh } from "@tabler/icons-react";
 
 import { Button } from "../components/ui/Button.js";
+import { RowSkeletons } from "../components/ui/Loading.js";
 import { useI18n } from "../i18n";
 import { PageHeader, PageNotice, PageTabs } from "../shell/page-kit.js";
 import { VoiceDevicesSection } from "./general/index.js";
@@ -87,11 +88,7 @@ export function SettingsPage({ updateStatus }: {
                   onUpdatePetPoolOrder={store.updatePetPoolOrder}
                 />
               ) : store.initialLoading ? (
-                <div className="cc-settings-skeleton" aria-busy="true">
-                  <span className="cc-skeleton cc-settings-skel-line" />
-                  <span className="cc-skeleton cc-settings-skel-line short" />
-                  <span className="cc-skeleton cc-settings-skel-line" />
-                </div>
+                <div className="cc-list"><RowSkeletons count={5} /></div>
               ) : (
                 <PageNotice tone="error">
                   <span className="cc-banner-inline">

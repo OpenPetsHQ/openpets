@@ -15,9 +15,14 @@ import type { PersistedPetRating } from "../../../pets/pet-rating-contract.js";
 import type { CompanionRecord, CompanionSnapshot } from "../../../state/companion-state.js";
 import type { MotionUnlocksUiSnapshot } from "../../../studio/motion-unlocks-service.js";
 import type { SearchPetEntry } from "../catalog-search-state.js";
-import { installedPetSpritesheetUrl, safePetImage } from "../components/PetSprite.js";
+import { safePetImage } from "../components/PetSprite.js";
 import type { ComposerPetOption } from "../feed/MomentComposerDialog.js";
-import { getCatalogPetSpriteLayout, type PetSpriteLayout } from "../pet-preview-state.js";
+import {
+  getCatalogPetSpriteLayout,
+  installedPetArtwork,
+  installedPetSpritesheetUrl,
+  type PetSpriteLayout,
+} from "../pet-preview-state.js";
 import { defaultOutfitId } from "./wardrobe-state.js";
 import { type CompanionCardPet } from "./CompanionsPage.js";
 import type { GetPetsFilter, GetPetsSort } from "./GetPetsPage.js";
@@ -240,14 +245,10 @@ export function buildMyPetsList(options: {
   return (state?.pets.installed ?? []).map((installed) => {
     const entry = allPets.find((pet) => pet.id === installed.id && pet.installed);
     const outfitId = installed.outfitId ?? defaultOutfitId;
-    // Catalog art only shows the default outfit, so any other one comes from the installed pet.
-    const artwork = outfitId === defaultOutfitId
-      ? { preview: entry?.preview, previewClip: entry?.previewClip, spritesheet: entry?.spritesheet }
-      : { spritesheet: installedPetSpritesheetUrl(installed.id, outfitId) };
     return {
       id: installed.id,
       artworkName: installed.displayName,
-      ...artwork,
+      ...installedPetArtwork(installed, entry),
       outfitId,
       spriteLayout: entry?.spriteLayout,
       format: entry?.format ?? installed.format,

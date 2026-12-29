@@ -37,6 +37,7 @@ import { formatCompactCount } from "../pets/pet-browser-helpers.js";
 import { RarityBadge } from "../pets/motion-rarity.js";
 import { PageNotice, Select } from "../shell/page-kit.js";
 import { challengeThemeClass } from "./challenge-theme.js";
+import { FeedCardSkeletons } from "./FeedCardSkeletons.js";
 
 type ProfileTabId = "moments" | "pets" | "trophies";
 type CreatorReportReason = "offensive" | "copied" | "personal" | "other";
@@ -276,10 +277,7 @@ export function CreatorProfileView({
           <IconArrowLeft size={15} aria-hidden="true" />
           {t("cc.feed.profile.back")}
         </button>
-        <div className="cc-feed-skeleton-list" aria-busy="true" aria-label={t("cc.feed.loading")}>
-          <div className="cc-feed-skeleton-card" />
-          <div className="cc-feed-skeleton-card is-short" />
-        </div>
+        <FeedCardSkeletons count={2} />
       </div>
     );
   }

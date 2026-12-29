@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { IconAlertCircle, IconInfoCircle, IconRefresh } from "@tabler/icons-react";
 
 import { Button } from "../../components/ui/Button.js";
+import { RowSkeletons } from "../../components/ui/Loading.js";
 import { useTransientToast } from "../../hooks/useTransientToast.js";
 import { useI18n } from "../../i18n.js";
 import { PageNotice } from "../../shell/page-kit.js";
@@ -229,10 +230,7 @@ export function TeamManagerCheckInSection({ api, syncSeq = 0 }: TeamManagerCheck
 
   if (loading && !snapshot) {
     return (
-      <div className="cc-checkin-skeleton" aria-busy="true" aria-label={t("teams.checkIn.loading")}>
-        <span className="cc-skeleton cc-team-skel-title" />
-        <span className="cc-skeleton cc-team-skel-body" />
-      </div>
+      <div className="cc-list"><RowSkeletons count={2} label={t("teams.checkIn.loading")} /></div>
     );
   }
 

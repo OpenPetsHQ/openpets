@@ -18,6 +18,7 @@ import {
   type FeedbackVoteResult,
 } from "../../../updates/feedback-contract.js";
 import { Button } from "../components/ui/Button.js";
+import { PawMark, SkeletonGroup, SkeletonText } from "../components/ui/Loading.js";
 import { controlCenterApi } from "../control-center-api.js";
 import { useI18n } from "../i18n.js";
 import { illustrationUrl, PageHeader, PageNotice } from "../shell/page-kit.js";
@@ -419,11 +420,12 @@ export function FeedbackPage({
             />
 
             {loading ? (
-              <div className="fb-list" aria-busy="true">
-                <div className="fb-skeleton" />
-                <div className="fb-skeleton" />
-                <div className="fb-skeleton" />
-              </div>
+              <SkeletonGroup count={4} className="fb-list" label={t("cc.feedback.loadingMore")}>
+                <div className="fb-card" aria-hidden="true">
+                  <span className="cc-row-icon"><PawMark /></span>
+                  <SkeletonText />
+                </div>
+              </SkeletonGroup>
             ) : items.length === 0 ? (
               error ? (
                 <div className="fb-empty-card">

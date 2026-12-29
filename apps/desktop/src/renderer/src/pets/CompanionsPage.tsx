@@ -6,6 +6,7 @@ import type { CompanionRecord } from "../../../state/companion-state.js";
 import { logPetsEvent, PetPreviewCard } from "../components/PetSprite.js";
 import { Button } from "../components/ui/Button.js";
 import { AccessibleDialog } from "../components/ui/AccessibleDialog.js";
+import { PetCardSkeletons } from "../components/ui/Loading.js";
 import { useI18n } from "../i18n.js";
 import type { PetSpriteLayout } from "../pet-preview-state.js";
 import { IllustratedEmpty, PageHeader } from "../shell/page-kit.js";
@@ -18,7 +19,7 @@ import { RarityBadge, rarityCardClass } from "./motion-rarity.js";
 import { plainScene, resolvePreviewScene } from "./preview-scene.js";
 import { ScenePicker, type CustomSceneControls } from "./ScenePicker.js";
 import { usePrefersReducedMotion } from "./use-pet-animations.js";
-import { IconBrush, IconCrown, IconDeviceDesktop, IconEyeOff, IconFileZip, IconHeart, IconHeartFilled, IconCirclePlay, IconLayoutGrid, IconPlus, IconShoppingBag, IconTrash, IconX } from "@tabler/icons-react";
+import { IconBrush, IconCrown, IconDeviceDesktop, IconEyeOff, IconFileZip, IconHeart, IconHeartFilled, IconCirclePlay, IconLayoutGrid, IconPlus, IconRefresh, IconShoppingBag, IconTrash, IconX } from "@tabler/icons-react";
 
 /** Optional host bridge enabling smooth hover playback for installed Motion pets. */
 export interface CompanionMotionPlaybackApi {
@@ -54,8 +55,11 @@ export type CompanionCardPet = {
  * ones on the desktop before hidden ones. Opening a card shows that pet's
  * page; details are never edited here.
  */
-export function CompanionsPage({ pets, primaryCompanionId, busy, motionPlaybackApi, onOpen, onToggleVisible, onToggleFavorite, customScenes, onChooseScene, onRemove, onGetPets, onOpenStudio, onImportFile }: {
+export function CompanionsPage({ pets, status, onRetry, primaryCompanionId, busy, motionPlaybackApi, onOpen, onToggleVisible, onToggleFavorite, customScenes, onChooseScene, onRemove, onGetPets, onOpenStudio, onImportFile }: {
   readonly pets: readonly CompanionCardPet[];
+  /** `pets` is only meaningful once ready; before that an empty list does not mean "no pets". */
+  readonly status: "loading" | "ready" | "failed";
+  readonly onRetry: () => void;
   readonly primaryCompanionId: string | null;
   readonly busy: boolean;
   readonly motionPlaybackApi?: CompanionMotionPlaybackApi;
@@ -110,16 +114,23 @@ export function CompanionsPage({ pets, primaryCompanionId, busy, motionPlaybackA
     />
   );
 
+  let description: React.ReactNode;
+  if (status === "loading") {
+    description = <span className="cc-skeleton cc-skeleton-line cc-hero-description-loading" />;
+  } else if (status === "ready") {
+    description = pets.length === 0
+      ? t("cc.companions.descriptionEmpty")
+      : pets.length === 1
+        ? t("cc.companions.descriptionOne", { desktop: onDesktop.length })
+        : t("cc.companions.description", { pets: pets.length, desktop: onDesktop.length });
+  }
+
   return (
     <MotionPreviewPlaybackContext.Provider value={motionPlayback}>
       <div className="cc-page">
       <PageHeader
         title={t("cc.companions.title")}
-        description={pets.length === 0
-          ? t("cc.companions.descriptionEmpty")
-          : pets.length === 1
-            ? t("cc.companions.descriptionOne", { desktop: onDesktop.length })
-            : t("cc.companions.description", { pets: pets.length, desktop: onDesktop.length })}
+        description={description}
         art="companions"
         actions={(
           <Button variant="primary" size="compact" icon={<IconPlus />} onClick={() => setAdding(true)}>
@@ -128,7 +139,22 @@ export function CompanionsPage({ pets, primaryCompanionId, busy, motionPlaybackA
         )}
       />
 
-      {pets.length === 0 ? (
+      {status === "loading" ? (
+        <section className="cc-group">
+          <h2 className="cc-group-title">{t("cc.companions.onDesktop")}</h2>
+          <PetCardSkeletons count={3} className="cc-card-grid" label={t("cc.companions.title")} />
+        </section>
+      ) : status === "failed" ? (
+        <IllustratedEmpty
+          art="empty-offline"
+          title={t("cc.companions.loadFailed")}
+          actions={(
+            <Button variant="primary" size="compact" icon={<IconRefresh />} onClick={onRetry}>
+              {t("common.retry")}
+            </Button>
+          )}
+        />
+      ) : pets.length === 0 ? (
         <IllustratedEmpty
           art="empty-companions"
           title={t("cc.companions.emptyTitle")}

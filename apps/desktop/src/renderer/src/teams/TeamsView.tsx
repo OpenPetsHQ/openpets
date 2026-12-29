@@ -9,8 +9,10 @@ import {
   IconRefresh,
 } from "@tabler/icons-react";
 
-import { installedPetSpritesheetUrl, safePetImage } from "../components/PetSprite.js";
+import { safePetImage } from "../components/PetSprite.js";
+import { installedPetSpritesheetUrl } from "../pet-preview-state.js";
 import { Button } from "../components/ui/Button.js";
+import { RowSkeletons } from "../components/ui/Loading.js";
 import { useTransientToast } from "../hooks/useTransientToast.js";
 import { useI18n } from "../i18n.js";
 import { PageHeader, PageNotice, PageTabs } from "../shell/page-kit.js";
@@ -266,15 +268,7 @@ export function TeamsView({ api, initialTab, tabSeq = 0, onOpenPet }: TeamsViewP
         )}
 
         {loading && !snapshot ? (
-          <div className="cc-team-skeleton" aria-busy="true" aria-label={t("cc.teams.loading")}>
-            <span className="cc-skeleton cc-team-skel-title" />
-            <span className="cc-skeleton cc-team-skel-body" />
-            <div className="cc-team-skel-grid">
-              <span className="cc-skeleton cc-team-skel-tile" />
-              <span className="cc-skeleton cc-team-skel-tile" />
-              <span className="cc-skeleton cc-team-skel-tile" />
-            </div>
-          </div>
+          <div className="cc-list"><RowSkeletons count={3} label={t("cc.teams.loading")} /></div>
         ) : !snapshot ? (
           <PageNotice tone="error">
             <span className="cc-banner-inline">

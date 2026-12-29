@@ -40,31 +40,6 @@
   color: var(--cc-danger);
 }
 
-.ai-setup-prompt-skeleton {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 14px 16px;
-  border-radius: var(--cc-radius-sm);
-  border: 1px solid var(--cc-line);
-  background: var(--cc-surface-2);
-}
-
-.ai-setup-skel-line {
-  display: block;
-  width: 94%;
-  height: 12px;
-  border-radius: 4px;
-}
-
-.ai-setup-skel-line.short {
-  width: 62%;
-}
-
-.ai-setup-skel-line.medium {
-  width: 78%;
-}
-
 .ai-setup-prompt-wrap {
   position: relative;
   display: flex;

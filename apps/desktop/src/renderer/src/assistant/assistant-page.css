@@ -144,12 +144,6 @@ body.theme-dark .cc-assistant-readiness-banner {
   gap: 10px;
 }
 
-.cc-history-loading {
-  display: grid;
-  place-items: center;
-  min-height: 160px;
-}
-
 .cc-history-empty-card {
   display: flex;
   flex-direction: column;
@@ -521,41 +515,6 @@ body.theme-dark .cc-role-icon.role-tts {
 
 body.theme-dark .cc-provider-status.state-missing-secret {
   color: #fbbf24;
-}
-
-/* Loading skeletons for providers */
-
-.cc-provider-skeleton-row {
-  min-height: 60px;
-}
-
-.cc-provider-skeleton-icon {
-  width: 36px;
-  height: 36px;
-  flex: none;
-  border-radius: var(--cc-radius-sm);
-}
-
-.cc-provider-skeleton-title {
-  display: block;
-  width: 130px;
-  height: 13px;
-  border-radius: 4px;
-}
-
-.cc-provider-skeleton-sub {
-  display: block;
-  width: 210px;
-  height: 11px;
-  margin-top: 6px;
-  border-radius: 4px;
-}
-
-.cc-provider-skeleton-pill {
-  width: 96px;
-  height: 24px;
-  flex: none;
-  border-radius: 999px;
 }
 
 /* Models & voices: 4-tile Quick-Start provider picker */

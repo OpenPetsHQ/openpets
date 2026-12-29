@@ -9,27 +9,6 @@
   min-width: 220px;
 }
 
-.cc-settings-skeleton {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 18px 20px;
-  border: 1px solid var(--cc-card-line);
-  border-radius: var(--cc-radius);
-  background: var(--cc-surface);
-}
-
-.cc-settings-skel-line {
-  display: block;
-  width: 75%;
-  height: 14px;
-  border-radius: 5px;
-}
-
-.cc-settings-skel-line.short {
-  width: 48%;
-}
-
 /* Sliders with subtle micro-labels */
 
 .cc-range-labeled {

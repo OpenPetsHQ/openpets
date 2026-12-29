@@ -295,7 +295,9 @@ bucket with `OPENPETS_R2_BUCKET`; `--skip-r2` is for local testing only.
 - **Browsing**: the Pets page in the Control Center pages through v3 and uses the
   search index for filtering. A catalog entry with `spriteVersionNumber: 2`
   carries the same 8×11 layout metadata as an imported/local Codex V2 pet;
-  entries without it remain V1-compatible.
+  entries without it remain V1-compatible. Gallery cards show the small
+  `thumbnail` and fetch a pet's `spritesheet` (2 MB on average) only when someone
+  points at it, so opening Get pets costs under 1 MB of pictures.
 - **Installing**: see the install flow in [Pets](/pets) - catalog lookup (which allows installing any valid v3 catalog pet by ID, even if not original or featured) →
   ZIP download → validated extraction → state update → tray refresh. (Control Center UI surfaces only curated original/featured pets, but explicit install by ID allows any valid v3 pet).
 - **Plugins**: the Plugins page browses marketplace records and approved releases filtered by app version

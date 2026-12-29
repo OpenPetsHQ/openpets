@@ -871,6 +871,7 @@ export const ja: Messages = {
   "cc.companions.showPrimary": "{name} を表示",
   "cc.companions.descriptionEmpty": "あなたのペットはここに表示されます。追加するとデスクトップに現れます。",
   "cc.companions.add": "ペットを追加",
+  "cc.companions.loadFailed": "ペットを読み込めませんでした。",
   "cc.companions.emptyTitle": "ペットがまだいません",
   "cc.companions.emptyBody": "ギャラリーからお迎えするか、Pet Studio でオリジナルを作るか、ペットファイルをインポートしましょう。",
   "cc.companions.onDesktop": "デスクトップ上",

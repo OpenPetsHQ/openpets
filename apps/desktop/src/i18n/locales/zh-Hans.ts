@@ -871,6 +871,7 @@ export const zhHans: Messages = {
   "cc.companions.showPrimary": "显示 {name}",
   "cc.companions.descriptionEmpty": "你的宠物都在这里。添加一只，它就会出现在桌面上。",
   "cc.companions.add": "添加宠物",
+  "cc.companions.loadFailed": "无法加载你的宠物。",
   "cc.companions.emptyTitle": "还没有宠物",
   "cc.companions.emptyBody": "从图鉴中领养一只宠物、在 Pet Studio 中自己创作，或导入宠物文件。",
   "cc.companions.onDesktop": "在桌面上",

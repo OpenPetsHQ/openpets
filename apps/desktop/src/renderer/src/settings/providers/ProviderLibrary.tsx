@@ -13,6 +13,7 @@ import {
 
 import { ConfirmDialog } from "../../components/ui/AccessibleDialog.js";
 import { Button } from "../../components/ui/Button.js";
+import { RowSkeletons } from "../../components/ui/Loading.js";
 import { useI18n } from "../../i18n.js";
 import { SettingsGroup } from "../../shell/page-kit.js";
 import { CUSTOM_TEMPLATE } from "./presets.js";
@@ -206,14 +207,7 @@ export function ProviderLibrary({
   if (loading && snapshot === null) {
     return (
       <SettingsGroup title={t("cc.assistant.providers.libraryTitle")} description={t("cc.assistant.providers.libraryDescription")}>
-        <div className="cc-row cc-provider-skeleton-row" aria-hidden="true">
-          <span className="cc-skeleton cc-provider-skeleton-icon" />
-          <div className="cc-row-text">
-            <span className="cc-skeleton cc-provider-skeleton-title" />
-            <span className="cc-skeleton cc-provider-skeleton-sub" />
-          </div>
-          <span className="cc-skeleton cc-provider-skeleton-pill" />
-        </div>
+        <RowSkeletons count={1} />
       </SettingsGroup>
     );
   }

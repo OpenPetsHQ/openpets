@@ -360,20 +360,6 @@ body.theme-dark .cc-studio-modal-hero.is-warm {
   font-variant-numeric: tabular-nums;
 }
 
-.cc-studio-skeleton-card {
-  height: 186px;
-  border-radius: var(--cc-radius);
-  border: 1px solid var(--cc-line);
-  background: var(--cc-surface-2);
-  opacity: 0.72;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .cc-studio-skeleton-card {
-    animation: cc-studio-pulse 1.3s ease-in-out infinite alternate;
-  }
-}
-
 /* Cost Note & Pricing Steps */
 
 .cc-studio-cost-note {
@@ -1676,14 +1662,5 @@ body.theme-dark .cc-studio-showcase {
   }
   80% {
     transform: rotate(3deg);
-  }
-}
-
-@keyframes cc-studio-pulse {
-  from {
-    opacity: 0.5;
-  }
-  to {
-    opacity: 0.9;
   }
 }

@@ -16,6 +16,7 @@ import type { ControlCenterApi } from "../../../ipc/control-center-ipc-contract.
 import { MarketplaceBrowser, type MarketplaceBrowseFilters } from "../components/MarketplaceBrowser.js";
 import { ConfirmDialog } from "../components/ui/AccessibleDialog.js";
 import { Button } from "../components/ui/Button.js";
+import { RowSkeletons } from "../components/ui/Loading.js";
 import { useAnchoredPopover } from "../hooks/useAnchoredPopover.js";
 import { useTransientToast } from "../hooks/useTransientToast.js";
 import { useI18n } from "../i18n";
@@ -436,18 +437,7 @@ export function PluginsPage({
       {tab === "installed" && (
         <div className="cc-bounded cc-stack" role="tabpanel" aria-label={t("plugins.filter.installed")}>
           {!snapshot && !error ? (
-            <div className="cc-list" aria-busy="true">
-              {Array.from({ length: 4 }, (_, index) => (
-                <div key={index} className="cc-row cc-plugin-skeleton-row" aria-hidden="true">
-                  <span className="cc-skeleton cc-plugin-skel-icon" />
-                  <div className="cc-row-text">
-                    <span className="cc-skeleton cc-plugin-skel-title" />
-                    <span className="cc-skeleton cc-plugin-skel-desc" />
-                  </div>
-                  <span className="cc-skeleton cc-plugin-skel-toggle" />
-                </div>
-              ))}
-            </div>
+            <div className="cc-list"><RowSkeletons count={5} label={t("plugins.busy.loading")} /></div>
           ) : snapshot && plugins.length === 0 ? (
             <IllustratedEmpty
               art="empty-plugins"

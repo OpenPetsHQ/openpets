@@ -39,49 +39,6 @@
   gap: 8px;
 }
 
-/* Shimmer skeletons */
-
-.cc-agent-skel-select {
-  width: 220px;
-  height: 30px;
-  border-radius: 8px;
-}
-
-.cc-agent-skel-btn {
-  width: 96px;
-  height: 28px;
-  border-radius: 8px;
-}
-
-.cc-agent-skel-icon {
-  width: 40px;
-  height: 40px;
-  flex: none;
-  border-radius: var(--cc-radius-sm);
-}
-
-.cc-agent-skel-title {
-  display: block;
-  width: 120px;
-  height: 13px;
-  border-radius: 4px;
-}
-
-.cc-agent-skel-desc {
-  display: block;
-  width: 240px;
-  height: 11px;
-  margin-top: 6px;
-  border-radius: 4px;
-}
-
-.cc-agent-skel-pill {
-  width: 88px;
-  height: 22px;
-  flex: none;
-  border-radius: 999px;
-}
-
 /* Agent rows */
 
 .cc-agent {

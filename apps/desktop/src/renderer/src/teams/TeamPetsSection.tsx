@@ -1,7 +1,8 @@
 import { IconChevronRight } from "@tabler/icons-react";
 
 import defaultThumbUrl from "../../../../assets/built-in-pet/thumbnail.webp";
-import { PetPreviewCard, installedPetSpritesheetUrl } from "../components/PetSprite.js";
+import { PetPreviewCard } from "../components/PetSprite.js";
+import { installedPetSpritesheetUrl } from "../pet-preview-state.js";
 import { useI18n } from "../i18n.js";
 import { IllustratedEmpty } from "../shell/page-kit.js";
 import type { TeamPetEntry, TeamPetVisual } from "./teams-types.js";

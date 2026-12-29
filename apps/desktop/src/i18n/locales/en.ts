@@ -906,6 +906,7 @@ export const en = {
   "cc.companions.showPrimary": "Show {name}",
   "cc.companions.descriptionEmpty": "Your pets live here. Add one and it appears on your desktop.",
   "cc.companions.add": "Add pet",
+  "cc.companions.loadFailed": "Couldn’t load your pets.",
   "cc.companions.emptyTitle": "No pets yet",
   "cc.companions.emptyBody": "Adopt a pet from the gallery, make your own in Pet Studio, or import a pet file.",
   "cc.companions.onDesktop": "On your desktop",

@@ -16,6 +16,7 @@ import { safeStudioMediaUrl } from "../components/PetSprite.js";
 import { useAnchoredPopover } from "../hooks/useAnchoredPopover.js";
 import { useLatestRequest } from "../hooks/useLatestRequest.js";
 import { useI18n } from "../i18n.js";
+import { PawTrail } from "../components/ui/Loading.js";
 
 const POLL_INTERVAL_MS = 5 * 60 * 1000;
 
@@ -287,7 +288,7 @@ export function NotificationBellPopover({
             <div className="cc-notif-list">
               {error && <p className="cc-notif-empty is-error">{error}</p>}
               {loading && items.length === 0 ? (
-                <p className="cc-notif-empty">{t("cc.feed.loading")}</p>
+                <PawTrail label={t("cc.feed.loadingMore")} />
               ) : items.length === 0 ? (
                 <p className="cc-notif-empty">{t("cc.feed.notifications.empty")}</p>
               ) : (

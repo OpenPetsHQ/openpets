@@ -47,6 +47,7 @@
   --cc-control-on-tint: #ffffff;
   --cc-control-on-tint-hover: #f8faff;
   --cc-track: #e1e9f8;
+  --cc-skeleton: #e1e9f8;
   --cc-switch-off: #8896b3;
   --cc-disabled: #dbe6fd;
   --cc-disabled-ink: #6f8fd6;
@@ -101,6 +102,7 @@ body.theme-dark .cc-shell {
   --cc-control-on-tint: #2e374b;
   --cc-control-on-tint-hover: #3a455d;
   --cc-track: #131722;
+  --cc-skeleton: #2a3143;
   --cc-switch-off: #67738e;
   --cc-disabled: rgba(91, 147, 255, 0.16);
   --cc-disabled-ink: #7590c8;
@@ -266,6 +268,8 @@ body.theme-dark .cc-shell {
   min-width: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
+  /* Content arriving must not push the page sideways when the scrollbar appears. */
+  scrollbar-gutter: stable;
 }
 
 .cc-banner {
@@ -1192,27 +1196,6 @@ body.theme-dark .cc-segmented button.active {
   transition: opacity 140ms ease;
 }
 
-.cc-skeleton {
-  display: inline-block;
-  background: var(--cc-track);
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .cc-skeleton {
-    animation: cc-skeleton-pulse 1.3s ease-in-out infinite;
-  }
-}
-
-@keyframes cc-skeleton-pulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.55;
-  }
-}
-
 .cc-segmented-small button {
   height: 24px;
   padding: 0 9px;
@@ -1943,8 +1926,14 @@ body.theme-dark .cc-card-stat-paws svg {
 
 /* Uninstalled pet detail AboutPanel */
 
-.cc-about-panel {
+.cc-panel.cc-about-panel {
   height: auto;
+  min-height: 348px;
+}
+
+/* The preview grows with the About panel beside it. */
+.cc-showcase:not(.is-installed) .cc-panel.cc-preview-panel {
+  height: 100%;
   min-height: 348px;
 }
 
@@ -2870,18 +2859,6 @@ body.theme-dark .cc-card-stat-paws svg {
   color: var(--cc-warn);
 }
 
-.cc-gallery-skeleton {
-  min-height: 236px;
-  background: var(--cc-surface-2);
-  animation: cc-pulse 1.2s ease-in-out infinite;
-}
-
-@keyframes cc-pulse {
-  50% {
-    opacity: 0.55;
-  }
-}
-
 .cc-pager {
   display: flex;
   align-items: center;
@@ -3300,6 +3277,23 @@ body.theme-dark .cc-card-stat-paws svg {
 
 .cc-preview-panel > .cc-stage > .pet-anim-preview {
   inset: 7% 0;
+}
+
+/* The still an installed pet shows first stands exactly where its animation will. */
+.cc-preview-panel > .cc-stage.is-own-pet > .pet-preview-image-shell {
+  inset: 7% 0;
+  width: 100% !important;
+  height: 86% !important;
+  max-width: none;
+  margin: 0;
+}
+
+.cc-preview-panel > .cc-stage.is-own-pet > .sprite-frame {
+  position: absolute;
+  inset: 7% 0;
+  height: 86% !important;
+  max-height: none;
+  margin: 0 auto;
 }
 
 /* Classic frames keep their own shape, so a wide stage never reveals the next frame. */
@@ -4597,9 +4591,19 @@ dialog.cc-modal.cc-confirm-dialog {
 }
 
 .cc-account-skeleton {
-  height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 38px;
+  padding: 0 10px;
   border-radius: var(--cc-radius-sm);
-  background: color-mix(in srgb, var(--cc-ink) 6%, transparent);
+  background: var(--cc-card);
+}
+
+.cc-account-skeleton-avatar {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
 }
 
 .cc-account-signin {

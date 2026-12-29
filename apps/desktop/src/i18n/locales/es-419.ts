@@ -871,6 +871,7 @@ export const es419: Messages = {
   "cc.companions.showPrimary": "Mostrar a {name}",
   "cc.companions.descriptionEmpty": "Tus mascotas viven aquí. Agrega una y aparecerá en tu escritorio.",
   "cc.companions.add": "Agregar mascota",
+  "cc.companions.loadFailed": "No se pudieron cargar tus mascotas.",
   "cc.companions.emptyTitle": "Aún no hay mascotas",
   "cc.companions.emptyBody": "Adopta una mascota de la galería, crea la tuya en Pet Studio o importa un archivo de mascota.",
   "cc.companions.onDesktop": "En tu escritorio",

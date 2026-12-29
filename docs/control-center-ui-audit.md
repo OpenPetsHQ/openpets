@@ -137,7 +137,7 @@ navigation hierarchy, interaction model, and responsive grid.
        `StudioSignInDialog` and `EditProfileDialog` migrated onto
        `AccessibleDialog` + shared `control-center.css` styles in Phase 0 so
        they never depend on lazy-loaded `feed-page.css`):
-       - **Loading**: compact shimmer skeleton.
+       - **Loading**: compact card-coloured placeholder.
        - **Signed out**: single clickable `Sign in` strip that opens
          `StudioSignInDialog` directly.
        - **Signed in**: compact avatar + `@handle` + Credits balance pill
@@ -667,7 +667,7 @@ Community`) → Workspace (`Plugins → Assistant → Agents [+ AI Setup] → Te
   - Replace the tall top `Routing` card with a **compact `48px` toolbar bar**:
     `Primary pet: [<Pet> v]` on left; `✨ Test reaction` + `↻ Check again` on
     right.
-  - Put **Coding agents** immediately at the top (with a 5-row shimmer skeleton
+  - Put **Coding agents** immediately at the top (with 5 placeholder rows
     during load — never bare `"Loading integrations..."` text).
   - **Aligned row layout**: `[40×40 icon]` `[flex-1 min-w-0 name + max 2-line
     desc]` `[status pill]` `[CTA button]` `[Details v]`, wrapping cleanly on

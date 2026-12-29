@@ -871,6 +871,7 @@ export const zhHant: Messages = {
   "cc.companions.showPrimary": "顯示 {name}",
   "cc.companions.descriptionEmpty": "你的寵物住在這裡。新增一隻就會出現在桌面上。",
   "cc.companions.add": "新增寵物",
+  "cc.companions.loadFailed": "無法載入你的寵物。",
   "cc.companions.emptyTitle": "還沒有寵物",
   "cc.companions.emptyBody": "從圖鑑領養一隻寵物、在 Pet Studio 親手打造，或匯入寵物檔案。",
   "cc.companions.onDesktop": "在桌面上",

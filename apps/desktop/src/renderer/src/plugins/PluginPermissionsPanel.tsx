@@ -8,6 +8,7 @@ import {
 } from "@tabler/icons-react";
 
 import { Button } from "../components/ui/Button.js";
+import { RowSkeletons } from "../components/ui/Loading.js";
 import { controlCenterApi } from "../control-center-api.js";
 import { useTransientToast } from "../hooks/useTransientToast.js";
 import { useI18n } from "../i18n";
@@ -130,13 +131,7 @@ export function PluginPermissionsPanel({
 
   if (loading && !snapshot) {
     return (
-      <div className="cc-stack" aria-busy="true">
-        <div className="cc-list">
-          {Array.from({ length: 4 }, (_, index) => (
-            <div key={index} className="cc-row cc-plugin-skeleton-row" />
-          ))}
-        </div>
-      </div>
+      <div className="cc-list"><RowSkeletons count={4} /></div>
     );
   }
 

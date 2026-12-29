@@ -5,6 +5,7 @@ import type {
   AnnouncementActionSlot,
   ResolvedAnnouncement,
 } from "../../../updates/announcements-contract.js";
+import { PawTrail } from "../components/ui/Loading.js";
 import type { GlobalStudioSession } from "../hooks/useGlobalStudioSession.js";
 import type { RemotePairingResult } from "../integrations/connections-types.js";
 import type { useMotionUnlocks } from "../pets/useMotionUnlocks.js";
@@ -123,6 +124,8 @@ export function ControlCenterRoutes(options: {
       return (
         <CompanionsPage
           pets={pets.myPets}
+          status={pets.state && pets.companions ? "ready" : pets.error ? "failed" : "loading"}
+          onRetry={pets.reloadPetsData}
           primaryCompanionId={pets.companions?.primaryCompanionId ?? null}
           busy={!!pets.busy}
           motionPlaybackApi={motionPlaybackApi}
@@ -177,7 +180,7 @@ export function ControlCenterRoutes(options: {
         onSortChange={pets.setSort}
         onQueryChange={pets.setQuery}
         onResetFilters={pets.resetFilters}
-        onRetryCatalog={() => void pets.loadPetsData()}
+        onRetryCatalog={pets.reloadPetsData}
         onPageChange={(page) => void pets.loadCatalogPage(page)}
         onOpen={(petId) => router.setSelectedId(petId)}
         onInstall={(petId) => void pets.handleInstallCatalogPet(petId)}
@@ -362,7 +365,7 @@ export function ControlCenterRoutes(options: {
   }
 
   return (
-    <Suspense fallback={<div className="cc-page-loading" aria-busy="true" />}>
+    <Suspense fallback={<div className="cc-page-loading"><PawTrail /></div>}>
       {renderPage()}
     </Suspense>
   );

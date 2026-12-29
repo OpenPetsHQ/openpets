@@ -15,7 +15,7 @@ import {
 import type { CatalogPetInsights } from "../../../pets/pet-catalog-insights.js";
 import type { PetInstallProgress } from "../../../pets/pet-installation.js";
 import type { PersistedPetRating } from "../../../pets/pet-rating-contract.js";
-import { PetPreviewCard, safePetImage } from "../components/PetSprite.js";
+import { classicPetStill, PetPreviewCard, safePetImage } from "../components/PetSprite.js";
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n";
 import { RarityBadge, rarityCardClass } from "./motion-rarity.js";
@@ -112,6 +112,8 @@ export function GalleryCard({
           )}
           <PetPreviewCard
             src={previewSrc}
+            stillSrc={isMotion ? undefined : classicPetStill(pet)}
+            deferSheet
             animatedSrc={isMotion ? pet.previewClip : undefined}
             label={pet.displayName}
             spriteLayout={isMotion ? undefined : pet.spriteLayout}

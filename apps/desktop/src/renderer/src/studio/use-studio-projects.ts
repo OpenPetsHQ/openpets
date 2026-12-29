@@ -43,6 +43,8 @@ export function useStudioProjects({
 }) {
   const [projects, setProjects] = useState<readonly StudioProjectSummary[]>([]);
   const [loading, setLoading] = useState(false);
+  /** False until this session's first list arrives, so an empty `projects` is not mistaken for "none". */
+  const [settled, setSettled] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [hasUnseenCompletion, setHasUnseenCompletion] = useState(false);
   const [sessionKey, setSessionKey] = useState(0);
@@ -68,6 +70,7 @@ export function useStudioProjects({
     setHasUnseenCompletion(false);
     setError(null);
     setLoading(false);
+    setSettled(false);
   }, []);
 
   const refreshProjects = useCallback(async (): Promise<void> => {
@@ -118,6 +121,7 @@ export function useStudioProjects({
       if (requestId === listGenRef.current) {
         inFlightRef.current = false;
         setLoading(false);
+        setSettled(true);
       }
     }
   }, [api, signedIn, resetProjects]);
@@ -236,7 +240,7 @@ export function useStudioProjects({
 
   return {
     projects,
-    loading,
+    loading: loading || (signedIn && !settled),
     error,
     setError,
     hasUnseenCompletion,

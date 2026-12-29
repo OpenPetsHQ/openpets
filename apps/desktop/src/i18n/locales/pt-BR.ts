@@ -871,6 +871,7 @@ export const ptBR: Messages = {
   "cc.companions.showPrimary": "Mostrar {name}",
   "cc.companions.descriptionEmpty": "Seus pets ficam aqui. Adicione um e ele aparecerá na área de trabalho.",
   "cc.companions.add": "Adicionar pet",
+  "cc.companions.loadFailed": "Não foi possível carregar seus pets.",
   "cc.companions.emptyTitle": "Ainda não há pets",
   "cc.companions.emptyBody": "Adote um pet da galeria, crie o seu no Pet Studio ou importe um arquivo de pet.",
   "cc.companions.onDesktop": "Na área de trabalho",
