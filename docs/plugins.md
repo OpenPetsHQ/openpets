@@ -477,6 +477,10 @@ session partition, navigation/window-open hardening, an SDK IPC **token**, a
 registration handshake at startup, config-listener cleanup, and teardown. The
 plugin's `index.js` runs here, isolated from the renderer and the main process.
 
+`plugin-window-network.ts` keeps plugin host and panel windows off the network,
+including WebRTC, which CSP and request filters do not cover. `ctx.net` runs in
+the main process, so approved hosts are the only network path a plugin has.
+
 `plugin-sdk-bridge.ts` is the gate between the sandbox and the host. It
 validates routes, builds the per-plugin context, enforces permissions + quotas,
 and delegates to focused namespace modules (`plugin-sdk-audio`, `plugin-sdk-network`, `-bus`,
@@ -793,7 +797,7 @@ and personal plugin state remains isolated.
 | Manifest schema/validation | `plugin-manifest.ts`, `plugin-manifest-reader.ts` |
 | Orchestration / UI actions | `plugin-service.ts` |
 | Runtime / scheduling / broken-state | `plugin-runtime.ts` |
-| Sandbox host | `plugin-js-host.ts` |
+| Sandbox host | `plugin-js-host.ts`, `plugin-window-network.ts` |
 | Permission + dispatch | `plugin-sdk-bridge.ts` + `plugin-sdk-*.ts` |
 | Catalog install/verify | `plugin-catalog.ts`, `plugin-package.ts` |
 | Local dev load | `plugin-local-loader.ts` |
