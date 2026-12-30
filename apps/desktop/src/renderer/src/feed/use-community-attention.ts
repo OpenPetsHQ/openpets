@@ -1,18 +1,19 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import type { ControlCenterApi } from "../../../ipc/control-center-ipc-contract.js";
-import { isPetChoiceRoundOpen, pickFeaturedActiveChallenge } from "../../../studio/feed-timeline.js";
+import { findOpenPetChoiceRound, pickFeaturedActiveChallenge } from "../../../studio/feed-timeline.js";
+import type { PetChoiceRound, StudioChallengeSummary } from "../../../studio/studio-contract.js";
 import { useLatestRequest } from "../hooks/useLatestRequest.js";
 
 const SEEN_EVENTS_STORAGE_KEY = "openpets:community-seen-events";
 const ATTENTION_POLL_INTERVAL_MS = 5 * 60 * 1000;
 
-export interface SeenCommunityEvents {
+interface SeenCommunityEvents {
   readonly voteRoundId?: string;
   readonly challengeSlug?: string;
 }
 
-export function readSeenCommunityEvents(): SeenCommunityEvents {
+function readSeenCommunityEvents(): SeenCommunityEvents {
   try {
     const raw = window.localStorage.getItem(SEEN_EVENTS_STORAGE_KEY);
     if (!raw) return {};
@@ -27,7 +28,7 @@ export function readSeenCommunityEvents(): SeenCommunityEvents {
   }
 }
 
-export function writeSeenCommunityEvents(next: SeenCommunityEvents): void {
+function writeSeenCommunityEvents(next: SeenCommunityEvents): void {
   try {
     window.localStorage.setItem(SEEN_EVENTS_STORAGE_KEY, JSON.stringify(next));
   } catch {
@@ -35,115 +36,115 @@ export function writeSeenCommunityEvents(next: SeenCommunityEvents): void {
   }
 }
 
+/** Live events the viewer has not taken part in yet. */
+export interface CommunityEvents {
+  readonly vote: PetChoiceRound | null;
+  readonly challenge: StudioChallengeSummary | null;
+}
+
+export interface CommunityAttention {
+  readonly unreadNotifications: number;
+  readonly events: CommunityEvents;
+  readonly unseenEventCount: number;
+  readonly setUnreadNotifications: (count: number) => void;
+  readonly refresh: () => Promise<void>;
+}
+
+const NO_EVENTS: CommunityEvents = { vote: null, challenge: null };
+
 /**
- * Lightweight, idle-friendly sidebar attention tracker shared above the route switch.
+ * The one owner of community attention: unread personal notifications plus newly
+ * opened votes and challenges, shown by the Notifications count and the Community dot.
  * Never polls while Control Center is hidden in the tray.
  */
 export function useCommunityAttention({
   api,
-  isCommunityRoute,
+  showsEvents,
 }: {
   readonly api: ControlCenterApi;
-  readonly isCommunityRoute: boolean;
-}) {
+  /** True on the pages that list open votes and challenges. */
+  readonly showsEvents: boolean;
+}): CommunityAttention {
   const [unreadNotifications, setUnreadNotifications] = useState(0);
-  const [hasUnseenEvent, setHasUnseenEvent] = useState(false);
+  const [events, setEvents] = useState<CommunityEvents>(NO_EVENTS);
+  const [seen, setSeen] = useState(readSeenCommunityEvents);
   const requests = useLatestRequest();
 
   const refreshAttention = useCallback(async () => {
     if (document.visibilityState !== "visible") {
       return;
     }
-    const gen = requests.begin();
-    const [sessionRes, ballotRes, challengesRes] = await Promise.all([
-      api.getStudioSession ? api.getStudioSession(false).catch(() => null) : Promise.resolve(null),
-      api.getPetChoice ? api.getPetChoice().catch(() => null) : Promise.resolve(null),
-      api.getFeedChallenges
-        ? api.getFeedChallenges({ surface: "community" }).catch(() => null)
-        : Promise.resolve(null),
+    const generation = requests.begin();
+    const [session, ballot, challenges] = await Promise.all([
+      api.getStudioSession ? api.getStudioSession(false).catch(() => null) : null,
+      api.getPetChoice ? api.getPetChoice().catch(() => null) : null,
+      api.getFeedChallenges ? api.getFeedChallenges({ surface: "community" }).catch(() => null) : null,
     ]);
-    if (!requests.isCurrent(gen)) return;
+    if (!requests.isCurrent(generation)) return;
 
-    if (sessionRes?.signedIn && api.getUnreadFeedNotificationCount) {
-      const unreadRes = await api.getUnreadFeedNotificationCount().catch(() => null);
-      if (!requests.isCurrent(gen)) return;
-      if (unreadRes?.ok) {
-        setUnreadNotifications(unreadRes.data);
-      }
-    } else {
+    const rounds = ballot?.ok && ballot.data.enabled ? ballot.data.rounds : [];
+    const openVote = findOpenPetChoiceRound(rounds, Date.now() / 1000);
+    const featured = challenges?.ok ? pickFeaturedActiveChallenge(challenges.data.active) : null;
+    setEvents({
+      vote: openVote?.myVote === null ? openVote : null,
+      challenge: featured?.myEntry === null ? featured : null,
+    });
+
+    if (!session?.signedIn || !api.getUnreadFeedNotificationCount) {
       setUnreadNotifications(0);
-    }
-
-    const nowSeconds = Date.now() / 1000;
-    const openVote = ballotRes?.ok && ballotRes.data.enabled
-      ? ballotRes.data.rounds.find((round) => isPetChoiceRoundOpen(round, nowSeconds)) ?? null
-      : null;
-    const featuredChallenge = challengesRes?.ok
-      ? pickFeaturedActiveChallenge(challengesRes.data.active)
-      : null;
-
-    const seen = readSeenCommunityEvents();
-    if (isCommunityRoute) {
-      const nextSeen: SeenCommunityEvents = {
-        voteRoundId: openVote?.id ?? seen.voteRoundId,
-        challengeSlug: featuredChallenge?.slug ?? seen.challengeSlug,
-      };
-      if (nextSeen.voteRoundId !== seen.voteRoundId || nextSeen.challengeSlug !== seen.challengeSlug) {
-        writeSeenCommunityEvents(nextSeen);
-      }
-      setHasUnseenEvent(false);
       return;
     }
-
-    const unseenVote = Boolean(openVote && openVote.id !== seen.voteRoundId);
-    const unseenChallenge = Boolean(featuredChallenge && featuredChallenge.slug !== seen.challengeSlug);
-    setHasUnseenEvent(unseenVote || unseenChallenge);
-  }, [api, isCommunityRoute, requests]);
+    const unread = await api.getUnreadFeedNotificationCount().catch(() => null);
+    if (requests.isCurrent(generation) && unread?.ok) {
+      setUnreadNotifications(unread.data);
+    }
+  }, [api, requests]);
 
   useEffect(() => {
-    void refreshAttention();
-    const interval = window.setInterval(() => {
-      if (document.visibilityState === "visible") {
-        void refreshAttention();
-      }
-    }, ATTENTION_POLL_INTERVAL_MS);
-    const handleFocus = () => {
-      if (document.visibilityState === "visible") {
-        void refreshAttention();
-      }
+    const refreshWhenVisible = (): void => {
+      void refreshAttention();
     };
-    const handleVisibility = () => {
-      if (document.visibilityState === "visible") {
-        void refreshAttention();
-      }
-    };
-    const unsubscribeSession = api.onStudioSessionChanged
-      ? api.onStudioSessionChanged(() => {
-          void refreshAttention();
-        })
-      : () => undefined;
-
-    window.addEventListener("focus", handleFocus);
-    document.addEventListener("visibilitychange", handleVisibility);
+    refreshWhenVisible();
+    const interval = window.setInterval(refreshWhenVisible, ATTENTION_POLL_INTERVAL_MS);
+    const unsubscribeSession = api.onStudioSessionChanged?.(refreshWhenVisible);
+    window.addEventListener("focus", refreshWhenVisible);
+    document.addEventListener("visibilitychange", refreshWhenVisible);
     return () => {
       window.clearInterval(interval);
-      window.removeEventListener("focus", handleFocus);
-      document.removeEventListener("visibilitychange", handleVisibility);
-      unsubscribeSession();
+      window.removeEventListener("focus", refreshWhenVisible);
+      document.removeEventListener("visibilitychange", refreshWhenVisible);
+      unsubscribeSession?.();
     };
-  }, [api, refreshAttention]);
+  }, [api, refreshAttention, showsEvents]);
 
-  const setAttentionFromFeed = useCallback((attention: {
-    readonly unreadNotifications: number;
-    readonly hasUnseenEvent: boolean;
-  }) => {
-    setUnreadNotifications(attention.unreadNotifications);
-    setHasUnseenEvent(attention.hasUnseenEvent);
-  }, []);
+  const voteUnseen = events.vote !== null && events.vote.id !== seen.voteRoundId;
+  const challengeUnseen = events.challenge !== null && events.challenge.slug !== seen.challengeSlug;
+  const unseenEventCount = Number(voteUnseen) + Number(challengeUnseen);
 
-  return {
-    unreadNotifications,
-    hasUnseenEvent,
-    setAttentionFromFeed,
-  };
+  const markEventsSeen = useCallback(() => {
+    const next: SeenCommunityEvents = {
+      voteRoundId: events.vote?.id ?? seen.voteRoundId,
+      challengeSlug: events.challenge?.slug ?? seen.challengeSlug,
+    };
+    writeSeenCommunityEvents(next);
+    setSeen(next);
+  }, [events, seen]);
+
+  // Community and Notifications both show the events, so opening either counts as seeing them.
+  useEffect(() => {
+    if (showsEvents && unseenEventCount > 0) {
+      markEventsSeen();
+    }
+  }, [showsEvents, unseenEventCount, markEventsSeen]);
+
+  return useMemo(
+    () => ({
+      unreadNotifications,
+      events,
+      unseenEventCount,
+      setUnreadNotifications,
+      refresh: refreshAttention,
+    }),
+    [unreadNotifications, events, unseenEventCount, refreshAttention],
+  );
 }

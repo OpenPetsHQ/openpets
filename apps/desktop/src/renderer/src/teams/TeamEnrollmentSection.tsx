@@ -1,5 +1,5 @@
 import type React from "react";
-import { IconArrowUpRight, IconLink, IconMailOpened, IconRefresh, IconShieldCheck } from "@tabler/icons-react";
+import { IconMailOpened, IconRefresh } from "@tabler/icons-react";
 
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n.js";
@@ -17,21 +17,10 @@ export type TeamEnrollmentSectionProps = {
   readonly onEnrollSubmit: (event?: React.FormEvent) => void;
   readonly onRefreshStatus: () => void;
   readonly onDiscardEnrollment: () => void;
-  readonly onOpenOrganizationsPage?: () => void;
 };
 
-/**
- * Before this device belongs to a team: either an invitation is waiting for a
- * device name, or nothing is pending and the page explains invitation links.
- */
-export function TeamEnrollmentSection(props: TeamEnrollmentSectionProps) {
-  if (props.snapshot.pendingEnrollment && !props.snapshot.enrolled) {
-    return <PendingInvitation {...props} />;
-  }
-  return <NoInvitation {...props} />;
-}
-
-function PendingInvitation({
+/** An invitation is waiting: name this computer and join, or discard it. */
+export function TeamEnrollmentSection({
   snapshot,
   enrolling,
   busy,
@@ -97,56 +86,6 @@ function PendingInvitation({
           </button>
         </div>
       </form>
-    </section>
-  );
-}
-
-function NoInvitation({ loading, onRefreshStatus, onOpenOrganizationsPage }: TeamEnrollmentSectionProps) {
-  const { t } = useI18n();
-  const steps = [
-    { icon: <IconMailOpened size={16} />, title: t("cc.teams.join.step1.title"), body: t("cc.teams.join.step1.body") },
-    { icon: <IconLink size={16} />, title: t("cc.teams.join.step2.title"), body: t("cc.teams.join.step2.body") },
-    { icon: <IconRefresh size={16} />, title: t("cc.teams.join.step3.title"), body: t("cc.teams.join.step3.body") },
-  ];
-
-  return (
-    <section className="cc-team-join">
-      <div className="cc-team-join-body">
-        <h2>{t("cc.teams.join.title")}</h2>
-        <p className="cc-muted">{t("cc.teams.join.body")}</p>
-        <ol className="cc-team-steps">
-          {steps.map((step, index) => (
-            <li key={step.title}>
-              <div className="cc-team-step-head">
-                <span className="cc-team-step-num" aria-hidden="true">{index + 1}</span>
-                <span className="cc-team-step-icon" aria-hidden="true">{step.icon}</span>
-              </div>
-              <strong>{step.title}</strong>
-              <small>{step.body}</small>
-            </li>
-          ))}
-        </ol>
-        <div className="cc-team-join-actions">
-          <Button variant="primary" size="compact" icon={<IconRefresh size={14} />} disabled={loading} onClick={onRefreshStatus}>
-            {t("cc.teams.join.check")}
-          </Button>
-          {onOpenOrganizationsPage && (
-            <Button
-              variant="secondary"
-              size="compact"
-              icon={<IconArrowUpRight size={14} />}
-              onClick={onOpenOrganizationsPage}
-            >
-              {t("cc.teams.join.organizations")}
-            </Button>
-          )}
-        </div>
-      </div>
-
-      <div className="cc-team-join-footer">
-        <IconShieldCheck size={15} aria-hidden="true" />
-        <span>{t("cc.teams.join.privacy")}</span>
-      </div>
     </section>
   );
 }

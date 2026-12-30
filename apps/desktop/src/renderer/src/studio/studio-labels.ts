@@ -2,46 +2,13 @@ import type {
   StudioProjectStatus,
   StudioStyleId,
 } from "../../../studio/studio-billing-contract.js";
-import type { StudioArtFile } from "./studio-art.js";
-
-export type StudioCreateSource = "photo" | "idea" | "both";
-
-export const studioCreateSourceIds: readonly StudioCreateSource[] = [
-  "photo",
-  "idea",
-  "both",
-];
-
-export const studioCreateSourceMeta: Readonly<
-  Record<
-    StudioCreateSource,
-    {
-      readonly titleKey: string;
-      readonly bodyKey: string;
-      readonly art: StudioArtFile;
-      readonly tintClass: string;
-    }
-  >
-> = {
-  photo: {
-    titleKey: "cc.studio.create.source.photo.title",
-    bodyKey: "cc.studio.create.source.photo.body",
-    art: "source-photo.webp",
-    tintClass: "is-photo",
-  },
-  idea: {
-    titleKey: "cc.studio.create.source.idea.title",
-    bodyKey: "cc.studio.create.source.idea.body",
-    art: "source-idea.webp",
-    tintClass: "is-idea",
-  },
-  both: {
-    titleKey: "cc.studio.create.source.both.title",
-    bodyKey: "cc.studio.create.source.both.body",
-    art: "source-both.webp",
-    tintClass: "is-both",
-  },
-};
+import type { SpriteFrameState } from "../components/PetSprite.js";
+import {
+  catalogClassicExploreAnimations,
+  type ExploreAnimationGroup,
+  type ExploreSpriteState,
+} from "../pets/pet-browser-helpers.js";
+import { eyesJobId } from "./studio-project-state.js";
 
 export const studioStatusLabelKeys: Readonly<Record<StudioProjectStatus, string>> = {
   creating: "cc.studio.status.creating",
@@ -63,3 +30,35 @@ export const studioStyleLabelKeys: Readonly<Record<StudioStyleId, string>> = {
   "3d-toy": "cc.studio.style.3d-toy",
   painterly: "cc.studio.style.painterly",
 };
+
+export interface StudioAnimationInfo {
+  readonly state: SpriteFrameState;
+  readonly group: ExploreAnimationGroup;
+  readonly labelKey: string;
+  readonly whenKey: string;
+}
+
+const stateByJob: Readonly<Record<string, ExploreSpriteState>> = {
+  idle: "idle",
+  "running-right": "walk-right",
+  "running-left": "walk-left",
+  waving: "wave",
+  jumping: "happy",
+  failed: "failed",
+  waiting: "waiting",
+  running: "running",
+  review: "thinking",
+};
+
+const looking: StudioAnimationInfo = {
+  state: "looking",
+  group: "idle",
+  labelKey: "cc.studio.anim.eyes",
+  whenKey: "cc.pet.about.cursorGaze",
+};
+
+/** Studio's own row names in the words every other pet page uses. */
+export function studioAnimationInfo(jobId: string): StudioAnimationInfo | null {
+  if (jobId === eyesJobId) return looking;
+  return catalogClassicExploreAnimations.find((animation) => animation.state === stateByJob[jobId]) ?? null;
+}

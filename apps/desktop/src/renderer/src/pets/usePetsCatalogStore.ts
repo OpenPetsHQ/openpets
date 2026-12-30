@@ -139,6 +139,27 @@ export function usePetsCatalogStore(options: {
     };
   }, []);
 
+  /** Reads every shared pet and returns their ids; `fresh` also finds one shared moments ago. */
+  const loadCommunityPets = useCallback(async (options?: { readonly fresh?: boolean }): Promise<ReadonlySet<string>> => {
+    const owner = petsRequestOwnerRef.current;
+    try {
+      const result = await api.listCommunityPets(options);
+      if (!owner.mounted) return communityPetIdsRef.current;
+      setCommunityFailed(!result.ok);
+      if (!result.ok) {
+        logPetsEvent("community-pets-load-failed", { kind: result.kind, message: result.message });
+        return communityPetIdsRef.current;
+      }
+      communityPetIdsRef.current = new Set(result.data.map((pet) => pet.id));
+      setCommunityPets(result.data);
+      logPetsEvent("community-pets-loaded", { pets: result.data.length });
+    } catch (err) {
+      if (owner.mounted) setCommunityFailed(true);
+      logPetsEvent("community-pets-load-failed", { error: String((err as Error)?.message ?? err) });
+    }
+    return communityPetIdsRef.current;
+  }, [api]);
+
   const loadPetsData = useCallback(async () => {
     const owner = petsRequestOwnerRef.current;
     const generation = ++owner.generation;
@@ -216,25 +237,9 @@ export function usePetsCatalogStore(options: {
         })
         .catch(() => undefined);
     }
-    void api.listCommunityPets()
-      .then((result) => {
-        if (!owner.mounted) return;
-        setCommunityFailed(!result.ok);
-        if (!result.ok) {
-          logPetsEvent("community-pets-load-failed", { kind: result.kind, message: result.message });
-          return;
-        }
-        communityPetIdsRef.current = new Set(result.data.map((pet) => pet.id));
-        setCommunityPets(result.data);
-        logPetsEvent("community-pets-loaded", { pets: result.data.length });
-      })
-      .catch((err: unknown) => {
-        if (owner.mounted) setCommunityFailed(true);
-        logPetsEvent("community-pets-load-failed", { error: String((err as Error)?.message ?? err) });
-      })
-      .finally(() => {
-        if (owner.mounted) setActivitySettled((current) => ({ ...current, community: true }));
-      });
+    void loadCommunityPets().finally(() => {
+      if (owner.mounted) setActivitySettled((current) => ({ ...current, community: true }));
+    });
     if (api.getCatalogInsights) {
       void api.getCatalogInsights()
         .then((nextInsights) => {
@@ -247,7 +252,7 @@ export function usePetsCatalogStore(options: {
           if (owner.mounted) setActivitySettled((current) => ({ ...current, insights: true }));
         });
     }
-  }, [api, pendingDeepLinkPetIdRef, setSelectedId]);
+  }, [api, loadCommunityPets, pendingDeepLinkPetIdRef, setSelectedId]);
 
   const hydrateDeepLinkedPet = useCallback((petId: string, generation: number) => {
     setFormatTab("all");
@@ -286,6 +291,7 @@ export function usePetsCatalogStore(options: {
   const petsDataNeeded =
     petsRouteActive
     || currentRoute === "feed"
+    || currentRoute === "notifications"
     || currentRoute === "studio"
     || currentRoute === "assistant";
 
@@ -841,6 +847,7 @@ export function usePetsCatalogStore(options: {
     loadPetsData,
     reloadPetsData,
     hydrateDeepLinkedPet,
+    loadCommunityPets,
     allPets,
     galleryPets,
     feedMotionPets,

@@ -8,6 +8,7 @@ import type { BubbleLook } from "../../../state/bubble-look-core.js";
 import type { CompanionRecord } from "../../../state/companion-state.js";
 import { logPetsEvent, safePetImage } from "../components/PetSprite.js";
 import { installedPetSpritesheetUrl } from "../pet-preview-state.js";
+import { ConfirmDialog } from "../components/ui/AccessibleDialog.js";
 import { useEscapeBack } from "../hooks/useEscapeBack.js";
 import { useLatestRequest } from "../hooks/useLatestRequest.js";
 import { useI18n } from "../i18n.js";
@@ -21,6 +22,7 @@ import { BehaviorTab } from "./PetBehaviorTab.js";
 import { PetDetailHeader } from "./PetDetailHeader.js";
 import { OutfitPanel } from "./PetOutfitPanel.js";
 import { PreviewPanel } from "./PetPreviewPanel.js";
+import { petTone } from "./pet-tone.js";
 import { MotionPreviewPlaybackContext, type MotionPreviewPlayback } from "./PetAnimationPreview.js";
 import {
   catalogClassicExploreAnimations,
@@ -322,7 +324,6 @@ export function PetDetailPage({
       || personalityDraft.responseLength !== companion.personality.responseLength
     ),
   );
-  const canRemoveInHeader = Boolean(pet.broken && canRemove);
   // Someone's own Studio pet has no public numbers until it is shared, so there is nothing to rate yet.
   const isPublished = pet.communityId
     ? pet.stats
@@ -331,7 +332,7 @@ export function PetDetailPage({
 
   return (
     <MotionPreviewPlaybackContext.Provider value={motionPlayback}>
-      <div className="cc-page cc-pet-page" role="region" aria-label={t("cc.pet.regionLabel", { name })}>
+      <div className="cc-page cc-pet-page" data-pet-tone={petTone(pet)} role="region" aria-label={t("cc.pet.regionLabel", { name })}>
         <button type="button" className="cc-back" onClick={onBack}>
           <IconChevronLeft />
           {backLabel}
@@ -347,12 +348,11 @@ export function PetDetailPage({
           isPrimary={isPrimary}
           isMotion={isMotion}
           petLocked={petLocked}
-          canRemoveInHeader={canRemoveInHeader}
+          canRemove={canRemove}
           provenanceLine={provenanceLine}
           busy={busy}
           renaming={renaming}
           nameDraft={nameDraft}
-          confirmingRemove={confirmingRemove}
           claimingTargetKey={claimingTargetKey}
           installProgress={installProgress}
           unlockHandlers={unlockHandlers}
@@ -364,10 +364,23 @@ export function PetDetailPage({
           onOpenCreator={onOpenCreator}
           onRate={usable && supportsRating ? onRatePet : undefined}
           onToggleVisible={onToggleVisible}
-          onSetConfirmingRemove={setConfirmingRemove}
-          onRemove={onRemove}
+          onRequestRemove={() => setConfirmingRemove(true)}
           onInstall={onInstall}
           t={t}
+        />
+
+        <ConfirmDialog
+          isOpen={confirmingRemove}
+          title={t("cc.pet.behavior.removeConfirm", { name })}
+          message={t("cc.pet.behavior.removeHint")}
+          confirmLabel={t("cc.pet.behavior.remove")}
+          cancelLabel={t("common.cancel")}
+          busy={busy}
+          onClose={() => setConfirmingRemove(false)}
+          onConfirm={() => {
+            setConfirmingRemove(false);
+            onRemove();
+          }}
         />
 
         {pet.broken && <p className="cc-error" role="alert">{pet.brokenReason || t("cc.pet.brokenFallback")}</p>}
@@ -490,11 +503,9 @@ export function PetDetailPage({
                   companion={companion}
                   isPrimary={isPrimary}
                   busy={busy}
-                  canRemove={canRemove}
                   onRoaming={onRoaming}
                   onBubbleLook={onBubbleLook}
                   onMakePrimary={onMakePrimary}
-                  onRemove={onRemove}
                 />
               )}
             </div>

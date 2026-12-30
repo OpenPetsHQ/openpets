@@ -1,0 +1,93 @@
+import React from "react";
+import { IconLogin, IconSparkles } from "@tabler/icons-react";
+
+import { STUDIO_STYLE_IDS, type StudioActionCosts } from "../../../studio/studio-billing-contract.js";
+import { Button } from "../components/ui/Button.js";
+import { useI18n } from "../i18n.js";
+import { CreditCost } from "./CreditCost.js";
+import { studioArtUrl, studioStyleArtUrl, type StudioArtFile } from "./studio-art.js";
+import { studioStyleLabelKeys } from "./studio-labels.js";
+
+const steps: readonly { readonly art: StudioArtFile; readonly titleKey: string; readonly bodyKey: string }[] = [
+  {
+    art: "step-describe.webp",
+    titleKey: "cc.studio.steps.describe",
+    bodyKey: "cc.studio.steps.describeCaption",
+  },
+  {
+    art: "look-2.webp",
+    titleKey: "cc.studio.steps.choose",
+    bodyKey: "cc.studio.steps.chooseCaption",
+  },
+  {
+    art: "step-home.webp",
+    titleKey: "cc.studio.steps.install",
+    bodyKey: "cc.studio.steps.installCaption",
+  },
+];
+
+/** Studio before the first pet: what it makes, how, and what it costs. */
+export function StudioWelcome({ signedIn, costs, onCreate, onSignIn, onBrowsePets }: {
+  readonly signedIn: boolean;
+  readonly costs: StudioActionCosts;
+  readonly onCreate: () => void;
+  readonly onSignIn: () => void;
+  readonly onBrowsePets: () => void;
+}) {
+  const { t } = useI18n();
+
+  return (
+    <div className="cc-studio-welcome">
+      <section className="cc-studio-intro">
+        <div className="cc-studio-intro-copy">
+          <h1>{signedIn ? t("cc.studio.empty.title") : t("cc.studio.signedOut.title")}</h1>
+          <p>{t("cc.studio.empty.body")}</p>
+          <div className="cc-actions">
+            {signedIn ? (
+              <Button icon={<IconSparkles size={16} />} onClick={onCreate}>{t("cc.studio.createCta")}</Button>
+            ) : (
+              <Button icon={<IconLogin size={16} />} onClick={onSignIn}>{t("cc.studio.signedOut.cta")}</Button>
+            )}
+            <Button variant="secondary" onClick={onBrowsePets}>{t("cc.studio.empty.browseFree")}</Button>
+          </div>
+          <ul className="cc-studio-prices">
+            <li>{t("cc.studio.price.look")}<CreditCost amount={costs.look} /></li>
+            <li>{t("cc.studio.price.animate")}<CreditCost amount={costs.animate} /></li>
+            <li>{t("cc.studio.price.refund")}</li>
+          </ul>
+        </div>
+        <img
+          className="cc-studio-intro-art"
+          src={studioArtUrl("studio-hero.webp")}
+          alt=""
+          draggable={false}
+          fetchPriority="high"
+        />
+      </section>
+
+      <ol className="cc-studio-how">
+        {steps.map((step, index) => (
+          <li key={step.titleKey}>
+            <img src={studioArtUrl(step.art)} alt="" loading="lazy" draggable={false} />
+            <div>
+              <strong>{index + 1}. {t(step.titleKey)}</strong>
+              <span>{t(step.bodyKey)}</span>
+            </div>
+          </li>
+        ))}
+      </ol>
+
+      <section className="cc-studio-gallery">
+        <h2>{t("cc.studio.welcome.styles")}</h2>
+        <ul>
+          {STUDIO_STYLE_IDS.filter((styleId) => styleId !== "auto").map((styleId) => (
+            <li key={styleId}>
+              <img src={studioStyleArtUrl(styleId)} alt="" loading="lazy" draggable={false} />
+              <span>{t(studioStyleLabelKeys[styleId])}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </div>
+  );
+}

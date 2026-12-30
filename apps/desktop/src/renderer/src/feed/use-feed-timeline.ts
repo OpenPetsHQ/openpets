@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { ControlCenterApi } from "../../../ipc/control-center-ipc-contract.js";
 import type { ControlCenterFeedFilter } from "../../../control-center/control-center-route.js";
-import { composeFeedTimeline } from "../../../studio/feed-timeline.js";
+import { composeFeedStream, findOpenPetChoiceRound } from "../../../studio/feed-timeline.js";
 import type {
   FeedItem,
   PetChoiceRound,
@@ -21,7 +21,7 @@ import type {
 } from "../../../updates/announcements-contract.js";
 import { useLatestRequest } from "../hooks/useLatestRequest.js";
 import type { GetPetsCardPet } from "../pets/GetPetsPage.js";
-import { buildBundledV5Fallback } from "../whats-new/WhatsNewPage.js";
+import { buildBundledV5Fallback } from "../whats-new/bundled-announcement.js";
 import {
   applyCommentThreadUpdateToItems,
   applyHeartUpdateToItems,
@@ -38,7 +38,7 @@ export function useFeedTimeline({
   api,
   t,
   announcementSnapshot,
-  motionPets,
+  limitedDrops,
   signedIn,
   onMarkAnnouncementsSeen,
   onAnnouncementAction,
@@ -51,7 +51,7 @@ export function useFeedTimeline({
   readonly api: ControlCenterApi;
   readonly t: (key: string, vars?: Record<string, string | number>) => string;
   readonly announcementSnapshot: AnnouncementSnapshot | null;
-  readonly motionPets: readonly GetPetsCardPet[];
+  readonly limitedDrops: readonly GetPetsCardPet[];
   readonly signedIn: boolean;
   readonly onMarkAnnouncementsSeen: (ids: readonly string[]) => Promise<void>;
   readonly onAnnouncementAction: (
@@ -73,6 +73,7 @@ export function useFeedTimeline({
   const [challengesSnapshot, setChallengesSnapshot] = useState<StudioChallengesSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [loadMoreFailed, setLoadMoreFailed] = useState(false);
   const [communityError, setCommunityError] = useState<string | null>(null);
   const [petChoiceError, setPetChoiceError] = useState<string | null>(null);
   const [announcementBusy, setAnnouncementBusy] = useState(false);
@@ -80,7 +81,6 @@ export function useFeedTimeline({
   const [heartBusyKey, setHeartBusyKey] = useState<string | null>(null);
   const [votingCandidateId, setVotingCandidateId] = useState<number | null>(null);
   const [sessionNewAnnouncementIds, setSessionNewAnnouncementIds] = useState<ReadonlySet<string>>(() => new Set());
-  const [seenAnnouncementIdsSnapshot, setSeenAnnouncementIdsSnapshot] = useState<ReadonlySet<string> | null>(null);
   const [timelineNowMs, setTimelineNowMs] = useState(() => Date.now());
 
   const communityRequests = useLatestRequest();
@@ -139,6 +139,7 @@ export function useFeedTimeline({
     if (feedResult.ok) {
       setCommunityItems(feedResult.data.items);
       setNextCursor(feedResult.data.next);
+      setLoadMoreFailed(false);
     } else {
       setCommunityError(feedResult.message);
     }
@@ -158,19 +159,7 @@ export function useFeedTimeline({
     void loadCommunityData();
   }, [loadCommunityData]);
 
-  // Snapshot already-seen announcement IDs on first snapshot so Slot 0 keeps pinned unseen heroes for this visit.
   const unreadAnnouncementIds = announcementSnapshot?.unreadIds ?? [];
-  useEffect(() => {
-    if (!announcementSnapshot || seenAnnouncementIdsSnapshot !== null) return;
-    const unreadSet = new Set(announcementSnapshot.unreadIds);
-    const seen = new Set<string>();
-    for (const post of announcementSnapshot.feed) {
-      if (!unreadSet.has(post.id)) {
-        seen.add(post.id);
-      }
-    }
-    setSeenAnnouncementIdsSnapshot(seen);
-  }, [announcementSnapshot, seenAnnouncementIdsSnapshot]);
 
   // Track & clear unread official announcements when viewing Community
   useEffect(() => {
@@ -199,37 +188,31 @@ export function useFeedTimeline({
     return [...remote, buildBundledV5Fallback(t)];
   }, [announcementSnapshot?.feed, t]);
 
-  const timeline = useMemo(
+  const entries = useMemo(
     () =>
-      composeFeedTimeline({
-        announcements: officialPosts,
+      composeFeedStream({
         communityItems,
         petChoiceRounds,
-        motionPets,
-        activeChallenges: challengesSnapshot?.active ?? [],
         pastChallenges: challengesSnapshot?.past ?? [],
-        seenAnnouncementIds: seenAnnouncementIdsSnapshot ?? new Set<string>(),
-        nowMs: timelineNowMs,
+        limitedDrops,
       }),
-    [officialPosts, communityItems, petChoiceRounds, motionPets, challengesSnapshot, seenAnnouncementIdsSnapshot, timelineNowMs],
+    [communityItems, petChoiceRounds, challengesSnapshot, limitedDrops],
+  );
+  const openRound = useMemo(
+    () => findOpenPetChoiceRound(petChoiceRounds, timelineNowMs / 1000),
+    [petChoiceRounds, timelineNowMs],
   );
 
+  // Take the vote down the moment it closes, even if nothing else changes.
   useEffect(() => {
-    const heroRound = timeline.hero?.kind === "pet-choice" ? timeline.hero.round : null;
-    if (!heroRound || heroRound.closesAt === null) {
-      return;
-    }
-    const delayMs = heroRound.closesAt * 1000 - Date.now();
-    if (delayMs <= 0) {
-      setTimelineNowMs(Date.now());
+    if (!openRound || openRound.closesAt === null) {
       return;
     }
     const maxTimeoutMs = 2_147_000_000;
-    const timer = window.setTimeout(() => {
-      setTimelineNowMs(Date.now());
-    }, Math.min(delayMs + 50, maxTimeoutMs));
+    const delayMs = Math.max(0, openRound.closesAt * 1000 - Date.now()) + 50;
+    const timer = window.setTimeout(() => setTimelineNowMs(Date.now()), Math.min(delayMs, maxTimeoutMs));
     return () => window.clearTimeout(timer);
-  }, [timeline.hero]);
+  }, [openRound, timelineNowMs]);
 
   const applyHeart = useCallback(
     async (kind: StudioHeartTargetKind, id: string, nextOn: boolean) => {
@@ -280,6 +263,7 @@ export function useFeedTimeline({
     if (!api.listFeed || loadingMore || nextCursor === null) return;
     const loadGen = communityRequests.begin();
     setLoadingMore(true);
+    setLoadMoreFailed(false);
     const result = await api.listFeed({ before: nextCursor });
     if (!communityRequests.isCurrent(loadGen)) {
       if (communityRequests.isMounted()) setLoadingMore(false);
@@ -287,6 +271,7 @@ export function useFeedTimeline({
     }
     setLoadingMore(false);
     if (!result.ok) {
+      setLoadMoreFailed(true);
       showToast(result.message);
       return;
     }
@@ -461,12 +446,14 @@ export function useFeedTimeline({
 
   return {
     officialPosts,
-    timeline,
+    entries,
+    openRound,
     petChoiceRounds,
     challengesSnapshot,
     nextCursor,
     loading,
     loadingMore,
+    loadMoreFailed,
     communityError,
     petChoiceError,
     announcementBusy,

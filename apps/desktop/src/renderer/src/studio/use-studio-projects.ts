@@ -1,35 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { ControlCenterApi } from "../../../ipc/control-center-ipc-contract.js";
-import type {
-  StudioProjectStatus,
-  StudioProjectSummary,
-} from "../../../studio/studio-billing-contract.js";
+import type { StudioProjectSummary } from "../../../studio/studio-billing-contract.js";
+import { isStudioProjectWorking, keepLoadedPictures } from "./studio-project-state.js";
 
 const pollIntervalMs = 3_000;
-
-export function isStudioProjectActive(status: StudioProjectStatus): boolean {
-  return status === "creating" || status === "generating" || status === "finishing";
-}
-
-function isCompletionTransition(previous: StudioProjectStatus | undefined, next: StudioProjectStatus): boolean {
-  if (!previous || !isStudioProjectActive(previous)) {
-    return false;
-  }
-  return next === "awaiting_approval" || next === "ready";
-}
+/** One missed check while a pet is drawn is not worth a banner; the next one usually answers. */
+const failuresBeforeError = 2;
 
 /**
- * Owns the user's Studio project list, generation-guarded active-job polling,
- * and the calm sidebar completion dot when a job finishes while away.
+ * Owns the user's Studio pets: the list, checking on the ones being drawn, which
+ * pet is open, and the sidebar dot when one finishes while the user is elsewhere.
  */
-function isTerminalTransition(previous: StudioProjectStatus | undefined, next: StudioProjectStatus): boolean {
-  if (!previous || !isStudioProjectActive(previous)) {
-    return false;
-  }
-  return next === "awaiting_approval" || next === "ready" || next === "needs_attention" || next === "failed";
-}
-
 export function useStudioProjects({
   api,
   signedIn,
@@ -42,17 +24,19 @@ export function useStudioProjects({
   readonly onCreditsMayHaveChanged?: () => void;
 }) {
   const [projects, setProjects] = useState<readonly StudioProjectSummary[]>([]);
-  const [loading, setLoading] = useState(false);
-  /** False until this session's first list arrives, so an empty `projects` is not mistaken for "none". */
+  const [refreshing, setRefreshing] = useState(false);
+  /** False until this session's first answer, so an empty `projects` is not mistaken for "none". */
   const [settled, setSettled] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [hasUnseenCompletion, setHasUnseenCompletion] = useState(false);
+  const [openProjectId, setOpenProjectId] = useState<string | null>(null);
+  const [hasUnseenResult, setHasUnseenResult] = useState(false);
   const [sessionKey, setSessionKey] = useState(0);
 
   const listGenRef = useRef(0);
   const sessionGenRef = useRef(0);
   const inFlightRef = useRef(false);
-  const previousStatusRef = useRef<Map<string, StudioProjectStatus>>(new Map());
+  const failuresRef = useRef(0);
+  const projectsRef = useRef<readonly StudioProjectSummary[]>([]);
   const isStudioRouteRef = useRef(isStudioRoute);
   isStudioRouteRef.current = isStudioRoute;
   const signedInRef = useRef(signedIn);
@@ -60,16 +44,37 @@ export function useStudioProjects({
   const onCreditsMayHaveChangedRef = useRef(onCreditsMayHaveChanged);
   onCreditsMayHaveChangedRef.current = onCreditsMayHaveChanged;
 
+  const applyProjects = useCallback((next: readonly StudioProjectSummary[]) => {
+    const previousById = new Map(projectsRef.current.map((project) => [project.id, project]));
+    const merged = next.map((project) => keepLoadedPictures(previousById.get(project.id), project));
+    const sawResult = merged.some((project) => {
+      const previous = previousById.get(project.id);
+      return previous !== undefined && isStudioProjectWorking(previous) && !isStudioProjectWorking(project);
+    });
+    projectsRef.current = merged;
+    setProjects(merged);
+    if (!sawResult) {
+      return;
+    }
+    if (!isStudioRouteRef.current) {
+      setHasUnseenResult(true);
+    }
+    // Drawings that failed were refunded.
+    onCreditsMayHaveChangedRef.current?.();
+  }, []);
+
   const resetProjects = useCallback(() => {
     listGenRef.current += 1;
     sessionGenRef.current += 1;
     inFlightRef.current = false;
+    failuresRef.current = 0;
+    projectsRef.current = [];
     setSessionKey(sessionGenRef.current);
     setProjects([]);
-    previousStatusRef.current.clear();
-    setHasUnseenCompletion(false);
+    setOpenProjectId(null);
+    setHasUnseenResult(false);
     setError(null);
-    setLoading(false);
+    setRefreshing(false);
     setSettled(false);
   }, []);
 
@@ -81,97 +86,74 @@ export function useStudioProjects({
     const requestId = listGenRef.current + 1;
     listGenRef.current = requestId;
     inFlightRef.current = true;
-    setLoading((current) => current || previousStatusRef.current.size === 0);
+    setRefreshing(true);
+    const recordFailure = (message: string) => {
+      failuresRef.current += 1;
+      if (projectsRef.current.length === 0 || failuresRef.current >= failuresBeforeError) {
+        setError(message);
+      }
+    };
     try {
       const result = await api.listStudioProjects();
       if (requestId !== listGenRef.current) {
         return;
       }
       if (!result.ok) {
-        setError(result.message);
+        recordFailure(result.message);
         return;
       }
+      failuresRef.current = 0;
       setError(null);
-      const nextStatuses = new Map<string, StudioProjectStatus>();
-      let sawCompletion = false;
-      let sawTerminal = false;
-      for (const project of result.data) {
-        const prev = previousStatusRef.current.get(project.id);
-        if (isCompletionTransition(prev, project.status)) {
-          sawCompletion = true;
-        }
-        if (isTerminalTransition(prev, project.status)) {
-          sawTerminal = true;
-        }
-        nextStatuses.set(project.id, project.status);
-      }
-      previousStatusRef.current = nextStatuses;
-      if (sawCompletion && !isStudioRouteRef.current) {
-        setHasUnseenCompletion(true);
-      }
-      if (sawTerminal) {
-        onCreditsMayHaveChangedRef.current?.();
-      }
-      setProjects(result.data);
+      applyProjects(result.data);
     } catch (err) {
       if (requestId === listGenRef.current) {
-        setError(String((err as Error)?.message ?? err));
+        recordFailure(String((err as Error)?.message ?? err));
       }
     } finally {
       if (requestId === listGenRef.current) {
         inFlightRef.current = false;
-        setLoading(false);
+        setRefreshing(false);
         setSettled(true);
       }
     }
-  }, [api, signedIn, resetProjects]);
+  }, [api, signedIn, resetProjects, applyProjects]);
 
-  const upsertProject = useCallback((updated: StudioProjectSummary, expectedSessionKey?: number) => {
-    if (!signedInRef.current) {
-      return;
-    }
-    if (expectedSessionKey !== undefined && expectedSessionKey !== sessionGenRef.current) {
-      return;
+  /** Drops an answer that was asked for by an earlier session, and any list request it overtakes. */
+  const beginLocalChange = useCallback((expectedSessionKey: number): boolean => {
+    if (!signedInRef.current || expectedSessionKey !== sessionGenRef.current) {
+      return false;
     }
     listGenRef.current += 1;
     inFlightRef.current = false;
-    const prev = previousStatusRef.current.get(updated.id);
-    if (isCompletionTransition(prev, updated.status) && !isStudioRouteRef.current) {
-      setHasUnseenCompletion(true);
-    }
-    if (isTerminalTransition(prev, updated.status)) {
-      onCreditsMayHaveChangedRef.current?.();
-    }
-    previousStatusRef.current.set(updated.id, updated.status);
-    setProjects((current) => {
-      const index = current.findIndex((item) => item.id === updated.id);
-      if (index === -1) {
-        return [updated, ...current];
-      }
-      const next = [...current];
-      next[index] = updated;
-      return next;
-    });
+    setRefreshing(false);
+    return true;
   }, []);
 
-  const removeProject = useCallback((projectId: string, expectedSessionKey?: number) => {
-    if (!signedInRef.current) {
+  const upsertProject = useCallback((updated: StudioProjectSummary, expectedSessionKey: number) => {
+    if (!beginLocalChange(expectedSessionKey)) {
       return;
     }
-    if (expectedSessionKey !== undefined && expectedSessionKey !== sessionGenRef.current) {
+    const current = projectsRef.current;
+    const isKnown = current.some((project) => project.id === updated.id);
+    applyProjects(
+      isKnown
+        ? current.map((project) => (project.id === updated.id ? updated : project))
+        : [updated, ...current],
+    );
+  }, [applyProjects, beginLocalChange]);
+
+  const removeProject = useCallback((projectId: string, expectedSessionKey: number) => {
+    if (!beginLocalChange(expectedSessionKey)) {
       return;
     }
-    listGenRef.current += 1;
-    inFlightRef.current = false;
-    previousStatusRef.current.delete(projectId);
-    setProjects((current) => current.filter((item) => item.id !== projectId));
-  }, []);
+    applyProjects(projectsRef.current.filter((project) => project.id !== projectId));
+  }, [applyProjects, beginLocalChange]);
 
   const wasStudioRouteRef = useRef(isStudioRoute);
 
   useEffect(() => {
     if (isStudioRoute) {
-      setHasUnseenCompletion(false);
+      setHasUnseenResult(false);
       if (!wasStudioRouteRef.current && signedIn) {
         void refreshProjects();
       }
@@ -192,29 +174,10 @@ export function useStudioProjects({
     });
   }, [api, signedIn, resetProjects, refreshProjects]);
 
-  const hasActiveJobs = projects.some((project) => isStudioProjectActive(project.status));
-  const hasNeedsAttention = projects.some((project) => project.status === "needs_attention");
-
-  // Re-check projects repaired in Web Studio when the user returns to Control Center.
-  useEffect(() => {
-    if (!signedIn || !isStudioRoute || !hasNeedsAttention) {
-      return;
-    }
-    const handleFocus = () => {
-      if (document.visibilityState === "visible" && !inFlightRef.current) {
-        void refreshProjects();
-      }
-    };
-    window.addEventListener("focus", handleFocus);
-    document.addEventListener("visibilitychange", handleFocus);
-    return () => {
-      window.removeEventListener("focus", handleFocus);
-      document.removeEventListener("visibilitychange", handleFocus);
-    };
-  }, [signedIn, isStudioRoute, hasNeedsAttention, refreshProjects]);
+  const hasWork = projects.some(isStudioProjectWorking);
 
   useEffect(() => {
-    if (!signedIn || !hasActiveJobs) {
+    if (!signedIn || !hasWork) {
       return;
     }
     let cancelled = false;
@@ -236,14 +199,16 @@ export function useStudioProjects({
         window.clearTimeout(timer);
       }
     };
-  }, [signedIn, hasActiveJobs, refreshProjects]);
+  }, [signedIn, hasWork, refreshProjects]);
 
   return {
     projects,
-    loading: loading || (signedIn && !settled),
+    refreshing,
+    settled,
     error,
-    setError,
-    hasUnseenCompletion,
+    openProjectId,
+    setOpenProjectId,
+    hasUnseenResult,
     sessionKey,
     refreshProjects,
     upsertProject,

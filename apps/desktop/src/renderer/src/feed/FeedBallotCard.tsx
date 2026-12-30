@@ -1,168 +1,167 @@
-import React, { useEffect, useMemo, useState } from "react";
-import {
-  IconCheck,
-  IconClock,
-  IconHeartFilled,
-  IconLink,
-  IconTrophy,
-} from "@tabler/icons-react";
+import React, { useMemo } from "react";
+import { IconCheck, IconHeartFilled } from "@tabler/icons-react";
 
-import { isPetChoiceRoundOpen, orderPetChoiceCandidates } from "../../../studio/feed-timeline.js";
-import type { PetChoiceRound } from "../../../studio/studio-contract.js";
+import autumnStage from "../../../../assets/vote-stages/autumn.webp";
+import halloweenStage from "../../../../assets/vote-stages/halloween.webp";
+import loveStage from "../../../../assets/vote-stages/love.webp";
+import newYearStage from "../../../../assets/vote-stages/new-year.webp";
+import springStage from "../../../../assets/vote-stages/spring.webp";
+import summerStage from "../../../../assets/vote-stages/summer.webp";
+import winterStage from "../../../../assets/vote-stages/winter.webp";
+import { orderPetChoiceCandidates } from "../../../studio/feed-timeline.js";
+import type { PetChoiceCandidate, PetChoiceRound } from "../../../studio/studio-contract.js";
 import { safeStudioMediaUrl } from "../components/PetSprite.js";
-import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n.js";
+import { formatTimeLeft, useMinuteClock } from "./time-left.js";
+import { voteSeason, type VoteSeason } from "./vote-season.js";
 
-function formatCountdown(remainingSeconds: number): string {
-  const safe = Math.max(0, Math.floor(remainingSeconds));
-  const days = Math.floor(safe / 86400);
-  const hours = String(Math.floor((safe % 86400) / 3600)).padStart(2, "0");
-  const minutes = String(Math.floor((safe % 3600) / 60)).padStart(2, "0");
-  const seconds = String(safe % 60).padStart(2, "0");
-  return `${days}d ${hours}:${minutes}:${seconds}`;
-}
+const STAGE_IMAGES: Readonly<Record<VoteSeason, string>> = {
+  autumn: autumnStage,
+  halloween: halloweenStage,
+  love: loveStage,
+  "new-year": newYearStage,
+  spring: springStage,
+  summer: summerStage,
+  winter: winterStage,
+};
 
+/** The open weekly Pet Vote, on a stage dressed for the season. */
 export function FeedBallotCard({
   round,
   viewerId,
   votingCandidateId,
   onVote,
   onCopyShareLink,
-  onOpenDetails,
 }: {
   readonly round: PetChoiceRound;
   readonly viewerId: string | null;
   readonly votingCandidateId: number | null;
   readonly onVote: (roundId: string, candidateId: number) => void;
   readonly onCopyShareLink: (roundId: string) => void;
-  readonly onOpenDetails: (roundId: string) => void;
 }) {
   const { t } = useI18n();
-  const [nowSeconds, setNowSeconds] = useState(() => Date.now() / 1000);
-  const isOpen = isPetChoiceRoundOpen(round, nowSeconds);
+  const nowSeconds = useMinuteClock();
+  const picked = round.candidates.find((candidate) => candidate.id === round.myVote) ?? null;
+  const hasVoted = picked !== null;
+  const candidates = useMemo(
+    () => orderPetChoiceCandidates(round.candidates, round.id, viewerId),
+    [round.candidates, round.id, viewerId],
+  );
 
-  useEffect(() => {
-    if (!isOpen) {
-      return;
-    }
-    const timer = window.setInterval(() => {
-      setNowSeconds(Date.now() / 1000);
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [isOpen]);
-
-  const countdown = isOpen && round.closesAt !== null ? formatCountdown(round.closesAt - nowSeconds) : null;
-
-  const orderedCandidates = useMemo(() => {
-    const base = orderPetChoiceCandidates(round.candidates, round.id, viewerId);
-    if (isOpen || round.winner === null) {
-      return base;
-    }
-    return [...base].sort((left, right) => Number(right.id === round.winner) - Number(left.id === round.winner));
-  }, [round.candidates, round.id, round.winner, viewerId, isOpen]);
+  const season = voteSeason(round.opensAt ?? nowSeconds);
 
   return (
-    <section className="cc-feed-ballot" aria-label={t("cc.feed.ballot.label")}>
-      <header className="cc-feed-ballot-header">
-        <div className="cc-feed-ballot-heading">
-          <span className="cc-feed-eyebrow">
-            <IconTrophy size={13} aria-hidden="true" />
-            {t("cc.feed.ballot.badge")}
-          </span>
-          <h2>{isOpen ? t("cc.feed.ballot.titleOpen") : t("cc.feed.ballot.titleClosed")}</h2>
-          <p className="cc-feed-ballot-sub">
-            <span>{round.theme}</span>
-            <span aria-hidden="true">·</span>
-            <span>{t("cc.feed.ballot.totalVotes", { count: String(round.totalVotes) })}</span>
+    <section className={`cc-ballot is-${season}`} aria-label={t("cc.feed.ballot.label")}>
+      <header className="cc-ballot-stage">
+        <img src={STAGE_IMAGES[season]} alt="" />
+        <div className="cc-ballot-heading">
+          <span>{round.theme}</span>
+          <h2>{t("cc.feed.ballot.titleOpen")}</h2>
+          <p>
+            {round.closesAt !== null && formatTimeLeft(round.closesAt - nowSeconds, t)}
+            {picked && ` · ${t("cc.feed.now.votedFor", { name: candidateName(picked, t) })}`}
           </p>
-        </div>
-
-        <div className="cc-feed-ballot-actions">
-          {countdown && (
-            <span className="cc-feed-ballot-timer" aria-label={t("cc.feed.ballot.endsIn")}>
-              <IconClock size={13} aria-hidden="true" />
-              <span>{countdown}</span>
-            </span>
-          )}
-          <Button
-            variant="secondary"
-            size="compact"
-            icon={<IconLink size={14} />}
-            onClick={() => onCopyShareLink(round.id)}
-          >
-            {t("cc.feed.share")}
-          </Button>
         </div>
       </header>
 
-      <div className="cc-feed-ballot-grid">
-        {orderedCandidates.map((candidate, index) => {
-          const isPicked = candidate.id === round.myVote;
-          const isWinner = candidate.id === round.winner;
-          const isSaving = votingCandidateId === candidate.id;
-          const imageUrl = safeStudioMediaUrl(candidate.imageUrl ?? undefined);
-          return (
-            <button
-              key={candidate.id}
-              type="button"
-              className={`cc-feed-ballot-option ${isPicked ? "is-picked" : ""} ${isWinner ? "is-winner" : ""}`}
-              aria-pressed={isPicked}
-              disabled={!isOpen || votingCandidateId !== null || isPicked}
-              onClick={() => onVote(round.id, candidate.id)}
-            >
-              {isWinner && <span className="cc-feed-ballot-tag is-winner">{t("cc.feed.ballot.winner")}</span>}
-              <div className="cc-feed-ballot-thumb">
-                {imageUrl ? (
-                  <img
-                    src={imageUrl}
-                    alt={candidate.name ?? t("cc.feed.ballot.candidateName", { number: String(candidate.id) })}
-                    width={120}
-                    height={120}
-                    fetchPriority={index === 0 ? "high" : undefined}
-                    loading={index > 3 ? "lazy" : undefined}
-                  />
-                ) : (
-                  <div className="cc-feed-ballot-placeholder" aria-hidden="true" />
-                )}
-              </div>
-              <span className="cc-feed-ballot-name">
-                {candidate.name || t("cc.feed.ballot.candidateName", { number: String(candidate.id) })}
-              </span>
-              <span className="cc-feed-ballot-votes">
-                <IconHeartFilled size={11} aria-hidden="true" />
-                {candidate.votes}
-              </span>
-              {isOpen && (
-                <span className={`cc-feed-ballot-vote-pill ${isPicked ? "is-picked" : ""}`}>
-                  {isPicked && <IconCheck size={11} aria-hidden="true" />}
-                  {isSaving
-                    ? t("cc.feed.ballot.saving")
-                    : isPicked
-                      ? t("cc.feed.ballot.votedPill")
-                      : t("cc.feed.ballot.votePill")}
-                </span>
-              )}
-            </button>
-          );
-        })}
+      <div className="cc-ballot-grid">
+        {candidates.map((candidate, index) => (
+          <BallotOption
+            key={candidate.id}
+            candidate={candidate}
+            eager={index < 5}
+            isPicked={candidate.id === round.myVote}
+            isSaving={candidate.id === votingCandidateId}
+            showVotes={hasVoted}
+            disabled={votingCandidateId !== null}
+            onPick={() => onVote(round.id, candidate.id)}
+          />
+        ))}
       </div>
 
-      <footer className="cc-feed-ballot-footer">
-        <span className="cc-feed-ballot-hint">
-          {isOpen
-            ? round.myVote !== null
-              ? t("cc.feed.ballot.votedHint")
-              : t("cc.feed.ballot.pickHint")
-            : t("cc.feed.ballot.closedHint")}
-        </span>
-        <button
-          type="button"
-          className="cc-feed-link-btn"
-          onClick={() => onOpenDetails(round.id)}
-        >
-          {t("cc.feed.ballot.details")}
+      <footer className="cc-ballot-footer">
+        <span>{hasVoted ? t("cc.feed.ballot.votedHint") : t("cc.feed.ballot.pickHint")}</span>
+        <button type="button" onClick={() => onCopyShareLink(round.id)}>
+          {t("cc.feed.share")}
         </button>
       </footer>
     </section>
+  );
+}
+
+function candidateName(
+  candidate: PetChoiceCandidate,
+  t: (key: string, vars?: Record<string, string | number>) => string,
+): string {
+  return candidate.name || t("cc.feed.ballot.candidateName", { number: String(candidate.id) });
+}
+
+function BallotOption({
+  candidate,
+  eager,
+  isPicked,
+  isSaving,
+  showVotes,
+  disabled,
+  onPick,
+}: {
+  readonly candidate: PetChoiceCandidate;
+  readonly eager: boolean;
+  readonly isPicked: boolean;
+  readonly isSaving: boolean;
+  /** Counts stay hidden until the viewer votes, so they don't sway the pick. */
+  readonly showVotes: boolean;
+  readonly disabled: boolean;
+  readonly onPick: () => void;
+}) {
+  const { t } = useI18n();
+  const imageUrl = safeStudioMediaUrl(candidate.imageUrl ?? undefined);
+  const name = candidateName(candidate, t);
+
+  return (
+    <button
+      type="button"
+      className={`cc-ballot-option ${isPicked ? "is-picked" : ""}`}
+      aria-pressed={isPicked}
+      disabled={disabled || isPicked}
+      onClick={onPick}
+    >
+      <span className="cc-ballot-art">
+        {imageUrl && <img src={imageUrl} alt="" loading={eager ? undefined : "lazy"} />}
+      </span>
+      <span className="cc-ballot-caption">
+        <strong>{name}</strong>
+        <BallotOptionStatus
+          isPicked={isPicked}
+          isSaving={isSaving}
+          votes={showVotes ? candidate.votes : null}
+        />
+      </span>
+    </button>
+  );
+}
+
+function BallotOptionStatus({ isPicked, isSaving, votes }: {
+  readonly isPicked: boolean;
+  readonly isSaving: boolean;
+  readonly votes: number | null;
+}) {
+  const { t } = useI18n();
+  if (isSaving) {
+    return <span className="cc-ballot-status is-action">{t("cc.feed.ballot.saving")}</span>;
+  }
+  if (votes === null) {
+    return <span className="cc-ballot-status is-action">{t("cc.feed.ballot.votePill")}</span>;
+  }
+  if (!isPicked && votes === 0) {
+    return null;
+  }
+  return (
+    <span className={`cc-ballot-status ${isPicked ? "is-action" : ""}`}>
+      {isPicked
+        ? <IconCheck size={13} aria-label={t("cc.feed.ballot.votedPill")} />
+        : <IconHeartFilled size={12} aria-hidden="true" />}
+      {votes}
+    </span>
   );
 }

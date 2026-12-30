@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from "react";
-import { IconExternalLink, IconPaw, IconPhotoPlus, IconSend, IconX } from "@tabler/icons-react";
+import { IconPaw, IconPhotoPlus, IconSend, IconX } from "@tabler/icons-react";
 
 import type { StagedFeedImageSummary } from "../../../control-center/control-center-feed-ipc.js";
 import { STUDIO_FEED_LIMITS, type FeedMoment, type StudioResult } from "../../../studio/studio-contract.js";
@@ -7,6 +7,7 @@ import { AccessibleDialog } from "../components/ui/AccessibleDialog.js";
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n.js";
 import { PageNotice, Select } from "../shell/page-kit.js";
+import { resolveChallengeArt } from "./challenge-art.js";
 
 export interface ComposerPetOption {
   readonly id: string;
@@ -27,7 +28,6 @@ export function MomentComposerDialog({
   onUnstageImage,
   onCreateMoment,
   onRequireSignIn,
-  onOpenStudioWeb,
 }: {
   readonly isOpen: boolean;
   readonly suspended?: boolean;
@@ -46,7 +46,6 @@ export function MomentComposerDialog({
     readonly enterChallengeSlug?: string;
   }) => Promise<StudioResult<{ readonly moment: FeedMoment; readonly shareUrl: string }>>;
   readonly onRequireSignIn?: (reason: string) => void;
-  readonly onOpenStudioWeb: () => void;
 }) {
   const { t } = useI18n();
   const titleId = useId();
@@ -304,13 +303,14 @@ export function MomentComposerDialog({
         <p className="cc-feed-composer-privacy-tip">{t("cc.feed.composer.privacyTip")}</p>
 
         {activeMomentChallenge && (
-          <label className="cc-feed-challenge-toggle">
+          <label className={`cc-feed-challenge-toggle ${resolveChallengeArt(activeMomentChallenge).toneClass}`}>
             <input
               type="checkbox"
               checked={enterChallenge}
               disabled={submitting}
               onChange={(event) => setEnterChallenge(event.target.checked)}
             />
+            <img src={resolveChallengeArt(activeMomentChallenge).imageUrl} alt="" />
             <span>{t("cc.feed.composer.enterChallengeToggle", { title: activeMomentChallenge.title })}</span>
           </label>
         )}
@@ -367,11 +367,7 @@ export function MomentComposerDialog({
         </div>
 
         <footer className="cc-feed-composer-footer">
-          <button type="button" className="cc-feed-link-btn is-subtle" onClick={onOpenStudioWeb}>
-            {t("cc.feed.composer.playdateLink")}
-            <IconExternalLink size={13} aria-hidden="true" />
-          </button>
-
+          <span />
           <div className="cc-feed-composer-submit-row">
             <Button type="button" variant="secondary" size="compact" disabled={submitting} onClick={onClose}>
               {t("cc.feed.cancel")}

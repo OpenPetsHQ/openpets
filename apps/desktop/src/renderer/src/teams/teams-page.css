@@ -67,122 +67,14 @@ body.theme-dark .cc-team-callout.warning {
   color: #fbbf24;
 }
 
-/* Not in a team yet — single calm card with integrated privacy footer */
+/* Pending invitation */
 
-.cc-team-join {
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  border: 1px solid var(--cc-card-line);
-  border-radius: var(--cc-radius);
-  background: var(--cc-card);
-}
-
-.cc-team-join-body {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 22px 24px 20px;
-}
-
-.cc-team-join h2,
 .cc-team-invite h2 {
   margin: 0;
   color: var(--cc-ink);
   font-size: 17px;
   font-weight: 650;
 }
-
-.cc-team-steps {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-  margin: 6px 0 6px;
-  padding: 0;
-  list-style: none;
-}
-
-.cc-team-steps li {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
-  padding: 14px;
-  border-radius: var(--cc-radius-sm);
-  background: var(--cc-surface-2);
-}
-
-.cc-team-steps strong {
-  display: block;
-  color: var(--cc-ink);
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.cc-team-steps small {
-  display: block;
-  color: var(--cc-muted);
-  font-size: 12px;
-  line-height: 1.4;
-}
-
-.cc-team-step-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 2px;
-}
-
-.cc-team-step-num {
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  flex: none;
-  border-radius: 999px;
-  border: 1px solid var(--cc-accent-line);
-  background: var(--cc-accent-soft);
-  color: var(--cc-accent-ink);
-  font-size: 12px;
-  font-weight: 800;
-}
-
-.cc-team-step-icon {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 8px;
-  background: var(--cc-surface-2);
-  color: var(--cc-muted);
-}
-
-.cc-team-join-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  margin-top: 4px;
-}
-
-.cc-team-join-footer {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 12px 24px;
-  border-top: 1px solid var(--cc-line);
-  background: color-mix(in srgb, var(--cc-surface-2) 70%, transparent);
-  color: var(--cc-muted);
-  font-size: 12px;
-}
-
-.cc-team-join-footer svg {
-  flex: none;
-  color: var(--cc-ok);
-}
-
-/* Pending invitation */
 
 .cc-team-invite {
   display: flex;
@@ -681,10 +573,6 @@ body.theme-dark .cc-checkin-badge.tone-orange {
 }
 
 @media (max-width: 1020px) {
-  .cc-team-steps {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .cc-team-plugin .cc-row {
     flex-wrap: wrap;
   }

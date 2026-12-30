@@ -1,5 +1,5 @@
 import React, { useMemo, useRef } from "react";
-import { IconArrowUpCircle, IconDownload, IconSparkles } from "@tabler/icons-react";
+import { IconDownload } from "@tabler/icons-react";
 
 import type {
   AnnouncementAction,
@@ -10,8 +10,10 @@ import type { UpdateStatus } from "../../../updates/update-contract.js";
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n.js";
 import { IllustratedEmpty } from "../shell/page-kit.js";
-import { AnnouncementFeedCard } from "../whats-new/WhatsNewPage.js";
 import { matchesUpdatesFilter, type UpdatesCategoryFilter } from "./feed-storage.js";
+import { UPDATE_ART } from "./update-art.js";
+import { LeadUpdate, UpdateRow } from "./UpdatePost.js";
+import "./updates.css";
 
 interface FilterChipItem {
   readonly id: UpdatesCategoryFilter;
@@ -43,7 +45,7 @@ export function FeedUpdatesTab({
     slot: AnnouncementActionSlot,
   ) => void;
 }) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const chipRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const filterChips = useMemo<readonly FilterChipItem[]>(() => {
@@ -70,6 +72,9 @@ export function FeedUpdatesTab({
     [officialPosts, activeUpdatesFilter],
   );
 
+  const leadPost = visibleOfficialPosts.find((post) => post.pinned) ?? visibleOfficialPosts[0] ?? null;
+  const olderPosts = visibleOfficialPosts.filter((post) => post !== leadPost);
+
   const handleChipKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
     let nextIndex: number | null = null;
     if (event.key === "ArrowRight") {
@@ -93,18 +98,13 @@ export function FeedUpdatesTab({
   const updateAvailable = updateStatus?.state === "available" && Boolean(updateStatus.latestVersion);
 
   return (
-    <div className="cc-feed-updates-view">
+    <div className="cc-updates">
       {updateAvailable && updateStatus && (
-        <section
-          className="wn-update-card"
-          aria-label={t("cc.whatsNew.updateReadyTitle", { version: updateStatus.latestVersion ?? "" })}
-        >
-          <div className="wn-update-card-icon" aria-hidden="true">
-            <IconArrowUpCircle size={22} />
-          </div>
-          <div className="wn-update-card-copy">
+        <section className="cc-update-ready">
+          <img src={UPDATE_ART.release} alt="" />
+          <div>
             <strong>{t("cc.whatsNew.updateReadyTitle", { version: updateStatus.latestVersion ?? "" })}</strong>
-            <p>{updateStatus.summary || t("cc.whatsNew.updateReadyBody")}</p>
+            <span>{updateStatus.summary || t("cc.whatsNew.updateReadyBody")}</span>
           </div>
           <Button variant="primary" size="compact" icon={<IconDownload size={15} />} onClick={onOpenUpdate}>
             {t("cc.whatsNew.viewUpdate")}
@@ -112,59 +112,62 @@ export function FeedUpdatesTab({
         </section>
       )}
 
-      {filterChips.length > 1 && (
-        <div className="wn-tabs-wrap">
-          <div className="cc-chip-row" role="radiogroup" aria-label={t("cc.whatsNew.filtersLabel")}>
-            {filterChips.map((chip, index) => {
-              const selected = chip.id === activeUpdatesFilter;
-              return (
-                <button
-                  key={chip.id}
-                  ref={(node) => {
-                    chipRefs.current[index] = node;
-                  }}
-                  type="button"
-                  role="radio"
-                  aria-checked={selected}
-                  tabIndex={selected ? 0 : -1}
-                  className={`cc-chip ${selected ? "active" : ""}`}
-                  onClick={() => onChangeFilter(chip.id)}
-                  onKeyDown={(event) => handleChipKeyDown(event, index)}
-                >
-                  {chip.label}
-                  <span className="cc-chip-count">{chip.count}</span>
-                </button>
-              );
-            })}
-          </div>
+      {/* "All" and one category would show the same posts twice. */}
+      {filterChips.length > 2 && (
+        <div className="cc-chip-row" role="radiogroup" aria-label={t("cc.whatsNew.filtersLabel")}>
+          {filterChips.map((chip, index) => {
+            const selected = chip.id === activeUpdatesFilter;
+            return (
+              <button
+                key={chip.id}
+                ref={(node) => {
+                  chipRefs.current[index] = node;
+                }}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                tabIndex={selected ? 0 : -1}
+                className={`cc-chip ${selected ? "active" : ""}`}
+                onClick={() => onChangeFilter(chip.id)}
+                onKeyDown={(event) => handleChipKeyDown(event, index)}
+              >
+                {chip.label}
+                <span className="cc-chip-count">{chip.count}</span>
+              </button>
+            );
+          })}
         </div>
       )}
 
-      {visibleOfficialPosts.length === 0 ? (
+      {leadPost === null ? (
         <IllustratedEmpty
           art="empty-community"
           title={t("cc.whatsNew.emptyTitle")}
           body={t("cc.whatsNew.emptyBody")}
         />
       ) : (
-        <div className="wn-feed">
-          {visibleOfficialPosts.map((post) => (
-            <AnnouncementFeedCard
+        <LeadUpdate
+          key={leadPost.id}
+          post={leadPost}
+          isNew={sessionNewAnnouncementIds.has(leadPost.id)}
+          busy={announcementBusy}
+          onAction={onAnnouncementAction}
+        />
+      )}
+
+      {olderPosts.length > 0 && (
+        <div className="cc-update-list">
+          {olderPosts.map((post) => (
+            <UpdateRow
               key={post.id}
               post={post}
               isNew={sessionNewAnnouncementIds.has(post.id)}
-              locale={locale}
               busy={announcementBusy}
               onAction={onAnnouncementAction}
             />
           ))}
         </div>
       )}
-
-      <footer className="wn-footer">
-        <IconSparkles size={14} aria-hidden="true" />
-        <span>{t("cc.whatsNew.footerNote")}</span>
-      </footer>
     </div>
   );
 }

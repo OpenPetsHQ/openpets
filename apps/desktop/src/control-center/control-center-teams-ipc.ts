@@ -5,6 +5,11 @@ import type {
   TypedControlCenterRegisterHandle,
 } from "../ipc/control-center-ipc-contract.js";
 import { isValidManagerCheckInCursor } from "../teams/manager-check-in-contract.js";
+import {
+  parseTeamAccessRequest,
+  type TeamAccessRequest,
+  type TeamAccessRequestResult,
+} from "../teams/team-access-request-contract.js";
 
 export function isValidManagerCheckInHistoryCursor(value: unknown): boolean {
   return value === undefined || isValidManagerCheckInCursor(value);
@@ -22,6 +27,7 @@ export function installControlCenterTeamsIpcHandlers(options: {
   readonly syncManagerCheckInsNow: () => Promise<ControlCenterManagerCheckInSnapshot>;
   readonly getManagerCheckInsHistory: (cursor: string | undefined) => Promise<ControlCenterManagerCheckInHistoryPage>;
   readonly setManagerCheckInsDevicePaused: (paused: boolean) => Promise<ControlCenterManagerCheckInSnapshot>;
+  readonly requestTeamAccess: (request: TeamAccessRequest) => Promise<TeamAccessRequestResult>;
   readonly openOrganizationsPage: () => Promise<void>;
 }): void {
   options.registerHandle("openpets:teams-snapshot", () => options.getTeamsSnapshot());
@@ -80,6 +86,12 @@ export function installControlCenterTeamsIpcHandlers(options: {
       throw new Error("Invalid manager check-in pause request.");
     }
     return options.setManagerCheckInsDevicePaused(paused);
+  });
+
+  options.registerHandle("openpets:teams-request-access", async (_event, rawRequest: unknown) => {
+    const request = parseTeamAccessRequest(rawRequest);
+    if (!request) return { ok: false, reason: "invalid" } as const;
+    return options.requestTeamAccess(request);
   });
 
   options.registerHandle("openpets:open-organizations-page", async () => {

@@ -19,7 +19,9 @@ import { RarityBadge, rarityCardClass } from "./motion-rarity.js";
 import { plainScene, resolvePreviewScene } from "./preview-scene.js";
 import { ScenePicker, type CustomSceneControls } from "./ScenePicker.js";
 import { usePrefersReducedMotion } from "./use-pet-animations.js";
-import { IconCrown, IconDeviceDesktop, IconEyeOff, IconHeart, IconHeartFilled, IconCirclePlay, IconLayoutGrid, IconPlus, IconRefresh, IconTrash } from "@tabler/icons-react";
+import { IconCrown, IconDeviceDesktop, IconEyeOff, IconHeart, IconHeartFilled, IconPlus, IconRefresh, IconTrash } from "@tabler/icons-react";
+import { PetFormatBadge } from "./PetFormatBadge.js";
+import { petTone } from "./pet-tone.js";
 
 /** Optional host bridge enabling smooth hover playback for installed Motion pets. */
 export interface CompanionMotionPlaybackApi {
@@ -249,8 +251,8 @@ function CompanionCard({ pet, primary, busy, reducedMotion = false, getPetAnimat
   const name = companion?.displayName ?? pet.artworkName;
   const visible = companion?.visible ?? false;
   const usable = companion !== null && !pet.broken;
-  const canRemoveOnCard = Boolean(pet.broken && pet.canRemove);
-  const showFooter = usable || canRemoveOnCard;
+  const canRemove = Boolean(pet.canRemove);
+  const showFooter = usable || canRemove;
   const isMotion = pet.format === "motion";
   const formatClass = isMotion ? "is-motion" : "is-classic";
   const scene = usable
@@ -299,6 +301,7 @@ function CompanionCard({ pet, primary, busy, reducedMotion = false, getPetAnimat
   return (
     <article
       className={cardClassName}
+      data-pet-tone={petTone(pet)}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
     >
@@ -322,10 +325,11 @@ function CompanionCard({ pet, primary, busy, reducedMotion = false, getPetAnimat
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
       >
-        <span className={`cc-card-art ${formatClass} ${scene.imageUrl ? "has-scene" : ""}`}>
+        <span className={`cc-card-art ${formatClass} ${scene.imageUrl ? "has-scene" : "cc-pet-backdrop"}`}>
           {scene.imageUrl && (
             <img className="cc-card-scene" src={scene.imageUrl} alt="" draggable={false} />
           )}
+          <PetFormatBadge isMotion={isMotion} />
           {animating && isMotion && idleMotionPreview ? (
             <PetAnimationPreview
               preview={idleMotionPreview}
@@ -350,10 +354,6 @@ function CompanionCard({ pet, primary, busy, reducedMotion = false, getPetAnimat
         <span className="cc-card-name">{name}</span>
         <span className="cc-badges">
           {primary && <span className="cc-badge cc-badge-accent"><IconCrown />{t("pets.badge.primary")}</span>}
-          <span className={`cc-pet-meta-item ${isMotion ? "is-motion" : ""}`}>
-            {isMotion ? <IconCirclePlay /> : <IconLayoutGrid />}
-            {isMotion ? t("pets.badge.motion") : t("pets.badge.classic")}
-          </span>
           {isMotion && <RarityBadge rarity={pet.rarity} compact />}
           {pet.broken && <span className="cc-badge cc-badge-danger">{t("pets.badge.broken")}</span>}
         </span>
@@ -388,7 +388,7 @@ function CompanionCard({ pet, primary, busy, reducedMotion = false, getPetAnimat
                 </span>
               )}
               <span className="cc-spacer" />
-              {canRemoveOnCard && (
+              {canRemove && (
                 <button
                   type="button"
                   className="cc-card-remove-btn"

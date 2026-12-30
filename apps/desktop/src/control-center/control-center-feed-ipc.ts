@@ -828,7 +828,10 @@ export function installControlCenterFeedIpcHandlers({
   // 1-click Community Pet Install, Share Links & Studio Web Links
   // -------------------------------------------------------------------------
 
-  registerHandle("openpets:feed-list-community-pets", () => communityGallery.list());
+  registerHandle("openpets:feed-list-community-pets", (_event, options: unknown) => {
+    const fresh = typeof options === "object" && options !== null && "fresh" in options && options.fresh === true;
+    return communityGallery.list({ fresh });
+  });
 
   registerHandle("openpets:feed-install-community-pet", async (_event, rawProjectId: unknown) => {
     if (typeof rawProjectId !== "string" || !STUDIO_PROJECT_ID_PATTERN.test(rawProjectId)) {

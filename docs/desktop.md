@@ -139,11 +139,19 @@ jitter, and stops before plugin shutdown. Snapshots expose separated Team
 pets/plugins and status, never credentials, enrollment tokens, proofs, or full
 server packs.
 
-The Teams Control Center view presents a distinct empty-state when not joined:
-a compact marketing CTA with feature highlights links externally to
-`https://openpets.dev/organizations` via `openpets:open-organizations-page`,
-accompanied by member deep-link enrollment guidance and the personal content
-isolation guarantee.
+Until this computer joins a team or has an invitation waiting, the Teams route is
+a pitch for people who could bring OpenPets to their workplace
+(`renderer/src/teams/TeamsIntro.tsx`): what it does, a check-in to try on the
+page (sample data, nothing is sent) and **Request access**. Its claims must match
+what Teams ships today; the art lives in `renderer/public/teams/`. The request
+form stays in the app: the main process checks it
+(`teams/team-access-request-contract.ts`) and posts it to the endpoint the
+website form uses, `https://openpets.dev/api/organization-requests`, marked
+`source: "desktop"` so app requests can be told apart. Only the
+outcome, team size and hosting choice are logged, never the email address or
+company. **See the full tour** opens `https://openpets.dev/organizations`.
+Invited people use one quiet row at the end of the page, and an invitation link
+opens the join form directly.
 
 Team synchronization, installation, and leave operations are serialized. Leaving
 invalidates queued and in-flight Team work, so a late sync or install cannot
@@ -337,11 +345,12 @@ pet keeps rendering during fullscreen video and games.
 
 The React/Tailwind UI under `src/renderer/`. The window frame
 (`renderer/src/shell/AppShell.tsx`, styles in `shell/control-center.css`) is a
-sidebar with **Companions** (the home page), **Feed** (unified community feed
-and official updates, carrying the unread dot and replacing the standalone
-What's New sidebar tab), **Get pets**, **Plugins** and **Assistant**, then a
+sidebar with **Companions** (the home page), **Community** (feed,
+challenges, Pet Vote and official updates, carrying the unread dot), **Get pets**, **Plugins** and **Assistant**, then a
 quieter group with **AI Setup**, **Agents** (coding-agent integrations),
-**Teams**, **Feedback** and **Settings**. Every page is built from the shared page kit
+**Teams**, **Feedback** and **Settings**. **Notifications** is a page too; its row sits
+just above the account. Pet and plugin pages opened from
+Community lead back to the same place in it. Every page is built from the shared page kit
 (`renderer/src/shell/page-kit.tsx`): an illustrated `PageHeader` (title, one-line
 purpose, actions, and a pixel-art scene from `renderer/public/illustrations/`),
 `PageTabs`, `SettingsGroup`/`SettingRow` rows, and styled controls (`Switch`,
@@ -1033,6 +1042,12 @@ same scene on its card and its page, and `ScenePicker.tsx` changes it from
 either place. The choice is saved on the companion as `previewScene`. Until one
 is picked, each Motion pet gets a scene derived from its id and Classic pets use
 the plain stage; a saved scene that no longer exists falls back the same way.
+Without a scene, a pet stands on one of five soft flat colors (`pets/pet-tone.ts`)
+that it keeps on every card and page, so it never blends into the page; animation
+tiles stay plain. It stands on a low hill that tells its kind: smooth for Motion pets,
+built from pixels for Classic ones. The hill runs past both sides on purpose, since
+pets are rarely symmetrical and a centered shape behind them looks misaligned. `PetFormatBadge.tsx` names the kind with a small tag
+in the corner of a card's picture and in page headers.
 Scene art is 3:2 with a floor across the bottom 28%, an uncluttered middle, and
 its soft focus baked in.
 

@@ -84,6 +84,7 @@ test("extracted Control Center IPC routes enforce sender authorization and bound
     syncManagerCheckInsNow: async () => ({}) as never,
     getManagerCheckInsHistory: async () => ({ submissions: [], nextCursor: null }),
     setManagerCheckInsDevicePaused: async () => ({}) as never,
+    requestTeamAccess: async () => ({ ok: true }),
     openOrganizationsPage: async () => {},
   });
 

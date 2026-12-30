@@ -71,6 +71,7 @@ import { createStudioClient } from "../studio/studio-client.js";
 import { studioProjectIdFromDownloadUrl } from "../studio/studio-contract.js";
 import { ElectronStudioSessionStore } from "../studio/studio-session.js";
 import { getManagerCheckInService } from "../teams/manager-check-in-service.js";
+import { sendTeamAccessRequest } from "../teams/team-access-request.js";
 import { getTeamService } from "../teams/team-service.js";
 import { AnnouncementsService, resolveAnnouncementsPreviewEnv } from "../updates/announcements-service.js";
 import { createFeedbackClient } from "../updates/feedback-client.js";
@@ -573,6 +574,16 @@ export function installInternalUiHandlers(): void {
     syncManagerCheckInsNow: () => getManagerCheckInService().syncNow(),
     getManagerCheckInsHistory: (cursor) => getManagerCheckInService().getHistory(cursor),
     setManagerCheckInsDevicePaused: (paused) => getManagerCheckInService().setDevicePaused(paused),
+    requestTeamAccess: async (request) => {
+      const result = await sendTeamAccessRequest(request);
+      // The answers identify a person and a company, so only the outcome is logged.
+      if (result.ok) {
+        debug("ui", "team access requested", { teamSize: request.teamSize, hosting: request.hosting });
+      } else {
+        warn("ui", "team access request failed", { reason: result.reason });
+      }
+      return result;
+    },
     openOrganizationsPage: () => openExternalUrl("https://openpets.dev/organizations"),
   });
 

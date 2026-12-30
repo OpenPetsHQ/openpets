@@ -146,6 +146,8 @@ const spriteStates = {
   waiting: { row: 6, frames: 6, duration: "1.10s" },
   running: { row: 7, frames: 6, duration: "0.90s" },
   thinking: { row: 8, frames: 6, duration: "1.55s" },
+  /** Only on 11-row sheets: the eyes sweep from up, round the right side, to down. */
+  looking: { row: 9, frames: 8, duration: "2.40s" },
 } as const;
 
 export type SpriteFrameState = keyof typeof spriteStates;

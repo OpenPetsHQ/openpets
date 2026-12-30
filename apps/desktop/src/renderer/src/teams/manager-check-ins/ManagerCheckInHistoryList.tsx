@@ -1,21 +1,10 @@
-import {
-  IconCheck,
-  IconHelpCircle,
-  IconMessage,
-  IconMoodConfuzed,
-  IconMoodEmpty,
-  IconMoodSad,
-  IconMoodSmile,
-  IconRefresh,
-} from "@tabler/icons-react";
+import { IconCheck, IconMessage, IconRefresh } from "@tabler/icons-react";
 
 import { Button } from "../../components/ui/Button.js";
 import { useI18n } from "../../i18n.js";
 import { IllustratedEmpty } from "../../shell/page-kit.js";
-import type {
-  ManagerCheckInFeelingCode,
-  ManagerCheckInSubmission,
-} from "../teams-types.js";
+import type { ManagerCheckInSubmission } from "../teams-types.js";
+import { FeelingIcon } from "./FeelingIcon.js";
 import {
   FEELING_CONFIGS,
   formatRelativeDate,
@@ -29,21 +18,6 @@ export type ManagerCheckInHistoryListProps = {
   readonly isLoadingMore: boolean;
   readonly onLoadMore: () => void;
 };
-
-function renderFeelingIcon(code: ManagerCheckInFeelingCode) {
-  switch (code) {
-    case "good":
-      return <IconMoodSmile size={14} aria-hidden="true" />;
-    case "steady":
-      return <IconMoodEmpty size={14} aria-hidden="true" />;
-    case "stretched":
-      return <IconMoodConfuzed size={14} aria-hidden="true" />;
-    case "struggling":
-      return <IconMoodSad size={14} aria-hidden="true" />;
-    case "need_support":
-      return <IconHelpCircle size={14} aria-hidden="true" />;
-  }
-}
 
 function HistorySubmissionCard({
   submission,
@@ -62,7 +36,7 @@ function HistorySubmissionCard({
       <div className="cc-checkin-card-head">
         <div className="cc-checkin-card-lead">
           <span className={`cc-checkin-badge tone-${config.tone}`}>
-            {renderFeelingIcon(submission.feelingCode)}
+            <FeelingIcon code={submission.feelingCode} />
             <span>{label}</span>
           </span>
           {submission.scheduleSnapshot.title && (

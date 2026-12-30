@@ -6,12 +6,11 @@ import {
   IconDownload,
   IconExternalLink,
   IconFlag,
-  IconHeart,
   IconHeartFilled,
   IconLink,
   IconLogout,
-  IconMessageCircle,
   IconPencil,
+  IconPaw,
   IconPlus,
   IconSparkles,
   IconTrophy,
@@ -36,39 +35,20 @@ import { getCatalogPetSpriteLayout } from "../pet-preview-state.js";
 import { formatCompactCount } from "../pets/pet-browser-helpers.js";
 import { RarityBadge } from "../pets/motion-rarity.js";
 import { PageNotice, Select } from "../shell/page-kit.js";
-import { challengeThemeClass } from "./challenge-theme.js";
+import { resolveChallengeArt } from "./challenge-art.js";
+import { prizeText } from "./ChallengePoster.js";
+import { describeCreatorBadge } from "./creator-badges.js";
+import { EntryTile, SharedPetPicture } from "./EntryTile.js";
 import { FeedCardSkeletons } from "./FeedCardSkeletons.js";
+import { PetLink, type PetLinkTarget } from "./PetLink.js";
+import { PictureLightbox, type LightboxPicture } from "./PictureLightbox.js";
+import { TrophyTile } from "./TrophyTile.js";
 
 type ProfileTabId = "moments" | "pets" | "trophies";
 type CreatorReportReason = "offensive" | "copied" | "personal" | "other";
 
-const studioAtlasLayout = getCatalogPetSpriteLayout(2);
-
-const KNOWN_BADGE_KEYS: Readonly<Record<string, string>> = {
-  founder: "cc.feed.badge.founder",
-  early_adopter: "cc.feed.badge.earlyAdopter",
-  first_moment: "cc.feed.badge.firstMoment",
-  first_pet: "cc.feed.badge.firstPet",
-  challenge_winner: "cc.feed.badge.challengeWinner",
-  challenge_participant: "cc.feed.badge.challengeParticipant",
-  community_creator: "cc.feed.badge.communityCreator",
-  pet_voter: "cc.feed.badge.petVoter",
-};
-
-function formatBadgeLabel(
-  badgeId: string,
-  t: (key: string) => string,
-): string {
-  const key = KNOWN_BADGE_KEYS[badgeId];
-  if (key) {
-    return t(key);
-  }
-  return badgeId
-    .split(/[_-]+/)
-    .filter(Boolean)
-    .map((word) => word.slice(0, 1).toUpperCase() + word.slice(1))
-    .join(" ");
-}
+/** The cover has room for this many trophies beside the companion. */
+const COVER_TROPHY_COUNT = 3;
 
 function CompanionArt({
   companion,
@@ -115,6 +95,7 @@ export function CreatorProfileView({
   installingId,
   heartBusyKey,
   refreshSignal,
+  backLabel,
   onBack,
   onEditProfile,
   onPostMoment,
@@ -127,6 +108,8 @@ export function CreatorProfileView({
   onInstallCommunityPet,
   onReportCreator,
   onProfileLoaded,
+  active,
+  onOpenPet,
 }: {
   readonly api: ControlCenterApi;
   readonly username: string;
@@ -134,6 +117,8 @@ export function CreatorProfileView({
   readonly installingId: string | null;
   readonly heartBusyKey: string | null;
   readonly refreshSignal: number;
+  /** Names the page that opened this one, when it was not Community. */
+  readonly backLabel?: string;
   readonly onBack: () => void;
   readonly onEditProfile: (profile: StudioCreatorProfile) => void;
   readonly onPostMoment: () => void;
@@ -145,6 +130,9 @@ export function CreatorProfileView({
   readonly onDeleteMoment: (momentId: string) => void;
   readonly onInstallCommunityPet: (projectId: string, name: string) => void;
   readonly onReportCreator: (username: string, reason: CreatorReportReason) => Promise<void>;
+  /** False while another page covers this one. */
+  readonly active: boolean;
+  readonly onOpenPet: (pet: PetLinkTarget) => void;
   readonly onProfileLoaded?: (profile: StudioCreatorProfile) => void;
 }) {
   const { t, locale } = useI18n();
@@ -161,11 +149,12 @@ export function CreatorProfileView({
   const [confirmReportOpen, setConfirmReportOpen] = useState(false);
   const [deleteMomentId, setDeleteMomentId] = useState<string | null>(null);
   const [reporting, setReporting] = useState(false);
+  const [lightbox, setLightbox] = useState<LightboxPicture | null>(null);
 
   const chipRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const profileRequests = useLatestRequest();
   const momentsRequests = useLatestRequest();
-  useEscapeBack(onBack);
+  useEscapeBack(onBack, { disabled: !active });
 
   const loadProfile = useCallback(async (targetUsername: string) => {
     if (!api.getCreatorProfile) {
@@ -275,7 +264,7 @@ export function CreatorProfileView({
       <div className="cc-profile-view">
         <button type="button" className="cc-back" onClick={onBack}>
           <IconArrowLeft size={15} aria-hidden="true" />
-          {t("cc.feed.profile.back")}
+          {backLabel ?? t("cc.feed.profile.back")}
         </button>
         <FeedCardSkeletons count={2} />
       </div>
@@ -287,7 +276,7 @@ export function CreatorProfileView({
       <div className="cc-profile-view">
         <button type="button" className="cc-back" onClick={onBack}>
           <IconArrowLeft size={15} aria-hidden="true" />
-          {t("cc.feed.profile.back")}
+          {backLabel ?? t("cc.feed.profile.back")}
         </button>
         <PageNotice tone="warning">{error || t("cc.feed.profile.notFound")}</PageNotice>
       </div>
@@ -297,6 +286,8 @@ export function CreatorProfileView({
   const coverUrl = safeStudioMediaUrl(profile.coverUrl ?? undefined);
   const avatarUrl = safeStudioMediaUrl(profile.avatarUrl ?? undefined);
   const joinedLabel = formatJoinedDate(profile.joinedAt, locale);
+  const [latestWin] = profile.challengeWins;
+  const coverToneClass = latestWin ? resolveChallengeArt(latestWin).toneClass : "is-tone-launch";
   const claimedEntries = Object.entries(profile.keepsakes.claimedKeys);
 
   return (
@@ -304,15 +295,34 @@ export function CreatorProfileView({
       <div className="cc-challenge-detail-nav">
         <button type="button" className="cc-back" onClick={onBack}>
           <IconArrowLeft size={15} aria-hidden="true" />
-          {t("cc.feed.profile.back")}
+          {backLabel ?? t("cc.feed.profile.back")}
         </button>
       </div>
 
       {error && <PageNotice tone="warning">{error}</PageNotice>}
 
       <section className="cc-profile-hero">
-        <div className="cc-profile-cover">
-          {coverUrl && <img src={coverUrl} alt="" />}
+        <div className={`cc-profile-cover ${coverToneClass}`}>
+          {coverUrl && <img src={coverUrl} alt="" className="cc-profile-cover-picture" />}
+          <div className="cc-profile-stand">
+            {profile.challengeWins.slice(0, COVER_TROPHY_COUNT).map((win) => (
+              <button
+                key={win.slug}
+                type="button"
+                className="cc-profile-stand-trophy"
+                aria-label={win.title}
+                title={win.title}
+                onClick={() => onOpenChallenge(win.slug)}
+              >
+                <img src={resolveChallengeArt(win).imageUrl} alt="" />
+              </button>
+            ))}
+            {profile.companion && (
+              <PetLink pet={profile.companion} className="cc-profile-stand-pet" onOpenPet={onOpenPet}>
+                <CompanionArt companion={profile.companion} playing />
+              </PetLink>
+            )}
+          </div>
         </div>
 
         <div className="cc-profile-hero-body">
@@ -351,32 +361,28 @@ export function CreatorProfileView({
                 {profile.challengeWins.length > 0 && (
                   <span>
                     <IconTrophy size={13} aria-hidden="true" />
-                    {t("cc.feed.profile.winsCount", { count: String(profile.challengeWins.length) })}
+                    {profile.challengeWins.length === 1
+                      ? t("cc.feed.profile.winsCountOne")
+                      : t("cc.feed.profile.winsCount", { count: String(profile.challengeWins.length) })}
+                  </span>
+                )}
+                {profile.companion && (
+                  <span>
+                    <IconPaw size={14} aria-hidden="true" />
+                    {t("cc.feed.profile.featuredCompanion")}:
+                    <PetLink pet={profile.companion} onOpenPet={onOpenPet}>{profile.companion.name}</PetLink>
+                    {profile.companion.format === "motion" && (
+                      <RarityBadge
+                        rarity={profile.companion.rarity}
+                        edition={profile.companion.edition}
+                        showEdition
+                        compact
+                      />
+                    )}
                   </span>
                 )}
               </div>
             </div>
-
-            {/* Featured Companion hero: only animated preview on the profile */}
-            {profile.companion && (
-              <div className="cc-profile-companion-card">
-                <div className="cc-profile-companion-art">
-                  <CompanionArt companion={profile.companion} size="mini" playing />
-                </div>
-                <div className="cc-profile-companion-meta">
-                  <span className="cc-feed-muted">{t("cc.feed.profile.featuredCompanion")}</span>
-                  <strong>{profile.companion.name}</strong>
-                  {profile.companion.format === "motion" && (
-                    <RarityBadge
-                      rarity={profile.companion.rarity}
-                      edition={profile.companion.edition}
-                      showEdition
-                      compact
-                    />
-                  )}
-                </div>
-              </div>
-            )}
           </div>
 
           <div className="cc-profile-actions">
@@ -499,48 +505,30 @@ export function CreatorProfileView({
               <p>{profile.mine ? t("cc.feed.profile.noMomentsOwnBody") : t("cc.feed.profile.noMomentsOtherBody")}</p>
             </div>
           ) : (
-            <div className="cc-profile-moment-grid">
-              {moments.map((moment) => {
-                const img = moment.images[0] ? safeStudioMediaUrl(moment.images[0].url) : undefined;
-                const isHeartBusy = heartBusyKey === `moment:${moment.id}`;
-                return (
-                  <article key={moment.id} className="cc-challenge-entry-card">
-                    {img && <img src={img} alt="" className="cc-entry-card-art" loading="lazy" />}
-                    <div className="cc-entry-card-body">
-                      {moment.caption && <p className="cc-entry-card-title">{moment.caption}</p>}
-                      <div className="cc-entry-card-actions">
-                        <button
-                          type="button"
-                          className={`cc-feed-action-btn ${moment.hearted ? "is-hearted" : ""}`}
-                          aria-pressed={moment.hearted}
-                          disabled={isHeartBusy}
-                          onClick={() => onToggleHeart("moment", moment.id, !moment.hearted)}
-                        >
-                          {moment.hearted ? <IconHeartFilled size={14} /> : <IconHeart size={14} />}
-                          <span>{formatCompactCount(moment.hearts)}</span>
-                        </button>
-                        <button
-                          type="button"
-                          className="cc-feed-action-btn"
-                          onClick={() => onOpenComments("moment", moment.id, profile.name || profile.username)}
-                        >
-                          <IconMessageCircle size={14} />
-                          <span>{moment.comments}</span>
-                        </button>
-                        {moment.mine && (
-                          <button
-                            type="button"
-                            className="cc-feed-link-btn is-subtle"
-                            onClick={() => setDeleteMomentId(moment.id)}
-                          >
-                            {t("cc.feed.confirmDelete")}
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  </article>
-                );
-              })}
+            <div className="cc-tiles">
+              {moments.map((moment) => (
+                <EntryTile
+                  key={moment.id}
+                  moment={moment}
+                  title={moment.caption.trim()}
+                  hearts={moment.hearts}
+                  heartBusy={heartBusyKey === `moment:${moment.id}`}
+                  onToggleHeart={onToggleHeart}
+                  onOpenComments={(kind, id) => onOpenComments(kind, id, profile.name || profile.username)}
+                  onOpenPet={onOpenPet}
+                  onOpenPicture={setLightbox}
+                >
+                  {moment.mine && (
+                    <button
+                      type="button"
+                      className="cc-feed-link-btn is-subtle"
+                      onClick={() => setDeleteMomentId(moment.id)}
+                    >
+                      {t("cc.feed.confirmDelete")}
+                    </button>
+                  )}
+                </EntryTile>
+              ))}
             </div>
           )}
           {momentsNext !== null && (
@@ -554,7 +542,7 @@ export function CreatorProfileView({
       )}
 
       {activeTab === "pets" && (
-        <div className="cc-profile-pets-grid">
+        <div className="cc-tiles">
           {profile.pets.length === 0 ? (
             <div className="cc-challenges-empty">
               <IconSparkles size={22} aria-hidden="true" />
@@ -563,38 +551,34 @@ export function CreatorProfileView({
             </div>
           ) : (
             profile.pets.map((pet) => {
-              const isInstalled = installedPetIds.has(pet.id);
+              const petLink: PetLinkTarget = { source: "community", id: pet.id };
               return (
-                <article key={pet.id} className="cc-challenge-entry-card">
-                  <div className="cc-entry-card-art is-sprite">
-                    <SpriteFrame
-                      src={pet.atlasUrl ?? undefined}
-                      label={pet.name}
-                      spriteLayout={studioAtlasLayout}
-                      size="detail"
-                      playing={false}
-                    />
+                <article key={pet.id} className="cc-tile">
+                  <PetLink pet={petLink} className="cc-tile-art is-pet" onOpenPet={onOpenPet}>
+                    <SharedPetPicture pet={pet} />
+                  </PetLink>
+                  <div className="cc-tile-copy">
+                    <p className="cc-tile-title">
+                      <PetLink pet={petLink} onOpenPet={onOpenPet}>{pet.name}</PetLink>
+                    </p>
                   </div>
-                  <div className="cc-entry-card-body">
-                    <strong className="cc-entry-card-title">{pet.name}</strong>
-                    <div className="cc-entry-card-actions">
-                      {isInstalled ? (
-                        <span className="cc-feed-installed-chip">
-                          <IconCheck size={13} aria-hidden="true" />
-                          {t("cc.feed.installed")}
-                        </span>
-                      ) : (
-                        <Button
-                          variant="secondary"
-                          size="compact"
-                          icon={<IconDownload size={13} />}
-                          disabled={installingId !== null}
-                          onClick={() => onInstallCommunityPet(pet.id, pet.name)}
-                        >
-                          {t("cc.feed.installPet")}
-                        </Button>
-                      )}
-                    </div>
+                  <div className="cc-tile-actions is-buttons">
+                    {installedPetIds.has(pet.id) ? (
+                      <span className="cc-feed-installed-chip">
+                        <IconCheck size={13} aria-hidden="true" />
+                        {t("cc.feed.installed")}
+                      </span>
+                    ) : (
+                      <Button
+                        variant="secondary"
+                        size="compact"
+                        icon={<IconDownload size={13} />}
+                        disabled={installingId !== null}
+                        onClick={() => onInstallCommunityPet(pet.id, pet.name)}
+                      >
+                        {t("cc.feed.installPet")}
+                      </Button>
+                    )}
                   </div>
                 </article>
               );
@@ -605,38 +589,38 @@ export function CreatorProfileView({
 
       {activeTab === "trophies" && (
         <div className="cc-profile-trophies">
-          {profile.badges.length > 0 && (
+          {profile.challengeWins.length > 0 && (
             <section className="cc-challenges-lane">
-              <h3 className="cc-challenges-lane-title">{t("cc.feed.profile.badgesTitle")}</h3>
-              <div className="cc-profile-badge-grid">
-                {profile.badges.map((badge) => (
-                  <span key={badge.id} className="cc-profile-badge-chip">
-                    <IconAward size={14} aria-hidden="true" />
-                    {formatBadgeLabel(badge.id, t)}
-                  </span>
+              <h3 className="cc-challenges-lane-title">{t("cc.feed.profile.challengeWinsTitle")}</h3>
+              <div className="cc-trophy-tiles">
+                {profile.challengeWins.map((win) => (
+                  <TrophyTile
+                    key={win.slug}
+                    art={resolveChallengeArt(win)}
+                    title={win.title}
+                    onOpen={() => onOpenChallenge(win.slug)}
+                  >
+                    <span>{prizeText(win, t)}</span>
+                  </TrophyTile>
                 ))}
               </div>
             </section>
           )}
 
-          {profile.challengeWins.length > 0 && (
+          {profile.badges.length > 0 && (
             <section className="cc-challenges-lane">
-              <h3 className="cc-challenges-lane-title">{t("cc.feed.profile.challengeWinsTitle")}</h3>
-              <div className="cc-profile-wins-grid">
-                {profile.challengeWins.map((win) => (
-                  <button
-                    key={win.slug}
-                    type="button"
-                    className={`cc-challenge-teaser ${challengeThemeClass(win.theme)}`}
-                    onClick={() => onOpenChallenge(win.slug)}
-                  >
-                    <IconTrophy size={18} aria-hidden="true" />
-                    <div className="cc-challenge-teaser-copy">
-                      <strong>{win.title}</strong>
-                      {win.prizeLabel && <span>{win.prizeLabel}</span>}
+              <h3 className="cc-challenges-lane-title">{t("cc.feed.profile.badgesTitle")}</h3>
+              <div className="cc-earned-badges">
+                {profile.badges.map((badge) => {
+                  const { icon: BadgeIcon, label } = describeCreatorBadge(badge.id, t);
+                  return (
+                    <div key={badge.id} className={`cc-earned-badge ${badge.id === "challenge_winner" ? "is-gold" : ""}`}>
+                      <span aria-hidden="true"><BadgeIcon size={24} /></span>
+                      <strong>{label}</strong>
+                      <small>{formatJoinedDate(badge.earnedAt, locale)}</small>
                     </div>
-                  </button>
-                ))}
+                  );
+                })}
               </div>
             </section>
           )}
@@ -644,9 +628,9 @@ export function CreatorProfileView({
           {claimedEntries.length > 0 && (
             <section className="cc-challenges-lane">
               <h3 className="cc-challenges-lane-title">{t("cc.feed.profile.keepsakesTitle")}</h3>
-              <div className="cc-profile-badge-grid">
+              <div className="cc-keepsakes">
                 {claimedEntries.map(([key]) => (
-                  <span key={key} className="cc-profile-badge-chip is-keepsake">
+                  <span key={key} className="cc-keepsake">
                     <IconSparkles size={13} aria-hidden="true" />
                     {key.replace(/^(?:pet|outfit):/, "").replace(/[:_-]+/g, " ")}
                   </span>
@@ -658,22 +642,29 @@ export function CreatorProfileView({
           {profile.challengeEntries.length > 0 && (
             <section className="cc-challenges-lane">
               <h3 className="cc-challenges-lane-title">{t("cc.feed.profile.entriesTitle")}</h3>
-              <div className="cc-profile-wins-grid">
-                {profile.challengeEntries.map((entry) => (
-                  <button
-                    key={`${entry.slug}-${entry.subjectId}`}
-                    type="button"
-                    className={`cc-challenge-teaser ${challengeThemeClass(entry.theme)}`}
-                    onClick={() => onOpenChallenge(entry.slug)}
-                  >
-                    <div className="cc-challenge-teaser-copy">
-                      <strong>{entry.title}</strong>
-                      <span>
-                        {entry.won ? t("cc.feed.challenges.winnerBadge") : t("cc.feed.challenges.yourEntryHearts", { hearts: String(entry.hearts) })}
+              <div className="cc-next-challenges">
+                {profile.challengeEntries.map((entry) => {
+                  const art = resolveChallengeArt(entry);
+                  return (
+                    <button
+                      key={`${entry.slug}-${entry.subjectId}`}
+                      type="button"
+                      className={`cc-next-challenge ${art.toneClass}`}
+                      onClick={() => onOpenChallenge(entry.slug)}
+                    >
+                      <span className="cc-next-challenge-art">
+                        <img src={art.imageUrl} alt="" className={`is-${art.kind}`} />
                       </span>
-                    </div>
-                  </button>
-                ))}
+                      <span className="cc-next-challenge-copy">
+                        <strong>{entry.title}</strong>
+                        <span>{t("cc.feed.challenges.yourEntryHearts", { hearts: String(entry.hearts) })}</span>
+                      </span>
+                      {entry.won && (
+                        <span className="cc-next-challenge-status">{t("cc.feed.badge.challengeWinner")}</span>
+                      )}
+                    </button>
+                  );
+                })}
               </div>
             </section>
           )}
@@ -687,6 +678,8 @@ export function CreatorProfileView({
           )}
         </div>
       )}
+
+      <PictureLightbox picture={lightbox} onClose={() => setLightbox(null)} />
 
       <ConfirmDialog
         isOpen={deleteMomentId !== null}

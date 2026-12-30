@@ -52,6 +52,12 @@
   opacity: 0.18;
 }
 
+/* Blue turns muddy on a pet's own color. */
+[data-pet-tone] .cc-paw-mark {
+  color: var(--cc-ink);
+  opacity: 0.12;
+}
+
 /* Real pet cards keep the walk going until their pictures arrive. */
 :is(.cc-loading, .cc-gallery-grid) > :nth-child(6n + 2) {
   --cc-step-delay: 180ms;
@@ -147,9 +153,9 @@
 .cc-anim-grid > .cc-loading-tile {
   min-height: 0;
   aspect-ratio: 1.06;
-  border: 0;
+  border: 1px solid var(--cc-card-line);
   border-radius: 12px;
-  background: var(--cc-art);
+  background: var(--cc-card);
 }
 
 .cc-outfit-grid > .cc-loading-tile {
@@ -215,10 +221,6 @@
 }
 
 /* Undoes the headroom above Motion art, so the paw sits in the middle of the picture. */
-.cc-card-art.is-motion:not(.has-scene) .pet-picture-paw {
-  margin-top: -16px;
-}
-
 @media (prefers-reduced-motion: no-preference) {
   .cc-loading .cc-paw-mark,
   .is-loading .cc-paw-mark {

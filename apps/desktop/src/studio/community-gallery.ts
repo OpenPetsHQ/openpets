@@ -12,7 +12,8 @@ const cacheTtlMs = 5 * 60_000;
 const maxPages = 40;
 
 export interface CommunityGallery {
-  list(): Promise<StudioResult<readonly FeedCommunityPet[]>>;
+  /** `fresh` skips the cache, for a pet that was shared after the last read. */
+  list(options?: { readonly fresh?: boolean }): Promise<StudioResult<readonly FeedCommunityPet[]>>;
 }
 
 export function createCommunityGallery(options: {
@@ -53,8 +54,8 @@ export function createCommunityGallery(options: {
   }
 
   return {
-    async list() {
-      if (cached && cached.expiresAt > now()) {
+    async list({ fresh = false } = {}) {
+      if (!fresh && cached && cached.expiresAt > now()) {
         return { ok: true, data: cached.pets };
       }
       inflight ??= loadAllPages().finally(() => {

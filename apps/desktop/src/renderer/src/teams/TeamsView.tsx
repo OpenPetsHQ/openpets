@@ -21,6 +21,7 @@ import { TeamLeaveModal } from "./TeamLeaveModal.js";
 import { TeamOverviewSection } from "./TeamOverviewSection.js";
 import { TeamPetsSection } from "./TeamPetsSection.js";
 import { TeamPluginsSection } from "./TeamPluginsSection.js";
+import { TeamsIntro } from "./TeamsIntro.js";
 import { TeamManagerCheckInSection } from "./manager-check-ins/TeamManagerCheckInSection.js";
 import {
   countPendingPluginApprovals,
@@ -49,8 +50,8 @@ function normalizeInitialTab(tab?: TeamsReturnTab): TeamsTab {
 }
 
 /**
- * Teams: join an organization from an invitation link, then see what the
- * organization provides on this device (team pets, team plugins, check-ins).
+ * Teams: what it offers a workplace until this device joins one, then what the
+ * organization provides here (team pets, team plugins, check-ins).
  */
 export function TeamsView({ api, initialTab, tabSeq = 0, onOpenPet }: TeamsViewProps) {
   const { t } = useI18n();
@@ -223,6 +224,9 @@ export function TeamsView({ api, initialTab, tabSeq = 0, onOpenPet }: TeamsViewP
 
   const isBusy = busy !== "";
   const enrolled = Boolean(snapshot?.enrolled);
+  const showsIntro = snapshot !== null && !snapshot.enrolled && !snapshot.pendingEnrollment;
+  // Until the snapshot is in, the page cannot know whether it opens with this header or the intro.
+  const showsHeader = !showsIntro && (snapshot !== null || !loading);
   const activeError = snapshot
     ? formatTeamsError(snapshot.lastError || actionError, t)
     : null;
@@ -242,12 +246,14 @@ export function TeamsView({ api, initialTab, tabSeq = 0, onOpenPet }: TeamsViewP
   return (
     <div className="cc-page">
       <div className="cc-bounded">
-        <PageHeader
-          title={enrolled ? snapshot?.organizationName || snapshot?.organizationId || t("cc.teams.title") : t("cc.teams.title")}
-          description={enrolled ? t("cc.teams.descriptionEnrolled") : t("cc.teams.description")}
-          art="teams"
-          actions={headerActions}
-        />
+        {showsHeader && (
+          <PageHeader
+            title={enrolled ? snapshot?.organizationName || snapshot?.organizationId || t("cc.teams.title") : t("cc.teams.title")}
+            description={enrolled ? t("cc.teams.descriptionEnrolled") : t("cc.teams.description")}
+            art="teams"
+            actions={headerActions}
+          />
+        )}
 
         {successMessage && (
           <PageNotice tone="success" onDismiss={clearSuccessMessage}>{successMessage}</PageNotice>
@@ -278,6 +284,12 @@ export function TeamsView({ api, initialTab, tabSeq = 0, onOpenPet }: TeamsViewP
               </Button>
             </span>
           </PageNotice>
+        ) : showsIntro ? (
+          <TeamsIntro
+            api={api}
+            checkingInvitation={loading || isBusy}
+            onCheckInvitation={() => void handleRefreshStatus()}
+          />
         ) : !snapshot.enrolled ? (
           <TeamEnrollmentSection
             snapshot={snapshot}
@@ -289,7 +301,6 @@ export function TeamsView({ api, initialTab, tabSeq = 0, onOpenPet }: TeamsViewP
             onEnrollSubmit={(event) => void handleEnrollSubmit(event)}
             onRefreshStatus={() => void handleRefreshStatus()}
             onDiscardEnrollment={() => void handleDiscardEnrollment()}
-            onOpenOrganizationsPage={() => void api.openOrganizationsPage?.()}
           />
         ) : (
           <>

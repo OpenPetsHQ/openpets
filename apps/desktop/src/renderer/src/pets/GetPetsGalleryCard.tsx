@@ -29,6 +29,8 @@ import {
   shouldShowPackageSize,
 } from "./pet-browser-helpers.js";
 import type { GetPetsCardPet } from "./GetPetsPage.js";
+import { PetFormatBadge } from "./PetFormatBadge.js";
+import { petTone } from "./pet-tone.js";
 
 /** Uniform gallery card for both Motion and Classic pets on the Get pets index. */
 export function GalleryCard({
@@ -77,12 +79,12 @@ export function GalleryCard({
     ? safePetImage(pet.preview) || safePetImage(pet.previewClip)
     : pet.spritesheet || pet.preview;
   const rarityClass = isMotion ? rarityCardClass(pet.rarity) : "";
-  const showRarityCorner = Boolean(isMotion && pet.rarity && pet.rarity !== "common");
   const cardClassName = ["cc-card", "cc-gallery-card", formatClass, rarityClass].filter(Boolean).join(" ");
 
   return (
     <article
       className={cardClassName}
+      data-pet-tone={petTone(pet)}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
     >
@@ -105,12 +107,8 @@ export function GalleryCard({
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
       >
-        <span className={`cc-card-art ${formatClass}`}>
-          {showRarityCorner && (
-            <span className="cc-card-rarity-corner">
-              <RarityBadge rarity={pet.rarity} compact />
-            </span>
-          )}
+        <span className={`cc-card-art cc-pet-backdrop ${formatClass}`}>
+          <PetFormatBadge isMotion={isMotion} />
           {hasWardrobe && (
             <span className="cc-card-corner-badge" title={t("cc.getPets.card.wardrobe")}>
               <IconShirt aria-hidden="true" />
@@ -130,7 +128,10 @@ export function GalleryCard({
             size="thumb"
           />
         </span>
-        <span className="cc-card-name">{pet.displayName}</span>
+        <span className="cc-card-title">
+          <span className="cc-card-name">{pet.displayName}</span>
+          {isMotion && <RarityBadge rarity={pet.rarity} compact />}
+        </span>
         <CardAuthor name={petAuthorName(pet)} official={isMadeByOpenPets(pet)} sizeLabel={sizeLabel} />
         <CardRating stats={pet.stats} userRating={pet.userRating} loaded={ratingsLoaded} />
       </button>

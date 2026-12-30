@@ -1,5 +1,5 @@
 import React from "react";
-import { IconChevronLeft, IconChevronRight, IconPlayerPause, IconPlayerPlay } from "@tabler/icons-react";
+import { IconPlayerPlay } from "@tabler/icons-react";
 
 import type { CatalogMotionPreviewClip } from "@open-pets/pet-format/catalog-validation";
 import type { PetAnimationEntry } from "../../../pets/pet-animation-catalog-types.js";
@@ -10,6 +10,7 @@ import { petAnimationLabel, petAnimationWhen } from "./pet-animation-labels.js";
 import type { ExploreClassicAnimation } from "./pet-browser-helpers.js";
 import type { PetDetailPet, PetDetailTranslate } from "./pet-detail-types.js";
 import { PetAnimationPreview } from "./PetAnimationPreview.js";
+import { PetStage } from "./PetStage.js";
 import { plainScene, type PreviewScene } from "./preview-scene.js";
 import { ScenePicker, type CustomSceneControls } from "./ScenePicker.js";
 import type { PetActivitiesState } from "./use-pet-activities.js";
@@ -91,94 +92,50 @@ export function PreviewPanel({
   const stageNote = whenHint ?? pet.description;
 
   return (
-    <div className="cc-panel cc-preview-panel">
-      <div className={`cc-stage ${stageScene.imageUrl ? "has-scene" : ""} ${stillSrc ? "is-own-pet" : ""}`}>
-        {stageScene.imageUrl && (
-          <img className="cc-stage-scene" src={stageScene.imageUrl} alt="" draggable={false} />
-        )}
-
-        {usable && entry?.preview ? (
-          <PetAnimationPreview
-            key={entry.id}
-            preview={entry.preview}
-            label={label}
-            spritesheet={spritesheet}
-            spriteLayout={pet.spriteLayout}
-            size="stage"
-            playing={playing}
-          />
-        ) : (
-          <PetPreviewCard
-            src={stillSrc ?? catalogPreviewSrc}
-            stillSrc={stillSrc || pet.format === "motion" ? undefined : classicPetStill(pet)}
-            label={label}
-            spriteLayout={pet.spriteLayout}
-            previewFormat={pet.format === "motion" ? "image" : pet.previewFormat}
-            previewWidth={pet.previewWidth}
-            previewHeight={pet.previewHeight}
-            state={isExploreClassic ? exploreClassic.state : "idle"}
-            playing={playing}
-            size="detail"
-          />
-        )}
-
-        <div className="cc-stage-bar is-top">
-          <h2 title={whenHint} className="cc-stage-pill cc-stage-heading">
-            {usable && playing && !pausedByUser && <span className="cc-stage-live-dot" aria-hidden="true" />}
-            <span>{heading}</span>
-          </h2>
-          {!(usable && trickId) && stageNote && (
-            <span className="cc-stage-pill cc-stage-note" title={stageNote}>{stageNote}</span>
-          )}
-          <span className="cc-spacer" />
-          {usable && trickId && (
-            <>
-              <TrickAutoToggle activityId={trickId} activities={activities} />
-              <TrickPlayButton activityId={trickId} activities={activities} />
-            </>
-          )}
-        </div>
-
-        <div className="cc-stage-bar is-bottom">
-          {(canTogglePlay || onStep) && (
-            <div className="cc-stage-pill cc-stage-player">
-              {onStep && (
-                <StagePlayerButton label={t("cc.pet.preview.previous")} onClick={() => onStep(-1)}>
-                  <IconChevronLeft />
-                </StagePlayerButton>
-              )}
-              {canTogglePlay && (
-                <StagePlayerButton
-                  label={pausedByUser ? t("pets.anim.trick.play") : t("session.pause")}
-                  onClick={onTogglePlaying}
-                >
-                  {pausedByUser ? <IconPlayerPlay /> : <IconPlayerPause />}
-                </StagePlayerButton>
-              )}
-              {onStep && (
-                <StagePlayerButton label={t("cc.pet.preview.next")} onClick={() => onStep(1)}>
-                  <IconChevronRight />
-                </StagePlayerButton>
-              )}
-            </div>
-          )}
-          <span className="cc-spacer" />
-          {usable && <ScenePicker scene={scene} petName={petName} customScenes={customScenes} onChoose={onChooseScene} t={t} />}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function StagePlayerButton({ label, onClick, children }: {
-  readonly label: string;
-  readonly onClick: () => void;
-  readonly children: React.ReactNode;
-}) {
-  return (
-    <button type="button" className="cc-stage-player-btn" aria-label={label} title={label} onClick={onClick}>
-      {children}
-    </button>
+    <PetStage
+      heading={heading}
+      headingHint={whenHint}
+      note={usable && trickId ? undefined : stageNote}
+      isLive={usable && playing && !pausedByUser}
+      isMotion={pet.format === "motion"}
+      isOwnPet={Boolean(stillSrc)}
+      sceneUrl={stageScene.imageUrl}
+      player={{ paused: pausedByUser, onToggle: canTogglePlay ? onTogglePlaying : null, onStep }}
+      topActions={usable && trickId && (
+        <>
+          <TrickAutoToggle activityId={trickId} activities={activities} />
+          <TrickPlayButton activityId={trickId} activities={activities} />
+        </>
+      )}
+      bottomActions={usable && (
+        <ScenePicker scene={scene} petName={petName} customScenes={customScenes} onChoose={onChooseScene} t={t} />
+      )}
+    >
+      {usable && entry?.preview ? (
+        <PetAnimationPreview
+          key={entry.id}
+          preview={entry.preview}
+          label={label}
+          spritesheet={spritesheet}
+          spriteLayout={pet.spriteLayout}
+          size="stage"
+          playing={playing}
+        />
+      ) : (
+        <PetPreviewCard
+          src={stillSrc ?? catalogPreviewSrc}
+          stillSrc={stillSrc || pet.format === "motion" ? undefined : classicPetStill(pet)}
+          label={label}
+          spriteLayout={pet.spriteLayout}
+          previewFormat={pet.format === "motion" ? "image" : pet.previewFormat}
+          previewWidth={pet.previewWidth}
+          previewHeight={pet.previewHeight}
+          state={isExploreClassic ? exploreClassic.state : "idle"}
+          playing={playing}
+          size="detail"
+        />
+      )}
+    </PetStage>
   );
 }
 

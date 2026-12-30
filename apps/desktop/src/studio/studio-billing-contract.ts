@@ -130,7 +130,10 @@ export interface StudioProjectRow {
   readonly label: string;
   readonly frames: number;
   readonly status: StudioProjectJobStatus;
+  /** On a finished animation, a failed redo: the earlier version was kept. */
   readonly error: string | null;
+  /** Studio's own check found something odd, such as one frame much smaller than the rest. */
+  readonly flagged: boolean;
 }
 
 export interface StudioProjectSharing {
@@ -163,6 +166,8 @@ export interface StudioProjectSummary {
 export const STUDIO_PROJECT_LIMITS = {
   maxName: 40,
   maxConcept: 600,
+  maxDescription: 500,
+  maxRedoNote: 300,
   maxPhotos: 3,
   maxLooks: 3,
 } as const;
@@ -424,6 +429,7 @@ export function parseStudioProjectSummary(raw: unknown, origin: string): StudioP
         frames: Math.max(0, asInt(rec.frames, 0)),
         status: rowStatus,
         error: asOptionalString(rec.error, 300),
+        flagged: Array.isArray(rec.warnings) && rec.warnings.length > 0,
       });
       if (rows.length >= 32) break;
     }

@@ -3,15 +3,13 @@ import {
   IconCheck,
   IconDots,
   IconDownload,
-  IconExternalLink,
   IconFlag,
   IconHeart,
   IconHeartFilled,
   IconLink,
   IconMessageCircle,
+  IconPaw,
   IconPuzzle,
-  IconShirt,
-  IconSparkles,
   IconTrash,
   IconTrophy,
   IconX,
@@ -20,6 +18,7 @@ import {
 import type {
   FeedItem,
   FeedMoment,
+  FeedMomentPet,
   ShareLinkTarget,
   StudioCommentTargetKind,
   StudioHeartTargetKind,
@@ -33,27 +32,14 @@ import { useI18n } from "../i18n.js";
 import { getCatalogPetSpriteLayout } from "../pet-preview-state.js";
 import { formatCompactCount } from "../pets/pet-browser-helpers.js";
 import { RarityBadge } from "../pets/motion-rarity.js";
+import { MomentPetPicture } from "./MomentPetPicture.js";
+import { PetLink, type PetLinkTarget } from "./PetLink.js";
+import { PictureLightbox, type LightboxPicture } from "./PictureLightbox.js";
+import { postPictureFit } from "./post-media.js";
+import { formatTimeAgo } from "./time-left.js";
+import { petTone } from "../pets/pet-tone.js";
 
 const studioAtlasLayout = getCatalogPetSpriteLayout(2);
-
-function formatRelativeTime(unixSeconds: number, locale: string): string {
-  const diffSeconds = Math.round(unixSeconds - Date.now() / 1000);
-  const abs = Math.abs(diffSeconds);
-  try {
-    const rtf = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
-    if (abs < 60) return rtf.format(diffSeconds, "second");
-    if (abs < 3600) return rtf.format(Math.round(diffSeconds / 60), "minute");
-    if (abs < 86400) return rtf.format(Math.round(diffSeconds / 3600), "hour");
-    if (abs < 86400 * 30) return rtf.format(Math.round(diffSeconds / 86400), "day");
-  } catch {
-    // Fall back to short date formatting.
-  }
-  try {
-    return new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(new Date(unixSeconds * 1000));
-  } catch {
-    return "";
-  }
-}
 
 function eventContextLabel(item: FeedItem, t: (key: string, params?: Record<string, string>) => string): string | null {
   switch (item.kind) {
@@ -122,95 +108,153 @@ function resolveShareTarget(item: FeedItem): ShareLinkTarget | null {
   return null;
 }
 
-function resolveStudioWebPath(item: FeedItem): string {
-  if (item.moment) return `/studio/moments/${encodeURIComponent(item.moment.id)}`;
-  if (item.pet) return `/studio/community/${encodeURIComponent(item.pet.id)}`;
-  return `/studio/u/${encodeURIComponent(item.actor.username)}`;
-}
-
 function resolveReportTarget(item: FeedItem): { readonly kind: StudioReportTargetKind; readonly id: string } | null {
   if (item.moment) return { kind: "moment", id: item.moment.id };
   if (item.pet) return { kind: "pet", id: item.pet.id };
   return null;
 }
 
-function MomentBody({
-  moment,
-  onOpenLightbox,
-}: {
+/** Studio's default description opens with the pet's name, which the post already shows in bold. */
+function descriptionAfterName(pet: { readonly name: string; readonly description: string }): string {
+  const { name, description } = pet;
+  return description.startsWith(name) ? description.slice(name.length).replace(/^[,:\s]+/, "") : description;
+}
+
+const MAX_PICTURES = 4;
+/** Short posts without a picture read as a headline. */
+const HEADLINE_MAX_CHARS = 120;
+
+function PostPictures({ moment, onOpenLightbox }: {
   readonly moment: FeedMoment;
   readonly onOpenLightbox: (url: string, alt: string) => void;
 }) {
   const { t } = useI18n();
-  const safeImages = moment.images
-    .map((img) => ({ ...img, safeUrl: safeStudioMediaUrl(img.url) }))
-    .filter((img): img is typeof img & { readonly safeUrl: string } => Boolean(img.safeUrl));
-  const fallbackAlt = moment.caption.trim() || t("cc.feed.imagePreview");
+  const alt = moment.caption.trim() || t("cc.feed.imagePreview");
+  const pictures = moment.images.slice(0, MAX_PICTURES).flatMap((picture) => {
+    const url = safeStudioMediaUrl(picture.url);
+    return url ? [{ ...picture, url }] : [];
+  });
+  const [onlyPicture] = pictures;
+  if (!onlyPicture) {
+    return null;
+  }
+  const isContained = pictures.length === 1 && postPictureFit(onlyPicture) === "contain";
+  let layoutClass = `is-grid count-${pictures.length}`;
+  if (pictures.length === 1) {
+    layoutClass = isContained ? "is-contain" : "is-fill";
+  }
 
   return (
-    <div className="cc-feed-moment-body">
-      {moment.caption.trim().length > 0 && <p className="cc-feed-caption">{moment.caption}</p>}
-
-      {safeImages.length > 0 && (
-        <div className={`cc-feed-images count-${Math.min(4, safeImages.length)}`}>
-          {safeImages.slice(0, 4).map((image) => (
-            <button
-              key={image.id}
-              type="button"
-              className="cc-feed-image-btn"
-              aria-label={t("cc.feed.imagePreview")}
-              onClick={() => onOpenLightbox(image.safeUrl, fallbackAlt)}
-            >
-              <img
-                src={image.safeUrl}
-                alt={fallbackAlt}
-                width={image.width}
-                height={image.height}
-                loading="lazy"
-              />
-            </button>
-          ))}
-        </div>
+    <div className={`cc-post-pictures ${layoutClass}`}>
+      {isContained && (
+        <img className="cc-post-backfill" src={onlyPicture.url} alt="" aria-hidden="true" loading="lazy" />
       )}
-
-      {moment.pets.length > 0 && (
-        <div className={`cc-feed-moment-stage scene-${moment.scene ?? "plain"}`}>
-          <div className="cc-feed-moment-pets">
-            {moment.pets.map((pet, index) => {
-              const isMotion = pet.format === "motion" && Boolean(pet.previewClipUrl);
-              const spriteSrc = isMotion ? pet.previewClipUrl ?? undefined : pet.atlasUrl ?? undefined;
-              const safeSrc = safePetImage(spriteSrc);
-              return (
-                <div key={`${pet.source}-${pet.id}-${index}`} className="cc-feed-moment-pet">
-                  {safeSrc && isMotion ? (
-                    <PetPreviewCard
-                      src={safeSrc}
-                      label={pet.name}
-                      previewFormat="image"
-                      size="mini"
-                    />
-                  ) : safeSrc ? (
-                    <SpriteFrame
-                      src={safeSrc}
-                      label={pet.name}
-                      spriteLayout={getCatalogPetSpriteLayout(pet.rows >= 11 ? 2 : undefined)}
-                      size="mini"
-                    />
-                  ) : null}
-                  <span className="cc-feed-moment-pet-pill">
-                    {pet.name}
-                    {pet.format === "motion" && <span className="cc-feed-pill-motion">Motion</span>}
-                    {pet.format === "motion" && (
-                      <RarityBadge rarity={pet.rarity} edition={pet.edition} showEdition compact />
-                    )}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
+      {pictures.map((picture) => (
+        <button
+          key={picture.id}
+          type="button"
+          aria-label={t("cc.feed.imagePreview")}
+          onClick={() => onOpenLightbox(picture.url, alt)}
+        >
+          <img src={picture.url} alt={alt} width={picture.width} height={picture.height} loading="lazy" />
+        </button>
+      ))}
     </div>
+  );
+}
+
+function MomentPets({ moment, onOpenPet }: {
+  readonly moment: FeedMoment;
+  readonly onOpenPet: (pet: PetLinkTarget) => void;
+}) {
+  const size = moment.pets.length === 1 ? "detail" : "mini";
+  return (
+    <div
+      className={`cc-post-stage scene-${moment.scene ?? "plain"}`}
+      data-pet-tone={moment.pets[0] ? petTone(moment.pets[0]) : undefined}
+    >
+      {moment.pets.map((pet, index) => (
+        <PetLink
+          key={`${pet.source}-${pet.id}-${index}`}
+          pet={pet}
+          className="cc-post-stage-pet"
+          onOpenPet={onOpenPet}
+        >
+          <MomentPetPicture pet={pet} size={size} />
+          <span className="cc-feed-moment-pet-pill">
+            {pet.name}
+            {pet.format === "motion" && <RarityBadge rarity={pet.rarity} edition={pet.edition} showEdition compact />}
+          </span>
+        </PetLink>
+      ))}
+    </div>
+  );
+}
+
+/** Pets tagged on a post whose picture already fills the card. */
+function TaggedPets({ pets, onOpenPet }: {
+  readonly pets: readonly FeedMomentPet[];
+  readonly onOpenPet: (pet: PetLinkTarget) => void;
+}) {
+  return (
+    <div className="cc-post-tags">
+      {pets.map((pet, index) => (
+        <PetLink
+          key={`${pet.source}-${pet.id}-${index}`}
+          pet={pet}
+          className="cc-feed-moment-pet-pill"
+          onOpenPet={onOpenPet}
+        >
+          <IconPaw size={13} aria-hidden="true" />
+          {pet.name}
+        </PetLink>
+      ))}
+    </div>
+  );
+}
+
+function MomentBody({ moment, onOpenPet, onOpenLightbox }: {
+  readonly moment: FeedMoment;
+  readonly onOpenPet: (pet: PetLinkTarget) => void;
+  readonly onOpenLightbox: (url: string, alt: string) => void;
+}) {
+  const caption = moment.caption.trim();
+  const hasPictures = moment.images.length > 0;
+  const isHeadline = !hasPictures && moment.pets.length === 0 && caption.length <= HEADLINE_MAX_CHARS;
+
+  return (
+    <>
+      {caption && <p className={`cc-feed-caption ${isHeadline ? "is-headline" : ""}`}>{moment.caption}</p>}
+      {hasPictures && <PostPictures moment={moment} onOpenLightbox={onOpenLightbox} />}
+      {hasPictures && moment.pets.length > 0 && <TaggedPets pets={moment.pets} onOpenPet={onOpenPet} />}
+      {!hasPictures && moment.pets.length > 0 && <MomentPets moment={moment} onOpenPet={onOpenPet} />}
+    </>
+  );
+}
+
+/** The line under the author: what happened, linked to the challenge or pet it is about. */
+function PostContext({ item, onOpenChallenge, onOpenPet }: {
+  readonly item: FeedItem;
+  readonly onOpenChallenge: (slug: string) => void;
+  readonly onOpenPet: (pet: PetLinkTarget) => void;
+}) {
+  const { t } = useI18n();
+  const label = eventContextLabel(item, t);
+  if (label === null) {
+    return <span className="cc-feed-actor-context">@{item.actor.username}</span>;
+  }
+  const challenge = item.data.challenge as { readonly slug?: unknown } | undefined;
+  if (typeof challenge?.slug === "string" && challenge.slug) {
+    const { slug } = challenge;
+    return (
+      <button type="button" className="cc-pet-link cc-feed-actor-context is-event" onClick={() => onOpenChallenge(slug)}>
+        {label}
+      </button>
+    );
+  }
+  const original = item.kind === "pet_remixed" ? item.pet?.remixOf ?? null : null;
+  return (
+    <PetLink pet={original} className="cc-feed-actor-context is-event" onOpenPet={onOpenPet}>{label}</PetLink>
   );
 }
 
@@ -225,9 +269,10 @@ export function FeedItemCard({
   onInstallCommunityPet,
   onInstallPlugin,
   onCopyShareLink,
-  onOpenStudioPath,
   onOpenCreator,
   onOpenChallenge,
+  onOpenPet,
+  onOpenPlugin,
   onDeleteMoment,
   onReport,
 }: {
@@ -241,14 +286,15 @@ export function FeedItemCard({
   readonly onInstallCommunityPet: (projectId: string, name: string) => void;
   readonly onInstallPlugin: (pluginId: string) => void;
   readonly onCopyShareLink: (target: ShareLinkTarget) => void;
-  readonly onOpenStudioPath: (path: string) => void;
-  readonly onOpenCreator?: (username: string) => void;
-  readonly onOpenChallenge?: (slug: string) => void;
+  readonly onOpenCreator: (username: string) => void;
+  readonly onOpenChallenge: (slug: string) => void;
+  readonly onOpenPet: (pet: PetLinkTarget) => void;
+  readonly onOpenPlugin: (pluginId: string) => void;
   readonly onDeleteMoment: (momentId: string) => void;
   readonly onReport: (kind: StudioReportTargetKind, id: string) => void;
 }) {
   const { t, locale } = useI18n();
-  const [lightbox, setLightbox] = useState<{ readonly url: string; readonly alt: string } | null>(null);
+  const [lightbox, setLightbox] = useState<LightboxPicture | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [confirmReportOpen, setConfirmReportOpen] = useState(false);
@@ -266,7 +312,7 @@ export function FeedItemCard({
   });
 
   const avatarUrl = safeStudioMediaUrl(item.actor.avatarUrl ?? undefined);
-  const contextLabel = eventContextLabel(item, t);
+  const actorName = item.actor.name || item.actor.username;
   const heartInfo = resolveHeartInfo(item);
   const commentTarget = resolveCommentTarget(item);
   const shareTarget = resolveShareTarget(item);
@@ -279,218 +325,52 @@ export function FeedItemCard({
   const isInstallingThisPet = item.pet !== undefined && installingId === `pet:${item.pet.id}`;
   const isInstallingThisPlugin = item.plugin !== undefined && installingId === `plugin:${item.plugin.id}`;
 
+  const { plugin } = item;
+  const pluginIconUrl = safeStudioMediaUrl(plugin?.iconUrl ?? undefined);
+  // Entry and win posts already name their challenge under the author.
+  const challenge = item.kind === "moment" ? item.moment?.challenge ?? null : null;
+
+  function openComments(): void {
+    if (commentTarget) {
+      onOpenComments(commentTarget.kind, commentTarget.id, commentTarget.title);
+    }
+  }
+
   return (
     <article className="cc-feed-card">
       <header className="cc-feed-card-header">
-        <button
-          type="button"
-          className="cc-feed-actor"
-          onClick={() => {
-            if (onOpenCreator) {
-              onOpenCreator(item.actor.username);
-            } else {
-              onOpenStudioPath(`/studio/u/${encodeURIComponent(item.actor.username)}`);
-            }
-          }}
-        >
-          {avatarUrl ? (
-            <img src={avatarUrl} alt="" className="cc-feed-avatar" width={34} height={34} loading="lazy" />
-          ) : (
-            <span className="cc-feed-avatar-fallback" aria-hidden="true">
-              {(item.actor.name || item.actor.username).slice(0, 1).toUpperCase()}
-            </span>
-          )}
-          <span className="cc-feed-actor-meta">
-            <strong>{item.actor.name || item.actor.username}</strong>
-            <span className="cc-feed-actor-sub">
-              @{item.actor.username}
-              <span aria-hidden="true">·</span>
-              {formatRelativeTime(item.createdAt, locale)}
-            </span>
-          </span>
-        </button>
-
-        {contextLabel && (
-          <span className={`cc-feed-event-pill ${item.kind === "challenge_won" ? "is-winner" : ""}`}>
-            {item.kind === "challenge_won" && <IconTrophy size={12} aria-hidden="true" />}
-            {contextLabel}
-          </span>
-        )}
-      </header>
-
-      {item.pet && (
-        <div className="cc-feed-subject-card">
-          <div className="cc-feed-subject-art">
-            <SpriteFrame
-              src={item.pet.atlasUrl ?? undefined}
-              label={item.pet.name}
-              spriteLayout={studioAtlasLayout}
-              size="detail"
-            />
-          </div>
-          <div className="cc-feed-subject-copy">
-            <div className="cc-feed-subject-title-row">
-              <h3>{item.pet.name}</h3>
-              <span className="cc-feed-pill-subtle">{t("cc.feed.classicBadge")}</span>
-              {item.pet.outfits.length > 0 && (
-                <span className="cc-feed-pill-subtle">
-                  <IconShirt size={11} aria-hidden="true" />
-                  {item.pet.outfits.length}
-                </span>
-              )}
-            </div>
-            {item.pet.description && <p className="cc-feed-subject-desc">{item.pet.description}</p>}
-            <div className="cc-feed-stat-row">
-              <span>
-                <IconDownload size={13} aria-hidden="true" />
-                {formatCompactCount(item.pet.downloads)}
-              </span>
-              <span>
-                <IconHeartFilled size={13} aria-hidden="true" />
-                {formatCompactCount(item.pet.hearts)}
-              </span>
-            </div>
-            <div className="cc-feed-subject-actions">
-              {petInstalled ? (
-                <span className="cc-feed-installed-chip">
-                  <IconCheck size={14} aria-hidden="true" />
-                  {t("cc.feed.installed")}
-                </span>
-              ) : (
-                <Button
-                  variant="primary"
-                  size="compact"
-                  icon={<IconDownload size={14} />}
-                  disabled={installingId !== null}
-                  onClick={() => onInstallCommunityPet(item.pet!.id, item.pet!.name)}
-                >
-                  {isInstallingThisPet ? t("cc.feed.installing") : t("cc.feed.installPet")}
-                </Button>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {item.plugin && (
-        <div className="cc-feed-subject-card is-plugin">
-          <div className="cc-feed-plugin-icon" aria-hidden="true">
-            {safeStudioMediaUrl(item.plugin.iconUrl ?? undefined) ? (
-              <img src={safeStudioMediaUrl(item.plugin.iconUrl ?? undefined)} alt="" width={44} height={44} loading="lazy" />
+        <div className="cc-feed-actor">
+          <button
+            type="button"
+            className="cc-feed-actor-avatar"
+            aria-label={actorName}
+            onClick={() => onOpenCreator(item.actor.username)}
+          >
+            {avatarUrl ? (
+              <img src={avatarUrl} alt="" className="cc-feed-avatar" width={34} height={34} loading="lazy" />
             ) : (
-              <IconPuzzle size={26} />
+              <span className="cc-feed-avatar-fallback" aria-hidden="true">
+                {actorName.slice(0, 1).toUpperCase()}
+              </span>
             )}
-          </div>
-          <div className="cc-feed-subject-copy">
-            <div className="cc-feed-subject-title-row">
-              <h3>{item.plugin.name}</h3>
-              {item.plugin.version && <span className="cc-feed-pill-subtle">v{item.plugin.version}</span>}
-              <span className="cc-feed-pill-subtle">{item.plugin.category}</span>
-            </div>
-            {item.plugin.description && <p className="cc-feed-subject-desc">{item.plugin.description}</p>}
-            <div className="cc-feed-stat-row">
-              <span>
-                <IconDownload size={13} aria-hidden="true" />
-                {formatCompactCount(item.plugin.downloads)}
-              </span>
-              <span>
-                <IconHeartFilled size={13} aria-hidden="true" />
-                {formatCompactCount(item.plugin.hearts)}
-              </span>
-            </div>
-            <div className="cc-feed-subject-actions">
-              {pluginInstalled ? (
-                <span className="cc-feed-installed-chip">
-                  <IconCheck size={14} aria-hidden="true" />
-                  {t("cc.feed.installed")}
-                </span>
-              ) : (
-                <Button
-                  variant="primary"
-                  size="compact"
-                  icon={<IconDownload size={14} />}
-                  disabled={installingId !== null}
-                  onClick={() => onInstallPlugin(item.plugin!.id)}
-                >
-                  {isInstallingThisPlugin ? t("cc.feed.installing") : t("cc.feed.installPlugin")}
-                </Button>
-              )}
-            </div>
+          </button>
+          <div className="cc-feed-actor-meta">
+            <button
+              type="button"
+              className="cc-feed-actor-name"
+              onClick={() => onOpenCreator(item.actor.username)}
+            >
+              {actorName}
+            </button>
+            <span className="cc-feed-actor-sub">
+              {item.kind === "challenge_won" && <IconTrophy size={13} aria-hidden="true" />}
+              <PostContext item={item} onOpenChallenge={onOpenChallenge} onOpenPet={onOpenPet} />
+              <span aria-hidden="true">·</span>
+              <span className="cc-feed-actor-time">{formatTimeAgo(item.createdAt, locale)}</span>
+            </span>
           </div>
         </div>
-      )}
-
-      {item.moment && (
-        <MomentBody moment={item.moment} onOpenLightbox={(url, alt) => setLightbox({ url, alt })} />
-      )}
-
-      {item.comments.preview.length > 0 && commentTarget && (
-        <div className="cc-feed-comments-preview">
-          {item.comments.preview.slice(0, 2).map((comment) => (
-            <div key={comment.id} className="cc-feed-comment-snippet">
-              <strong>{comment.author?.name || comment.author?.username || t("cc.feed.deletedAuthor")}</strong>
-              <span>{comment.body}</span>
-            </div>
-          ))}
-        </div>
-      )}
-
-      <footer className="cc-feed-card-footer">
-        <div className="cc-feed-footer-left">
-          {heartInfo && (
-            <button
-              type="button"
-              className={`cc-feed-action-btn ${heartInfo.hearted ? "is-hearted" : ""}`}
-              aria-pressed={heartInfo.hearted}
-              disabled={isHeartBusy}
-              onClick={() => onToggleHeart(heartInfo.kind, heartInfo.id, !heartInfo.hearted)}
-            >
-              {heartInfo.hearted ? <IconHeartFilled size={16} /> : <IconHeart size={16} />}
-              <span>{formatCompactCount(heartInfo.hearts)}</span>
-            </button>
-          )}
-
-          {commentTarget && (
-            <button
-              type="button"
-              className="cc-feed-action-btn"
-              onClick={() => onOpenComments(commentTarget.kind, commentTarget.id, commentTarget.title)}
-            >
-              <IconMessageCircle size={16} />
-              <span>{item.comments.count}</span>
-            </button>
-          )}
-
-          {shareTarget && (
-            <button
-              type="button"
-              className="cc-feed-action-btn"
-              onClick={() => onCopyShareLink(shareTarget)}
-            >
-              <IconLink size={15} />
-              <span>{t("cc.feed.share")}</span>
-            </button>
-          )}
-        </div>
-
-        <div className="cc-feed-footer-right">
-          {item.moment?.challenge && (
-            <button
-              type="button"
-              className="cc-feed-challenge-tag"
-              onClick={() => {
-                if (onOpenChallenge) {
-                  onOpenChallenge(item.moment!.challenge!.slug);
-                } else {
-                  onOpenStudioPath(`/studio/challenges/${encodeURIComponent(item.moment!.challenge!.slug)}`);
-                }
-              }}
-            >
-              <IconSparkles size={12} aria-hidden="true" />
-              {item.moment.challenge.title}
-            </button>
-          )}
-
+        {(item.moment?.mine || reportTarget) && (
           <div className="cc-post-menu-wrap">
             <button
               ref={menuTriggerRef}
@@ -507,21 +387,10 @@ export function FeedItemCard({
             <div
               ref={menuPopoverRef}
               popover="manual"
-              className="cc-popover-layer cc-post-menu-popover"
+              className="cc-popover cc-post-menu-popover"
             >
               {menuOpen && (
                 <div className="cc-popover-menu-list">
-                  <button
-                    type="button"
-                    className="cc-popover-menu-item"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      onOpenStudioPath(resolveStudioWebPath(item));
-                    }}
-                  >
-                    <IconExternalLink size={14} aria-hidden="true" />
-                    <span>{t("cc.feed.openInStudio")}</span>
-                  </button>
                   {item.moment?.mine ? (
                     <button
                       type="button"
@@ -551,29 +420,129 @@ export function FeedItemCard({
               )}
             </div>
           </div>
+        )}
+      </header>
+
+      {item.pet && (
+        <>
+          <p className="cc-feed-caption">
+            <PetLink pet={{ source: "community", id: item.pet.id }} onOpenPet={onOpenPet}>
+              <strong>{item.pet.name}</strong>
+            </PetLink>{" "}
+            {descriptionAfterName(item.pet)}
+          </p>
+          <PetLink
+            pet={{ source: "community", id: item.pet.id }}
+            className="cc-post-stage"
+            onOpenPet={onOpenPet}
+          >
+            <SpriteFrame
+              src={item.pet.atlasUrl ?? undefined}
+              label={item.pet.name}
+              spriteLayout={studioAtlasLayout}
+              size="detail"
+            />
+          </PetLink>
+        </>
+      )}
+
+      {plugin && (
+        <button type="button" className="cc-post-plugin" onClick={() => onOpenPlugin(plugin.id)}>
+          <span className="cc-feed-plugin-icon" aria-hidden="true">
+            {pluginIconUrl ? (
+              <img src={pluginIconUrl} alt="" width={44} height={44} loading="lazy" />
+            ) : (
+              <IconPuzzle size={26} />
+            )}
+          </span>
+          <span className="cc-post-plugin-copy">
+            <strong>{plugin.name}</strong>
+            <span>{plugin.description}</span>
+          </span>
+        </button>
+      )}
+
+      {item.moment && (
+        <MomentBody onOpenPet={onOpenPet} moment={item.moment} onOpenLightbox={(url, alt) => setLightbox({ url, alt })} />
+      )}
+
+      <footer className="cc-post-actions">
+        {heartInfo && (
+          <button
+            type="button"
+            className={`cc-feed-action-btn ${heartInfo.hearted ? "is-hearted" : ""}`}
+            aria-label={t("cc.feed.action.like")}
+            aria-pressed={heartInfo.hearted}
+            disabled={isHeartBusy}
+            onClick={() => onToggleHeart(heartInfo.kind, heartInfo.id, !heartInfo.hearted)}
+          >
+            {heartInfo.hearted ? <IconHeartFilled size={19} /> : <IconHeart size={19} />}
+            {heartInfo.hearts > 0 && <span>{formatCompactCount(heartInfo.hearts)}</span>}
+          </button>
+        )}
+
+        {commentTarget && (
+          <button
+            type="button"
+            className="cc-feed-action-btn"
+            aria-label={t("cc.feed.action.comments")}
+            onClick={openComments}
+          >
+            <IconMessageCircle size={19} />
+            {item.comments.count > 0 && <span>{formatCompactCount(item.comments.count)}</span>}
+          </button>
+        )}
+
+        {shareTarget && (
+          <button
+            type="button"
+            className="cc-feed-action-btn"
+            aria-label={t("cc.feed.copyShareLink")}
+            title={t("cc.feed.copyShareLink")}
+            onClick={() => onCopyShareLink(shareTarget)}
+          >
+            <IconLink size={18} />
+          </button>
+        )}
+
+        <div className="cc-post-actions-end">
+          {challenge && (
+            <button type="button" className="cc-feed-challenge-tag" onClick={() => onOpenChallenge(challenge.slug)}>
+              <IconTrophy size={12} aria-hidden="true" />
+              {challenge.title}
+            </button>
+          )}
+          {item.pet && (
+            <PostInstallButton
+              label={isInstallingThisPet ? t("cc.feed.installing") : t("cc.feed.installPet")}
+              installed={petInstalled}
+              disabled={installingId !== null}
+              onInstall={() => onInstallCommunityPet(item.pet!.id, item.pet!.name)}
+            />
+          )}
+          {item.plugin && (
+            <PostInstallButton
+              label={isInstallingThisPlugin ? t("cc.feed.installing") : t("cc.feed.installPlugin")}
+              installed={pluginInstalled}
+              disabled={installingId !== null}
+              onInstall={() => onInstallPlugin(item.plugin!.id)}
+            />
+          )}
         </div>
       </footer>
 
-      <AccessibleDialog
-        isOpen={lightbox !== null}
-        onClose={() => setLightbox(null)}
-        ariaLabel={t("cc.feed.imagePreview")}
-        className="cc-feed-lightbox-modal"
-      >
-        {lightbox && (
-          <div className="cc-feed-lightbox-content">
-            <button
-              type="button"
-              className="cc-feed-lightbox-close"
-              aria-label={t("cc.feed.close")}
-              onClick={() => setLightbox(null)}
-            >
-              <IconX size={18} />
-            </button>
-            <img src={lightbox.url} alt={lightbox.alt} />
-          </div>
-        )}
-      </AccessibleDialog>
+      {commentTarget && item.comments.preview.length > 0 && (
+        <button type="button" className="cc-post-comments" onClick={openComments}>
+          {item.comments.preview.slice(0, 2).map((comment) => (
+            <span key={comment.id}>
+              <strong>{comment.author?.name || comment.author?.username || t("cc.feed.deletedAuthor")}</strong>{" "}
+              {comment.body}
+            </span>
+          ))}
+        </button>
+      )}
+
+      <PictureLightbox picture={lightbox} onClose={() => setLightbox(null)} />
 
       {item.moment?.mine && (
         <ConfirmDialog
@@ -607,5 +576,27 @@ export function FeedItemCard({
         />
       )}
     </article>
+  );
+}
+
+function PostInstallButton({ label, installed, disabled, onInstall }: {
+  readonly label: string;
+  readonly installed: boolean;
+  readonly disabled: boolean;
+  readonly onInstall: () => void;
+}) {
+  const { t } = useI18n();
+  if (installed) {
+    return (
+      <span className="cc-feed-installed-chip">
+        <IconCheck size={14} aria-hidden="true" />
+        {t("cc.feed.installed")}
+      </span>
+    );
+  }
+  return (
+    <Button variant="primary" size="compact" icon={<IconDownload size={14} />} disabled={disabled} onClick={onInstall}>
+      {label}
+    </Button>
   );
 }

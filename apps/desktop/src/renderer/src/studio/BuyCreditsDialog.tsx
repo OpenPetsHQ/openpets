@@ -80,6 +80,8 @@ export function BuyCreditsDialog({
   }, [api, resetPurchases]);
 
   const need = options.need ?? null;
+  const balanceRef = useRef(balance);
+  balanceRef.current = balance;
   const isShort = need !== null && need > balance;
   const fullPetCost = costs.look + costs.animate;
   const bestValueId = useMemo(() => findBestValuePackId(packs), [packs]);
@@ -108,7 +110,7 @@ export function BuyCreditsDialog({
         }
         setEnabled(result.data.enabled && result.data.packs.length > 0);
         setPacks(result.data.packs);
-        setSelectedId(selectDefaultCreditPack(result.data.packs, balance, need));
+        setSelectedId(selectDefaultCreditPack(result.data.packs, balanceRef.current, need));
       })
       .catch((err) => {
         if (!cancelled) {
@@ -122,7 +124,8 @@ export function BuyCreditsDialog({
     return () => {
       cancelled = true;
     };
-  }, [isOpen, api, balance, need]);
+    // Not the balance: it can change while the dialog is open, and the user's pick must stay.
+  }, [isOpen, api, need]);
 
   const loadPurchases = useCallback(async () => {
     const requestId = purchasesGenRef.current + 1;
@@ -360,7 +363,7 @@ export function BuyCreditsDialog({
       <button
         type="button"
         className="cc-studio-earn-strip"
-        onClick={() => void api.openStudioProjectWeb("earn")}
+        onClick={() => void api.openStudioWebPath("/studio/earn")}
       >
         <img
           src={studioArtUrl("coin.webp")}

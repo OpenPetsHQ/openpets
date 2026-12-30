@@ -47,9 +47,13 @@ body.theme-dark .cc-plugin-icon {
   flex: none;
 }
 
-.cc-plugin-menu-popover {
+.cc-plugin-menu-popover.cc-popover[popover] {
   min-inline-size: 168px;
   padding: 4px;
+  border: 1px solid var(--cc-overlay-line);
+  border-radius: 12px;
+  background: var(--cc-surface);
+  color: var(--cc-ink);
 }
 
 .cc-plugin-icon svg {

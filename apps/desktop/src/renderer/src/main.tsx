@@ -32,7 +32,7 @@ import { UpdateHost } from "./updates/UpdateHost.js";
 import { WhatsNewHost } from "./whats-new/WhatsNewDialog.js";
 import "./styles.css";
 import "./shell/control-center.css";
-import "./studio/studio-page.css";
+import "./studio/buy-credits.css";
 import openPetsLogoUrl from "../../../assets/openpets-logo.webp";
 
 export type { ControlCenterApi };
@@ -53,6 +53,7 @@ function ControlCenter() {
   const routeScrollPositionsRef = useRef(new Map<string, number>());
   const prevRouteKeyRef = useRef<string | null>(null);
   const prevSelectedIdRef = useRef<string>("");
+  const prevReturnRouteRef = useRef<string | null>(null);
 
   const promo = usePromoDialogs(api);
   const router = useControlCenterRouter({ api });
@@ -80,7 +81,7 @@ function ControlCenter() {
 
   const communityAttention = useCommunityAttention({
     api,
-    isCommunityRoute: router.currentRoute === "feed",
+    showsEvents: router.currentRoute === "feed" || router.currentRoute === "notifications",
   });
 
   // Late binding lets `useMotionUnlocks` report errors into the pets store while
@@ -204,11 +205,12 @@ function ControlCenter() {
     const prevRouteKey = prevRouteKeyRef.current;
     const prevSelectedId = prevSelectedIdRef.current;
     const nextSelectedId = router.selectedId;
+    const returnedToOpener = prevRouteKey !== nextRouteKey && prevReturnRouteRef.current === nextRouteKey;
 
     if (scroller && prevRouteKey !== null) {
       if (!prevSelectedId && nextSelectedId) {
         scroller.scrollTop = 0;
-      } else if (prevSelectedId && !nextSelectedId) {
+      } else if (returnedToOpener || (prevSelectedId && !nextSelectedId)) {
         const saved = routeScrollPositionsRef.current.get(nextRouteKey) ?? 0;
         window.requestAnimationFrame(() => {
           if (mainRef.current) {
@@ -222,7 +224,8 @@ function ControlCenter() {
 
     prevRouteKeyRef.current = nextRouteKey;
     prevSelectedIdRef.current = nextSelectedId;
-  }, [router.currentRoute, router.selectedId]);
+    prevReturnRouteRef.current = router.detailReturnTarget?.route ?? null;
+  }, [router.currentRoute, router.selectedId, router.detailReturnTarget]);
 
   const loadEditProfile = useCallback(async () => {
     const username = globalSession.session?.user?.username;
@@ -329,8 +332,7 @@ function ControlCenter() {
 
   const communityUnreadCount =
     (promo.announcementSnapshot?.unreadIds.length ?? 0)
-    + communityAttention.unreadNotifications
-    + (communityAttention.hasUnseenEvent ? 1 : 0);
+    + communityAttention.unseenEventCount;
 
   const primaryComposerPet = useMemo(() => {
     const primaryId = pets.defaultId || pets.companions?.primaryCompanionId || null;
@@ -373,14 +375,15 @@ function ControlCenter() {
       logoUrl={openPetsLogoUrl}
       companionCount={pets.state ? pets.myPets.length : null}
       whatsNewUnreadCount={communityUnreadCount}
-      studioAttentionDot={studioProjects.hasUnseenCompletion}
+      studioAttentionDot={studioProjects.hasUnseenResult}
       updateAvailableVersion={promo.updateStatus?.state === "available" ? promo.updateStatus.latestVersion ?? null : null}
       onOpenUpdate={promo.handleOpenUpdateModal}
       account={accountFooter}
+      notificationCount={communityAttention.unreadNotifications + communityAttention.unseenEventCount}
       mainRef={mainRef}
       onNavigate={router.navigateToRoute}
     >
-      {(router.petsRouteActive || router.currentRoute === "feed") && pets.error && (
+      {(router.petsRouteActive || router.currentRoute === "feed" || router.currentRoute === "notifications") && pets.error && (
         <div className="cc-banner">
           <PageNotice tone="error" onDismiss={() => pets.setError("")}>
             {pets.error}
@@ -442,6 +445,7 @@ function ControlCenter() {
         t={t}
         router={router}
         globalSession={globalSession}
+        attention={communityAttention}
         promo={promo}
         unlocks={unlocks}
         pets={pets}
@@ -451,7 +455,6 @@ function ControlCenter() {
         openDeepLinkedPet={openDeepLinkedPet}
         onAnnouncementAction={handleAnnouncementAction}
         onTokenHandoff={handleTokenHandoff}
-        onCommunityAttentionChange={communityAttention.setAttentionFromFeed}
       />
 
       <WhatsNewHost api={api} onShown={promo.claimAutoModal} onSettled={promo.handleWhatsNewSettled} />

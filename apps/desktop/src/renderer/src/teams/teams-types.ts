@@ -55,6 +55,7 @@ export type TeamsApi = Pick<
   | "submitTeamsEnrollment"
   | "syncTeamsNow"
   | "leaveTeams"
+  | "requestTeamAccess"
   | "openOrganizationsPage"
   | "approveTeamPluginPermissions"
   | "setTeamPluginEnabled"

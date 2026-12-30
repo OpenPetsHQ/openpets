@@ -156,6 +156,14 @@ async function main(): Promise<void> {
           headers: { "Content-Type": "application/json" },
         });
       }
+      const isRedo = url.endsWith("/api/projects/proj_123/rows/eyes/redo") && init?.method === "POST";
+      const isDetailsUpdate = url.endsWith("/api/projects/proj_123") && init?.method === "PATCH";
+      if (isRedo || isDetailsUpdate) {
+        return new Response(JSON.stringify(makeProjectPayload({ status: "ready" })), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
       if (url.endsWith("/api/projects/proj_123") && (init?.method ?? "GET") === "GET") {
         return new Response(JSON.stringify(makeProjectPayload({ status: projectStatusToReturn })), {
           status: 200,
@@ -272,11 +280,21 @@ async function main(): Promise<void> {
   assert.equal(afterInstallCount, 1);
   assert.equal(installedUrls[0], "https://studio-api.openpets.dev/api/projects/proj_123/download?exp=999999&sig=abc123");
 
-  // Open in Web Studio never leaks bearer tokens in URL.
-  await invoke("openpets:studio-project-open-web", "proj_123");
-  const webUrl = openedUrls.at(-1) ?? "";
-  assert.equal(webUrl, "https://openpets.dev/studio/proj_123");
-  assert.equal(webUrl.includes("tok-b"), false);
+  // Redoing an animation is paid, so the balance is refreshed; a malformed animation never reaches Studio.
+  const beforeRedo = creditsChangedCount;
+  const redone = await invoke("openpets:studio-project-redo", "proj_123", "eyes", "blink less") as { ok: boolean };
+  assert.equal(redone.ok, true);
+  assert.equal(creditsChangedCount, beforeRedo + 1);
+  const badRedo = await invoke("openpets:studio-project-redo", "proj_123", "../approve", "") as { ok: boolean };
+  assert.equal(badRedo.ok, false);
+  assert.equal(creditsChangedCount, beforeRedo + 1);
+
+  // A pet can be renamed for free, but not to nothing.
+  const renamed = await invoke("openpets:studio-project-update-details", "proj_123", { name: "Nori" }) as { ok: boolean };
+  assert.equal(renamed.ok, true);
+  const unnamed = await invoke("openpets:studio-project-update-details", "proj_123", { name: "  " }) as { ok: boolean };
+  assert.equal(unnamed.ok, false);
+  assert.equal(creditsChangedCount, beforeRedo + 1);
 
   // Account switch while billing confirmation is in-flight drops stale purchase events.
   await invoke("openpets:studio-billing-checkout", "price_1");

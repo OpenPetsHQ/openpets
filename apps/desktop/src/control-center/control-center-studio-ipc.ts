@@ -31,7 +31,6 @@ import {
 import type { MotionUnlocksService } from "../studio/motion-unlocks-service.js";
 import type { StudioClient } from "../studio/studio-client.js";
 import {
-  buildSafeStudioWebUrl,
   STUDIO_FEED_LIMITS,
   STUDIO_PROJECT_ID_PATTERN,
   type StudioResult,
@@ -87,6 +86,7 @@ export interface ControlCenterStudioIpcController {
 
 const maxStagedPhotos = STUDIO_PROJECT_LIMITS.maxPhotos;
 const maxPriceIdLength = 128;
+const animationJobIdPattern = /^[a-z0-9-]{1,40}$/;
 
 export function installControlCenterStudioIpcHandlers({
   registerHandle,
@@ -594,20 +594,50 @@ export function installControlCenterStudioIpcHandlers({
     }
   });
 
-  registerHandle("openpets:studio-project-open-web", async (_event, rawTarget?: unknown) => {
-    let path = "/studio";
-    if (rawTarget === "earn") {
-      path = "/studio/earn";
-    } else if (typeof rawTarget === "string" && rawTarget.trim().length > 0) {
-      const projectId = rawTarget.trim();
-      if (!STUDIO_PROJECT_ID_PATTERN.test(projectId)) {
-        return { ok: false, kind: "validation", message: "Invalid project id." };
-      }
-      path = `/studio/${encodeURIComponent(projectId)}`;
+  registerHandle("openpets:studio-project-redo", async (_event, rawProjectId: unknown, rawJobId: unknown, rawNote: unknown) => {
+    const tokenResult = requireToken();
+    if (!tokenResult.ok) return tokenResult;
+    const projectId = typeof rawProjectId === "string" ? rawProjectId.trim() : "";
+    if (!STUDIO_PROJECT_ID_PATTERN.test(projectId)) {
+      return { ok: false, kind: "validation", message: "Invalid project id." };
     }
-    const url = buildSafeStudioWebUrl(path);
-    await openExternal(url);
-    return { ok: true, data: { ok: true as const } };
+    const jobId = typeof rawJobId === "string" ? rawJobId.trim() : "";
+    if (!animationJobIdPattern.test(jobId)) {
+      return { ok: false, kind: "validation", message: "Invalid animation." };
+    }
+    const note = typeof rawNote === "string"
+      ? rawNote.trim().slice(0, STUDIO_PROJECT_LIMITS.maxRedoNote)
+      : "";
+    const updated = await client.redoProjectAnimation(tokenResult.data, projectId, jobId, note);
+    if (updated.ok) {
+      notifyCreditsChanged();
+    }
+    return updated;
+  });
+
+  registerHandle("openpets:studio-project-update-details", async (_event, rawProjectId: unknown, rawDetails: unknown) => {
+    const tokenResult = requireToken();
+    if (!tokenResult.ok) return tokenResult;
+    const projectId = typeof rawProjectId === "string" ? rawProjectId.trim() : "";
+    if (!STUDIO_PROJECT_ID_PATTERN.test(projectId)) {
+      return { ok: false, kind: "validation", message: "Invalid project id." };
+    }
+    const details = rawDetails && typeof rawDetails === "object" && !Array.isArray(rawDetails)
+      ? (rawDetails as Record<string, unknown>)
+      : {};
+    const name = typeof details.name === "string"
+      ? details.name.trim().slice(0, STUDIO_PROJECT_LIMITS.maxName)
+      : undefined;
+    const description = typeof details.description === "string"
+      ? details.description.trim().slice(0, STUDIO_PROJECT_LIMITS.maxDescription)
+      : undefined;
+    if (name === "") {
+      return { ok: false, kind: "validation", message: "Give your pet a name." };
+    }
+    return await client.updateProjectDetails(tokenResult.data, projectId, {
+      ...(name !== undefined ? { name } : {}),
+      ...(description !== undefined ? { description } : {}),
+    });
   });
 
   return {

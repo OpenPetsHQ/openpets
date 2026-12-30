@@ -1,19 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   IconCheck,
-  IconFlame,
   IconLink,
-  IconNews,
-  IconPlus,
   IconRefresh,
   IconSparkles,
-  IconTrophy,
   IconX,
 } from "@tabler/icons-react";
 
 import type { ControlCenterFeedFilter } from "../../../control-center/control-center-route.js";
 import type { PetInstallProgress } from "../../../pets/pet-installation.js";
-import { isPetChoiceRoundOpen, pickFeaturedActiveChallenge } from "../../../studio/feed-timeline.js";
 import type {
   StudioChallengeSummary,
   StudioCommentTargetKind,
@@ -33,7 +28,7 @@ import type { GlobalStudioSession } from "../hooks/useGlobalStudioSession.js";
 import { useTransientToast } from "../hooks/useTransientToast.js";
 import { useI18n } from "../i18n.js";
 import type { GetPetsCardPet } from "../pets/GetPetsPage.js";
-import { PageHeader, PageTabs, type PageTab } from "../shell/page-kit.js";
+import { PageTabs, type PageTab } from "../shell/page-kit.js";
 import { ChallengeDetailView } from "./ChallengeDetailView.js";
 import { ChallengeEnterDialog } from "./ChallengeEnterDialog.js";
 import { CreatorProfileView } from "./CreatorProfileView.js";
@@ -44,17 +39,18 @@ import { FeedPetVoteTab } from "./FeedPetVoteTab.js";
 import type { UpdatesCategoryFilter } from "./feed-storage.js";
 import { FeedStreamTab } from "./FeedStreamTab.js";
 import { FeedUpdatesTab } from "./FeedUpdatesTab.js";
+import type { PetLinkTarget } from "./PetLink.js";
 import { MomentComposerDialog, type ComposerPetOption } from "./MomentComposerDialog.js";
-import { NotificationBellPopover } from "./NotificationBellPopover.js";
-import {
-  readSeenCommunityEvents,
-  writeSeenCommunityEvents,
-  type SeenCommunityEvents,
-} from "./use-community-attention.js";
 import { useFeedTimeline } from "./use-feed-timeline.js";
 import { useStudioSession } from "./use-studio-session.js";
-import "../whats-new/whats-new-page.css";
 import "./feed-page.css";
+import "./challenges.css";
+
+interface CommentsTarget {
+  readonly kind: StudioCommentTargetKind;
+  readonly id: string;
+  readonly title: string;
+}
 
 export interface FeedDeepLink {
   readonly filter?: ControlCenterFeedFilter;
@@ -85,7 +81,8 @@ export function FeedPage({
   onConsumeDeepLink,
   announcementSnapshot,
   updateStatus,
-  motionPets,
+  limitedDrops,
+  suggestedPets,
   installedPetIds,
   installedPluginIds,
   composerPetOptions,
@@ -99,10 +96,13 @@ export function FeedPage({
   onInstallCatalogPet,
   onClaimCatalogPet,
   claimingTargetKey,
+  active,
+  returnTo,
   onOpenPet,
+  onOpenPlugin,
   onBrowseAllPets,
+  onCreatePet,
   onOpenFeedbackPets,
-  onCommunityAttentionChange,
   onInstallPlugin,
   onRefreshPetsState,
 }: {
@@ -111,7 +111,9 @@ export function FeedPage({
   readonly onConsumeDeepLink?: () => void;
   readonly announcementSnapshot: AnnouncementSnapshot | null;
   readonly updateStatus: UpdateStatus | null;
-  readonly motionPets: readonly GetPetsCardPet[];
+  /** Limited drops the viewer can still claim. */
+  readonly limitedDrops: readonly GetPetsCardPet[];
+  readonly suggestedPets: readonly GetPetsCardPet[];
   readonly installedPetIds: ReadonlySet<string>;
   readonly installedPluginIds: ReadonlySet<string>;
   readonly composerPetOptions: readonly ComposerPetOption[];
@@ -129,13 +131,15 @@ export function FeedPage({
   readonly onInstallCatalogPet: (petId: string) => void;
   readonly onClaimCatalogPet?: (targetKey: string) => void;
   readonly claimingTargetKey?: string | null;
-  readonly onOpenPet: (petId: string) => void;
+  /** False while a pet or plugin page opened from here covers Community. */
+  readonly active: boolean;
+  /** Set when another page opened a challenge or profile here: Back leads there, not to the tabs. */
+  readonly returnTo: { readonly label: string; readonly onReturn: () => void } | null;
+  readonly onOpenPet: (pet: PetLinkTarget) => void;
+  readonly onOpenPlugin: (pluginId: string) => void;
   readonly onBrowseAllPets: () => void;
+  readonly onCreatePet: () => void;
   readonly onOpenFeedbackPets?: () => void;
-  readonly onCommunityAttentionChange?: (attention: {
-    readonly unreadNotifications: number;
-    readonly hasUnseenEvent: boolean;
-  }) => void;
   readonly onInstallPlugin: (
     pluginId: string,
   ) => Promise<{ readonly ok: true; readonly installed: boolean } | { readonly ok: false; readonly error?: string }>;
@@ -155,13 +159,8 @@ export function FeedPage({
   const [enterDialogChallenge, setEnterDialogChallenge] = useState<StudioChallengeSummary | null>(null);
   const [editProfileOpen, setEditProfileOpen] = useState(false);
   const [editingProfile, setEditingProfile] = useState<StudioCreatorProfile | null>(null);
-  const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [subviewRefreshSignal, setSubviewRefreshSignal] = useState(0);
-  const [commentsTarget, setCommentsTarget] = useState<{
-    readonly kind: StudioCommentTargetKind;
-    readonly id: string;
-    readonly title: string;
-  } | null>(null);
+  const [commentsTarget, setCommentsTarget] = useState<CommentsTarget | null>(null);
   const { toast, showToast: triggerToast } = useTransientToast<FeedToastPayload>(3_200);
 
   const showFeedToast = useCallback((message: string, durationMs = 3_200, shareUrl?: string) => {
@@ -224,7 +223,7 @@ export function FeedPage({
     api,
     t,
     announcementSnapshot,
-    motionPets,
+    limitedDrops,
     signedIn: Boolean(studio.session?.signedIn),
     onMarkAnnouncementsSeen,
     onAnnouncementAction,
@@ -254,15 +253,6 @@ export function FeedPage({
     findChallengeBySlug: (slug) => allChallenges.find((item) => item.slug === slug) ?? null,
   };
 
-  // Mark current open Pet Vote / Featured Challenge as seen on visit so the sidebar dot clears.
-  const openVoteRound = useMemo(() => {
-    const nowSeconds = Date.now() / 1000;
-    return feed.petChoiceRounds.find((round) => isPetChoiceRoundOpen(round, nowSeconds)) ?? null;
-  }, [feed.petChoiceRounds]);
-  const featuredActiveChallenge = useMemo(
-    () => pickFeaturedActiveChallenge(feed.challengesSnapshot?.active ?? []),
-    [feed.challengesSnapshot],
-  );
   const composerTargetChallenge = useMemo(() => {
     const list = feed.challengesSnapshot?.active ?? [];
     if (composerChallengeSlug) {
@@ -274,21 +264,6 @@ export function FeedPage({
     const match = list.find((item) => item.entryKinds.includes("moment") && item.category !== "photo") ?? null;
     return match ? { slug: match.slug, title: match.title } : null;
   }, [feed.challengesSnapshot, composerChallengeSlug]);
-
-  useEffect(() => {
-    const seen = readSeenCommunityEvents();
-    const next: SeenCommunityEvents = {
-      voteRoundId: openVoteRound?.id ?? seen.voteRoundId,
-      challengeSlug: featuredActiveChallenge?.slug ?? seen.challengeSlug,
-    };
-    if (next.voteRoundId !== seen.voteRoundId || next.challengeSlug !== seen.challengeSlug) {
-      writeSeenCommunityEvents(next);
-    }
-    onCommunityAttentionChange?.({
-      unreadNotifications,
-      hasUnseenEvent: false,
-    });
-  }, [openVoteRound?.id, featuredActiveChallenge?.slug, unreadNotifications, onCommunityAttentionChange]);
 
   // Apply deep links (including cold launch & lazy sign-in preserving preTaggedPetId).
   useEffect(() => {
@@ -333,6 +308,15 @@ export function FeedPage({
     setActiveChallengeSlug(null);
     setActiveCreatorUsername(username);
   }, []);
+
+  function closeDetailView(): void {
+    if (returnTo) {
+      returnTo.onReturn();
+      return;
+    }
+    setActiveChallengeSlug(null);
+    setActiveCreatorUsername(null);
+  }
 
   const handleSelectTab = useCallback((nextTab: CommunityTabId) => {
     setTab(nextTab);
@@ -405,29 +389,13 @@ export function FeedPage({
     [primaryPetId, composerPetOptions],
   );
 
-  const activeChallengesCount = feed.challengesSnapshot?.active.length ?? 0;
-  const hasUnvotedBallot = Boolean(openVoteRound && openVoteRound.myVote === null);
-
+  const hasUnvotedBallot = feed.openRound?.myVote === null;
+  const latestUpdate = feed.officialPosts.find((post) => post.pinned) ?? feed.officialPosts[0] ?? null;
   const mainTabs: readonly PageTab<CommunityTabId>[] = [
-    { id: "feed", label: t("cc.feed.tab.feed"), icon: <IconFlame size={15} /> },
-    {
-      id: "challenges",
-      label: t("cc.feed.tab.challenges"),
-      ...(activeChallengesCount > 0 ? { count: activeChallengesCount } : {}),
-      icon: <IconTrophy size={15} />,
-    },
-    {
-      id: "pet-vote",
-      label: t("cc.feed.tab.petVote"),
-      dot: hasUnvotedBallot,
-      icon: <IconSparkles size={15} />,
-    },
-    {
-      id: "updates",
-      label: t("cc.feed.tab.updates"),
-      count: feed.officialPosts.length,
-      icon: <IconNews size={15} />,
-    },
+    { id: "feed", label: t("cc.feed.tab.feed") },
+    { id: "challenges", label: t("cc.feed.tab.challenges") },
+    { id: "pet-vote", label: t("cc.feed.tab.petVote"), dot: hasUnvotedBallot },
+    { id: "updates", label: t("cc.feed.tab.updates") },
   ];
   const inDetailView = Boolean(activeCreatorUsername || activeChallengeSlug);
 
@@ -435,45 +403,19 @@ export function FeedPage({
     <div className="cc-page cc-feed-page">
       {!inDetailView && (
         <>
-          <PageHeader
-            title={t("cc.feed.title")}
-            description={t("cc.feed.description")}
-            art="community"
-            actions={(
-              <div className="cc-feed-header-controls">
-                {tab === "feed" && (
-                  <Button variant="primary" size="compact" icon={<IconPlus size={15} />} onClick={() => handleOpenComposer()}>
-                    {t("cc.feed.postMoment")}
-                  </Button>
-                )}
-                <NotificationBellPopover
-                  api={api}
-                  signedIn={Boolean(studio.session?.signedIn)}
-                  unreadCount={unreadNotifications}
-                  onUnreadCountChange={setUnreadNotifications}
-                  onOpenCreator={handleOpenCreator}
-                  onOpenChallenge={handleOpenChallenge}
-                  onOpenComments={(kind, id, title) => setCommentsTarget({ kind, id, title })}
-                  onTargetUnavailable={() => showFeedToast(t("cc.feed.notifications.targetUnavailable"))}
-                  onRequireSignIn={() => studio.openSignIn(null, null)}
-                  refreshSignal={subviewRefreshSignal}
-                />
-                <button
-                  type="button"
-                  className="cc-icon-button"
-                  disabled={refreshing}
-                  aria-label={refreshing ? t("cc.whatsNew.refreshing") : t("cc.whatsNew.refresh")}
-                  title={refreshing ? t("cc.whatsNew.refreshing") : t("cc.whatsNew.refresh")}
-                  onClick={() => void handleRefreshAll()}
-                >
-                  <IconRefresh size={15} className={refreshing ? "wn-spin" : undefined} />
-                </button>
-              </div>
-            )}
-          />
-
+          <h1 className="cc-visually-hidden">{t("cc.feed.title")}</h1>
           <div className="cc-feed-tabbar">
             <PageTabs label={t("cc.feed.tabsLabel")} tabs={mainTabs} value={tab} onChange={handleSelectTab} />
+            <button
+              type="button"
+              className="cc-icon-button"
+              disabled={refreshing}
+              aria-label={refreshing ? t("cc.whatsNew.refreshing") : t("cc.whatsNew.refresh")}
+              title={refreshing ? t("cc.whatsNew.refreshing") : t("cc.whatsNew.refresh")}
+              onClick={() => void handleRefreshAll()}
+            >
+              <IconRefresh size={15} className={refreshing ? "cc-spin" : undefined} />
+            </button>
           </div>
         </>
       )}
@@ -540,7 +482,10 @@ export function FeedPage({
           installingId={feed.installingId}
           heartBusyKey={feed.heartBusyKey}
           refreshSignal={subviewRefreshSignal}
-          onBack={() => setActiveCreatorUsername(null)}
+          active={active}
+          backLabel={returnTo?.label}
+          onBack={closeDetailView}
+          onOpenPet={onOpenPet}
           onEditProfile={(profile) => {
             setEditingProfile(profile);
             setEditProfileOpen(true);
@@ -569,7 +514,11 @@ export function FeedPage({
           installingId={feed.installingId}
           heartBusyKey={feed.heartBusyKey}
           refreshSignal={subviewRefreshSignal}
-          onBack={() => setActiveChallengeSlug(null)}
+          active={active}
+          backLabel={returnTo?.label}
+          onBack={closeDetailView}
+          onOpenPet={onOpenPet}
+          onOpenPlugin={onOpenPlugin}
           onEnterChallenge={(detail) => handleEnterChallenge(detail)}
           onOpenCreator={handleOpenCreator}
           onToggleHeart={handleToggleHeartWithRefresh}
@@ -583,19 +532,15 @@ export function FeedPage({
           snapshot={feed.challengesSnapshot}
           loading={feed.loading}
           error={feed.communityError}
-          installedPetIds={installedPetIds}
-          installingId={feed.installingId}
           onRetry={() => void feed.loadCommunityData()}
           onOpenChallenge={handleOpenChallenge}
           onEnterChallenge={handleEnterChallenge}
           onOpenCreator={handleOpenCreator}
-          onCopyShareLink={(target) => void feed.handleCopyShareLink(target)}
-          onInstallCommunityPet={(projectId, name) => void feed.handleInstallCommunityPet(projectId, name)}
+          onOpenPet={onOpenPet}
         />
       ) : tab === "pet-vote" ? (
         <FeedPetVoteTab
           rounds={feed.petChoiceRounds}
-          pastChallenges={feed.challengesSnapshot?.past ?? []}
           loading={feed.loading}
           error={feed.petChoiceError}
           viewerId={studio.session?.user?.id ?? null}
@@ -605,10 +550,8 @@ export function FeedPage({
           onRetry={() => void feed.loadCommunityData()}
           onVote={feed.handleVoteClick}
           onCopyShareLink={(roundId) => void feed.handleCopyShareLink({ kind: "pet-choice", roundId })}
-          onOpenRoundDetails={(roundId) =>
-            void api.openStudioWebPath?.(`/studio/pet-choice?round=${encodeURIComponent(roundId)}`)
-          }
           onInstallCommunityPet={(projectId, name) => void feed.handleInstallCommunityPet(projectId, name)}
+          onOpenPet={onOpenPet}
           onOpenFeedbackPets={() => onOpenFeedbackPets?.()}
         />
       ) : tab === "updates" ? (
@@ -625,14 +568,17 @@ export function FeedPage({
       ) : (
         <FeedStreamTab
           api={api}
-          timeline={feed.timeline}
-          latestReleaseAnnouncement={feed.officialPosts[0] ?? null}
+          entries={feed.entries}
+          openRound={feed.openRound}
+          activeChallenges={feed.challengesSnapshot?.active ?? []}
+          latestUpdate={latestUpdate}
+          suggestedPets={suggestedPets}
           session={studio.session}
           loading={feed.loading}
           loadingMore={feed.loadingMore}
+          loadMoreFailed={feed.loadMoreFailed}
           nextCursor={feed.nextCursor}
           communityError={feed.communityError}
-          votingCandidateId={feed.votingCandidateId}
           petInstallBusy={petInstallBusy}
           installProgress={installProgress}
           claimingTargetKey={claimingTargetKey}
@@ -641,14 +587,13 @@ export function FeedPage({
           installingId={feed.installingId}
           heartBusyKey={feed.heartBusyKey}
           onRetryCommunity={() => void feed.loadCommunityData()}
-          onVote={feed.handleVoteClick}
           onCopyShareLink={(target) => void feed.handleCopyShareLink(target)}
           onInstallCatalogPet={onInstallCatalogPet}
           onClaimCatalogPet={onClaimCatalogPet}
           onOpenPet={onOpenPet}
+          onOpenPlugin={onOpenPlugin}
           onBrowseAllPets={onBrowseAllPets}
           onOpenChallenge={handleOpenChallenge}
-          onEnterChallenge={handleEnterChallenge}
           onOpenPetVoteTab={() => handleSelectTab("pet-vote")}
           onOpenUpdatesTab={() => handleSelectTab("updates")}
           onPostMoment={() => handleOpenComposer()}
@@ -690,7 +635,6 @@ export function FeedPage({
         }}
         onCreateMoment={feed.handleCreateMoment}
         onRequireSignIn={studio.requireSignIn}
-        onOpenStudioWeb={() => void api.openStudioWebPath?.("/studio")}
       />
 
       <ChallengeEnterDialog
@@ -706,6 +650,7 @@ export function FeedPage({
           setActiveChallengeSlug(slug);
           setTab("challenges");
         }}
+        onCreatePet={onCreatePet}
         onOpenPostAndEnter={(slug) => handleOpenComposer(null, slug)}
         onRequireSignIn={studio.requireSignIn}
       />

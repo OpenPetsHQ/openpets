@@ -7,21 +7,15 @@ export type StudioArtFile =
   | "coins-large.webp"
   | "cat-coin.webp"
   | "cat-wave.webp"
-  | "earn-hero.webp"
   | "egg-bed.webp"
   | "egg-hatching.webp"
-  | "mypets-parade.webp"
   | "studio-hero.webp"
   | "step-describe.webp"
   | "step-home.webp"
   | "look-1.webp"
   | "look-2.webp"
   | "look-3.webp"
-  | "source-photo.webp"
-  | "source-idea.webp"
-  | "source-both.webp"
-  | "details-photo.webp"
-  | "details-idea.webp";
+  | "source-photo.webp";
 
 /**
  * Bundled Studio artwork lives in `renderer/public/studio` so it loads

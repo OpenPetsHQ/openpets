@@ -103,11 +103,14 @@ export function PluginsPage({
   deepLink,
   onDeepLinkHandled,
   onRequestPlugin,
+  returnTo,
 }: {
   readonly api: PluginsPageApi;
   readonly deepLink?: PluginsDeepLink | null;
   readonly onDeepLinkHandled?: () => void;
   readonly onRequestPlugin?: () => void;
+  /** Set when another page opened a plugin here: its page goes back there, not to the list. */
+  readonly returnTo?: { readonly label: string; readonly onReturn: () => void } | null;
 }): React.ReactElement {
   const { t } = useI18n();
   const [snapshot, setSnapshot] = useState<PluginServiceSnapshot | null>(null);
@@ -334,6 +337,14 @@ export function PluginsPage({
     setTab(next);
   }
 
+  function closePlugin() {
+    if (returnTo) {
+      returnTo.onReturn();
+    } else {
+      setSelected(null);
+    }
+  }
+
   if (selected) {
     return (
       <PluginDetailPage
@@ -354,11 +365,12 @@ export function PluginsPage({
         onOpenExternal={openExternalMarketplace}
         onMessage={setMessage}
         onError={setError}
+        backLabel={returnTo?.label}
         onBack={() => {
           setError("");
-          setSelected(null);
+          closePlugin();
         }}
-        onUninstalled={() => setSelected(null)}
+        onUninstalled={closePlugin}
       />
     );
   }
@@ -640,7 +652,7 @@ function PluginRow({ plugin, busy, onOpen, onToggle, onReload, onUninstall }: {
         <div
           ref={popoverRef}
           popover="manual"
-          className="cc-popover-layer cc-plugin-menu-popover"
+          className="cc-popover cc-plugin-menu-popover"
         >
           {menuOpen && (
             <div className="cc-popover-menu-list">

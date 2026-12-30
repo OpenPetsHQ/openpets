@@ -4,6 +4,8 @@
  */
 
 .cc-shell {
+  /* The colour behind the page, for bars and rings that must blend into it. */
+  --cc-page-bg: #f2f5fc;
   --cc-bg: #f2f5fc;
   --cc-sidebar: #e8eefb;
   --cc-nav-active: #cbdcfe;
@@ -26,8 +28,6 @@
   --cc-danger-soft: #fdecec;
   --cc-ok: #12935b;
   --cc-stage: #e9f0fe;
-  --cc-stage-motion: #e4edfe;
-  --cc-stage-classic: #f9f4ea;
   /* Contact shadow for a pet standing in a preview scene; part of the picture, not of the UI. */
   --cc-scene-contact: rgba(20, 28, 52, 0.34);
   --cc-radius: 14px;
@@ -68,6 +68,7 @@
 }
 
 body.theme-dark .cc-shell {
+  --cc-page-bg: #0f1219;
   --cc-bg: #151a25;
   --cc-sidebar: #141822;
   --cc-nav-active: rgba(91, 147, 255, 0.2);
@@ -90,8 +91,6 @@ body.theme-dark .cc-shell {
   --cc-danger-soft: rgba(255, 123, 123, 0.12);
   --cc-ok: #4fd18f;
   --cc-stage: #232b3d;
-  --cc-stage-motion: #222d47;
-  --cc-stage-classic: #2a2826;
   --cc-scene-contact: rgba(10, 16, 40, 0.5);
   --cc-backdrop: #0f1219;
   --cc-card: #1b202c;
@@ -114,6 +113,206 @@ body.theme-dark .cc-shell {
   --cc-chip-active-count-ink: var(--cc-accent-ink);
   --cc-paw: #fbbf24;
   --cc-paw-empty: #434e66;
+}
+
+/*
+ * The flat color a pet stands on when it has no scene (pets/pet-tone.ts), so a
+ * pet never sits on something that looks like the page. Only the one big picture
+ * takes it: repeated over a grid of tiles it gets heavy.
+ */
+[data-pet-tone] {
+  --cc-stage: var(--cc-pet-tone);
+}
+
+[data-pet-tone="peach"] {
+  --cc-pet-tone: #ffe8da;
+  --cc-pet-ground: #ffd9c2;
+}
+
+[data-pet-tone="sky"] {
+  --cc-pet-tone: #d2e7fb;
+  --cc-pet-ground: #bcdaf8;
+}
+
+[data-pet-tone="lilac"] {
+  --cc-pet-tone: #e8dffa;
+  --cc-pet-ground: #dacdf7;
+}
+
+[data-pet-tone="mint"] {
+  --cc-pet-tone: #d6efe1;
+  --cc-pet-ground: #c2e6d2;
+}
+
+[data-pet-tone="rose"] {
+  --cc-pet-tone: #fbdfe7;
+  --cc-pet-ground: #f8ccd9;
+}
+
+body.theme-dark [data-pet-tone="peach"] {
+  --cc-pet-tone: #3f322f;
+  --cc-pet-ground: #52413c;
+}
+
+body.theme-dark [data-pet-tone="sky"] {
+  --cc-pet-tone: #25394f;
+  --cc-pet-ground: #304a66;
+}
+
+body.theme-dark [data-pet-tone="lilac"] {
+  --cc-pet-tone: #33304b;
+  --cc-pet-ground: #433e62;
+}
+
+body.theme-dark [data-pet-tone="mint"] {
+  --cc-pet-tone: #273c38;
+  --cc-pet-ground: #334e48;
+}
+
+body.theme-dark [data-pet-tone="rose"] {
+  --cc-pet-tone: #41313a;
+  --cc-pet-ground: #543f4b;
+}
+
+.cc-pet-backdrop {
+  position: relative;
+  isolation: isolate;
+}
+
+/*
+ * The ground a pet stands on: a smooth hill for Motion, pixel steps for Classic.
+ * It runs past both sides, so a pet with a tail or an off-center pose still
+ * looks at home, which a circle behind it never managed.
+ */
+.cc-pet-backdrop::before {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  z-index: -1;
+  background: var(--cc-pet-ground, transparent);
+}
+
+.cc-pet-backdrop.is-motion::before {
+  width: 150%;
+  height: 76%;
+  border-radius: 50%;
+  translate: -50% 50%;
+}
+
+.cc-pet-backdrop.is-classic::before {
+  width: 100%;
+  height: 38%;
+  translate: -50% 0;
+  clip-path: polygon(
+    0% 100%, 0% 27%, 7% 27%, 7% 18%, 17% 18%, 17% 9%, 31% 9%, 31% 0%,
+    69% 0%, 69% 9%, 83% 9%, 83% 18%, 93% 18%, 93% 27%, 100% 27%, 100% 100%
+  );
+}
+
+.cc-format-badge {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  font-size: 9.5px;
+  line-height: 16px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.cc-format-badge.is-motion {
+  padding-right: 9px;
+  color: #ffffff;
+  font-style: italic;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+}
+
+.cc-format-badge.is-motion > span {
+  padding: 0 8px;
+  background: #0b60f8;
+  clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
+}
+
+/* Two racing stripes at the tag's own slant. */
+.cc-format-badge.is-motion::before,
+.cc-format-badge.is-motion::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: #0b60f8;
+  transform: skewX(-17.4deg);
+}
+
+.cc-format-badge.is-motion::before {
+  right: 7.5px;
+  width: 2.5px;
+}
+
+.cc-format-badge.is-motion::after {
+  right: 4px;
+  width: 1.5px;
+}
+
+.cc-format-badge.is-classic {
+  color: var(--cc-ink-2);
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.cc-format-badge.is-classic > span {
+  padding: 0 7px;
+  background: var(--cc-control);
+  clip-path: polygon(
+    4px 0, calc(100% - 4px) 0, calc(100% - 4px) 2px, calc(100% - 2px) 2px,
+    calc(100% - 2px) 4px, 100% 4px, 100% calc(100% - 4px), calc(100% - 2px) calc(100% - 4px),
+    calc(100% - 2px) calc(100% - 2px), calc(100% - 4px) calc(100% - 2px), calc(100% - 4px) 100%, 4px 100%,
+    4px calc(100% - 2px), 2px calc(100% - 2px), 2px calc(100% - 4px), 0 calc(100% - 4px),
+    0 4px, 2px 4px, 2px 2px, 4px 2px
+  );
+}
+
+/* On a card the tag fills the picture's corner, clear of the pet. */
+.cc-card-art > .cc-format-badge {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 2;
+}
+
+.cc-card-art > .cc-format-badge.is-motion > span {
+  padding-left: 9px;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
+}
+
+.cc-card-art > .cc-format-badge.is-classic > span {
+  padding: 0 9px;
+  background: var(--cc-ink-2);
+  color: var(--cc-surface);
+  clip-path: polygon(
+    0 0, 100% 0, 100% calc(100% - 6px), calc(100% - 3px) calc(100% - 6px),
+    calc(100% - 3px) calc(100% - 3px), calc(100% - 6px) calc(100% - 3px), calc(100% - 6px) 100%, 0 100%
+  );
+}
+
+.cc-card-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cc-card-title > .cc-card-name {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Cards with and without badges keep their footers level. */
+.cc-card-open > .cc-badges {
+  align-items: center;
+  min-height: 24px;
 }
 
 /* Keyboard focus is one crisp blue ring everywhere; components only adjust its shape. */
@@ -140,8 +339,8 @@ body.theme-dark .cc-shell {
 .cc-brand {
   display: flex;
   align-items: center;
-  gap: 11px;
-  padding: 2px 8px 20px;
+  gap: 8px;
+  padding: 2px 0 20px 6px;
 }
 
 .cc-brand-logo {
@@ -152,6 +351,8 @@ body.theme-dark .cc-shell {
 .cc-brand-text {
   display: flex;
   flex-direction: column;
+  min-width: 0;
+  white-space: nowrap;
   line-height: 1.15;
 }
 
@@ -163,6 +364,8 @@ body.theme-dark .cc-shell {
 }
 
 .cc-brand-text span {
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 12px;
   color: var(--cc-muted);
 }
@@ -256,6 +459,36 @@ body.theme-dark .cc-shell {
 .cc-nav-item.active .cc-nav-count {
   background: var(--cc-nav-active-count);
   color: var(--cc-accent-ink);
+}
+
+.cc-spin {
+  animation: cc-spin 0.8s linear infinite;
+}
+
+@keyframes cc-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cc-spin {
+    animation: none;
+  }
+}
+
+.cc-nav-badge {
+  flex: none;
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--cc-danger);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 
 .cc-nav-dot {
@@ -862,13 +1095,6 @@ body.theme-dark .cc-shell .cc-rarity-badge.is-rarity-legendary {
 }
 .cc-card.is-rarity-legendary {
   border-color: color-mix(in srgb, #d97706 46%, var(--cc-line));
-}
-
-.cc-card-rarity-corner {
-  position: absolute;
-  top: 8px;
-  left: 8px;
-  z-index: 2;
 }
 
 .cc-unlock-callout {
@@ -1544,7 +1770,7 @@ body.theme-dark .cc-segmented button.active {
   aspect-ratio: 144 / 156;
 }
 
-.cc-card.is-hidden .cc-card-art > * {
+.cc-card.is-hidden .cc-card-art > :not(.cc-format-badge) {
   opacity: 0.45;
   filter: grayscale(0.6);
 }
@@ -1556,7 +1782,6 @@ body.theme-dark .cc-segmented button.active {
 .cc-card-art.has-scene.is-motion .pet-anim-preview {
   width: 100% !important;
   height: 95% !important;
-  padding-top: 0;
 }
 
 .cc-card-art.has-scene .sprite-frame {
@@ -1635,6 +1860,7 @@ body.theme-dark .cc-segmented button.active {
   margin-top: auto;
   padding: 10px 14px;
   border-top: 1px solid var(--cc-line);
+  min-height: 46px;
 }
 
 .cc-card-remove-btn {
@@ -1739,14 +1965,6 @@ body.theme-dark .cc-segmented button.active {
   font-size: 12.5px;
 }
 
-.cc-card-art.is-motion {
-  background: var(--cc-stage-motion);
-}
-
-.cc-card-art.is-classic {
-  background: var(--cc-stage-classic);
-}
-
 @media (forced-colors: active) {
   .cc-card-art.is-motion {
     border: 2px solid Highlight;
@@ -1756,11 +1974,17 @@ body.theme-dark .cc-segmented button.active {
   }
 }
 
-.cc-card-art.is-motion .pet-preview-image-shell,
-.cc-card-art.is-motion .pet-anim-preview {
-  padding-top: 16px;
-  box-sizing: border-box;
+/* Cards without a scene leave the top corner clear for the tag and keep the feet on the ground. */
+.cc-card-art.is-motion:not(.has-scene) :is(.pet-preview-image-shell, .pet-anim-preview) {
+  height: 82% !important;
+  translate: 0 1%;
 }
+
+.cc-card-art.is-classic:not(.has-scene) .sprite-frame {
+  height: 80% !important;
+  translate: 0 4%;
+}
+
 
 .cc-size-pill {
   display: inline-flex;
@@ -2825,14 +3049,6 @@ body.theme-dark .cc-vibe-chip.is-selected {
   opacity: 0.75;
 }
 
-.cc-gallery-card .cc-card-rarity-corner {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-  max-width: calc(100% - 42px);
-}
-
 .cc-gallery-card .cc-card-foot .cc-foot-note {
   padding: 0;
   background: transparent;
@@ -3363,7 +3579,8 @@ body.theme-dark .cc-stage-pill {
 
 .cc-stage-pill.cc-stage-note {
   display: block;
-  flex: 0 1 auto;
+  /* The note gives way long before the heading does. */
+  flex: 0 100 auto;
   overflow: hidden;
   color: var(--cc-ink-2);
   font-size: 12px;
@@ -3845,7 +4062,8 @@ body.theme-dark .cc-stage-pill {
   place-items: center;
   aspect-ratio: 1.06;
   border-radius: 12px;
-  background: var(--cc-art);
+  border: 1px solid var(--cc-card-line);
+  background: var(--cc-card);
   overflow: hidden;
   transition: box-shadow 70ms ease-out;
 }

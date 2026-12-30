@@ -6,6 +6,9 @@ import type {
   ResolvedAnnouncement,
 } from "../../../updates/announcements-contract.js";
 import { PawTrail } from "../components/ui/Loading.js";
+import type { NotificationTarget } from "../feed/notification-view.js";
+import type { PetLinkTarget } from "../feed/PetLink.js";
+import type { CommunityAttention } from "../feed/use-community-attention.js";
 import type { GlobalStudioSession } from "../hooks/useGlobalStudioSession.js";
 import type { RemotePairingResult } from "../integrations/connections-types.js";
 import type { useMotionUnlocks } from "../pets/useMotionUnlocks.js";
@@ -13,7 +16,7 @@ import type { usePetsCatalogStore } from "../pets/usePetsCatalogStore.js";
 import { useAppSettings } from "../settings/AppSettingsContext.js";
 import type { OpenBuyCreditsOptions, useStudioCredits } from "../studio/use-studio-credits.js";
 import type { useStudioProjects } from "../studio/use-studio-projects.js";
-import type { useControlCenterRouter } from "./useControlCenterRouter.js";
+import type { DetailReturnTarget, useControlCenterRouter } from "./useControlCenterRouter.js";
 import type { usePromoDialogs } from "./usePromoDialogs.js";
 
 const PetDetailPage = lazy(() => import("../pets/PetDetailPage.js").then((m) => ({ default: m.PetDetailPage })));
@@ -24,6 +27,7 @@ const SettingsPage = lazy(() => import("../settings/SettingsPage.js").then((m) =
 const PluginsPage = lazy(() => import("../plugins/PluginsPage.js").then((m) => ({ default: m.PluginsPage })));
 const FeedbackPage = lazy(() => import("../feedback/FeedbackPage.js").then((m) => ({ default: m.FeedbackPage })));
 const FeedPage = lazy(() => import("../feed/FeedPage.js").then((m) => ({ default: m.FeedPage })));
+const NotificationsPage = lazy(() => import("../feed/NotificationsPage.js").then((m) => ({ default: m.NotificationsPage })));
 const StudioPage = lazy(() => import("../studio/StudioPage.js").then((m) => ({ default: m.StudioPage })));
 const AgentsPage = lazy(() => import("../integrations/index.js").then((m) => ({ default: m.AgentsPage })));
 const TeamsView = lazy(() => import("../teams/TeamsView.js").then((m) => ({ default: m.TeamsView })));
@@ -36,6 +40,7 @@ export function ControlCenterRoutes(options: {
   readonly t: (key: string, vars?: Record<string, string | number>) => string;
   readonly router: ReturnType<typeof useControlCenterRouter>;
   readonly globalSession: GlobalStudioSession;
+  readonly attention: CommunityAttention;
   readonly promo: ReturnType<typeof usePromoDialogs>;
   readonly unlocks: ReturnType<typeof useMotionUnlocks>;
   readonly pets: ReturnType<typeof usePetsCatalogStore>;
@@ -49,16 +54,13 @@ export function ControlCenterRoutes(options: {
     slot: AnnouncementActionSlot,
   ) => Promise<void>;
   readonly onTokenHandoff: (result: RemotePairingResult, endpoint: string | null) => void;
-  readonly onCommunityAttentionChange?: (attention: {
-    readonly unreadNotifications: number;
-    readonly hasUnseenEvent: boolean;
-  }) => void;
 }) {
   const {
     api,
     t,
     router,
     globalSession,
+    attention,
     promo,
     unlocks,
     pets,
@@ -68,7 +70,6 @@ export function ControlCenterRoutes(options: {
     openDeepLinkedPet,
     onAnnouncementAction,
     onTokenHandoff,
-    onCommunityAttentionChange,
   } = options;
   const { settings } = useAppSettings();
   const motionPlaybackApi = useMemo(
@@ -93,14 +94,14 @@ export function ControlCenterRoutes(options: {
           api={pets.petDetailApi}
           wardrobeApi={pets.wardrobeApiFor(selected)}
           backLabel={
-            router.petDetailReturnTarget?.backLabel
+            router.detailReturnTarget?.backLabel
             ?? (router.currentRoute === "get-pets" ? t("cc.nav.getPets") : t("cc.nav.companions"))
           }
-          onBack={router.closePetDetail}
+          onBack={router.closeDetail}
           onInstall={() => void pets.handleInstallGalleryPet(selected.id)}
           onRemove={() => void pets.act(t("pets.busy.removing"), async () => {
             await api.removePet(selected.id);
-            router.closePetDetail();
+            router.closeDetail();
           })}
           onMakePrimary={() => void pets.handleMakePrimary(selected)}
           onToggleVisible={() => void pets.handleDesktopVisibility(selected)}
@@ -208,6 +209,135 @@ export function ControlCenterRoutes(options: {
     );
   }
 
+  const feedReturnTarget: DetailReturnTarget = { route: "feed", backLabel: t("cc.nav.feed") };
+  const notificationsReturnTarget: DetailReturnTarget = {
+    route: "notifications",
+    backLabel: t("cc.nav.notifications"),
+  };
+
+  async function openCommunityPet(pet: PetLinkTarget, returnTarget: DetailReturnTarget): Promise<void> {
+    const isListed = pets.allPets.some((entry) => entry.id === pet.id || entry.communityId === pet.id);
+    if (pet.source === "community" && !isListed) {
+      const sharedPetIds = await pets.loadCommunityPets({ fresh: true });
+      if (!sharedPetIds.has(pet.id)) {
+        pets.setError(t("cc.feed.petGone"));
+        return;
+      }
+    }
+    const route = pets.installedPetIdSet.has(pet.id) ? "pets" : "get-pets";
+    const generation = router.activatePetDeepLinkState(route, pet.id, returnTarget);
+    pets.hydrateDeepLinkedPet(pet.id, generation);
+  }
+
+  function openNotificationTarget(target: Exclude<NotificationTarget, { type: "comments" }>): void {
+    switch (target.type) {
+      case "challenge":
+        router.openFeedDeepLink({ challengeSlug: target.slug, returnTarget: notificationsReturnTarget });
+        return;
+      case "creator":
+        router.openFeedDeepLink({ creatorUsername: target.username, returnTarget: notificationsReturnTarget });
+        return;
+      case "pet-vote":
+        router.openFeedDeepLink({ filter: "pet-vote" });
+        return;
+      case "pet":
+        void openCommunityPet({ source: "community", id: target.id }, notificationsReturnTarget);
+        return;
+      case "plugin":
+        router.openPluginsDeepLink({ pluginId: target.id, returnTarget: notificationsReturnTarget });
+        return;
+      case "studio":
+        router.navigateToRoute("studio");
+        return;
+      case "plugin-publishing": {
+        const query = target.pluginId ? `?plugin=${encodeURIComponent(target.pluginId)}` : "";
+        void api.openStudioWebPath(`/studio/plugins/my${query}`)
+          .catch((err: unknown) => pets.setError(String((err as Error)?.message ?? err)));
+      }
+    }
+  }
+
+  function renderNotificationsPage(): React.ReactNode {
+    return (
+      <NotificationsPage
+        api={api}
+        active={router.currentRoute === "notifications"}
+        signedIn={globalSession.signedIn}
+        viewerUsername={globalSession.session?.user?.username ?? null}
+        attention={attention}
+        onOpenPetVote={() => openNotificationTarget({ type: "pet-vote" })}
+        onOpenTarget={openNotificationTarget}
+        onSignIn={() => globalSession.openSignIn()}
+      />
+    );
+  }
+
+  function renderFeedPage(): React.ReactNode {
+    const limitedClaimMotionPets = pets.feedMotionPets.filter((pet) => {
+      const unlock = pet.unlockState;
+      return Boolean(
+        unlock
+        && !unlock.unlocked
+        && unlock.rule?.kind === "limited_claim"
+        && unlock.status === "claimable",
+      );
+    });
+    const suggestedPets = pets.feedMotionPets
+      .filter((pet) => !pet.installed)
+      .sort((left, right) => (right.stats?.downloads ?? 0) - (left.stats?.downloads ?? 0))
+      .slice(0, 3);
+    const primaryPetId = pets.defaultId || pets.companions?.primaryCompanionId || null;
+
+    return (
+      <FeedPage
+        globalSession={globalSession}
+        deepLink={router.feedDeepLink}
+        onConsumeDeepLink={() => router.setFeedDeepLink(null)}
+        announcementSnapshot={promo.announcementSnapshot}
+        updateStatus={promo.updateStatus}
+        limitedDrops={limitedClaimMotionPets}
+        suggestedPets={suggestedPets}
+        installedPetIds={pets.installedPetIdSet}
+        installedPluginIds={pets.installedPluginIds}
+        composerPetOptions={pets.composerPets}
+        primaryPetId={primaryPetId}
+        installProgress={pets.installProgress}
+        petInstallBusy={!!pets.busy}
+        onRefreshAnnouncements={promo.handleRefreshAnnouncements}
+        onMarkAnnouncementsSeen={promo.handleMarkAnnouncementsFeedSeen}
+        onAnnouncementAction={onAnnouncementAction}
+        onOpenUpdate={promo.handleOpenUpdateModal}
+        onInstallCatalogPet={(petId) => void pets.act(t("pets.busy.installing"), () => api.installPet(petId))}
+        onClaimCatalogPet={unlocks.handleClaimMotionUnlock}
+        claimingTargetKey={unlocks.claimingTargetKey}
+        active={router.currentRoute === "feed"}
+        returnTo={router.detailReturnTarget
+          ? { label: router.detailReturnTarget.backLabel, onReturn: router.closeDetail }
+          : null}
+        onOpenPet={(pet) => void openCommunityPet(pet, feedReturnTarget)}
+        onOpenPlugin={(pluginId) => router.openPluginsDeepLink({ pluginId, returnTarget: feedReturnTarget })}
+        onBrowseAllPets={() => router.navigateToRoute("get-pets")}
+        onCreatePet={() => router.openStudioDeepLink({ create: true })}
+        onOpenFeedbackPets={() => {
+          router.setFeedbackDeepLink({ category: "pet", compose: true });
+          router.navigateToRoute("feedback");
+        }}
+        onInstallPlugin={async (pluginId) => {
+          const result = await api.installCatalogPlugin(pluginId);
+          if (result.ok) {
+            const nextIds = new Set(result.snapshot.plugins.map((plugin) => plugin.id));
+            pets.setInstalledPluginIds(nextIds);
+            return { ok: true as const, installed: nextIds.has(pluginId) };
+          }
+          return { ok: false as const, error: result.error };
+        }}
+        onRefreshPetsState={async () => {
+          await pets.loadPetsData();
+        }}
+      />
+    );
+  }
+
   function renderPage(): React.ReactNode {
     if (router.petsRouteActive) return renderPetsPage();
     if (router.currentRoute === "assistant") {
@@ -236,6 +366,9 @@ export function ControlCenterRoutes(options: {
           api={api}
           deepLink={router.pluginsDeepLink}
           onDeepLinkHandled={() => router.setPluginsDeepLink(null)}
+          returnTo={router.detailReturnTarget
+            ? { label: router.detailReturnTarget.backLabel, onReturn: router.closeDetail }
+            : null}
           onRequestPlugin={() => {
             router.setFeedbackDeepLink({ category: "plugin", compose: true });
             router.navigateToRoute("feedback");
@@ -251,16 +384,18 @@ export function ControlCenterRoutes(options: {
           api={api}
           signedIn={globalSession.signedIn}
           sessionLoaded={globalSession.sessionLoaded}
-          balance={credits.balance}
+          balance={credits.loaded && !credits.creditsError ? credits.balance : null}
           costs={credits.costs}
           creditsError={credits.creditsError}
           lastBillingEvent={credits.lastBillingEvent}
           projects={studioProjects.projects}
-          installedPetIds={pets.installedPetIdSet}
-          loadingProjects={studioProjects.loading}
+          projectsSettled={studioProjects.settled}
           projectsError={studioProjects.error}
+          openProjectId={studioProjects.openProjectId}
+          installedPetIds={pets.installedPetIdSet}
           deepLink={router.studioDeepLink}
           onClearDeepLink={() => router.setStudioDeepLink(null)}
+          onOpenProject={studioProjects.setOpenProjectId}
           onRefreshProjects={studioProjects.refreshProjects}
           onRetryCredits={() => void credits.refreshCredits()}
           onDismissBillingEvent={credits.dismissBillingEvent}
@@ -287,61 +422,6 @@ export function ControlCenterRoutes(options: {
           signedIn={globalSession.signedIn}
           deepLink={router.feedbackDeepLink}
           onConsumeDeepLink={() => router.setFeedbackDeepLink(null)}
-        />
-      );
-    }
-    if (router.currentRoute === "feed") {
-      const limitedClaimMotionPets = pets.feedMotionPets.filter((pet) => {
-        const unlock = pet.unlockState;
-        return Boolean(
-          unlock
-          && !unlock.unlocked
-          && unlock.rule?.kind === "limited_claim"
-          && unlock.status === "claimable",
-        );
-      });
-      const primaryPetId = pets.defaultId || pets.companions?.primaryCompanionId || null;
-
-      return (
-        <FeedPage
-          globalSession={globalSession}
-          deepLink={router.feedDeepLink}
-          onConsumeDeepLink={() => router.setFeedDeepLink(null)}
-          announcementSnapshot={promo.announcementSnapshot}
-          updateStatus={promo.updateStatus}
-          motionPets={limitedClaimMotionPets}
-          installedPetIds={pets.installedPetIdSet}
-          installedPluginIds={pets.installedPluginIds}
-          composerPetOptions={pets.composerPets}
-          primaryPetId={primaryPetId}
-          installProgress={pets.installProgress}
-          petInstallBusy={!!pets.busy}
-          onRefreshAnnouncements={promo.handleRefreshAnnouncements}
-          onMarkAnnouncementsSeen={promo.handleMarkAnnouncementsFeedSeen}
-          onAnnouncementAction={onAnnouncementAction}
-          onOpenUpdate={promo.handleOpenUpdateModal}
-          onInstallCatalogPet={(petId) => void pets.act(t("pets.busy.installing"), () => api.installPet(petId))}
-          onClaimCatalogPet={unlocks.handleClaimMotionUnlock}
-          claimingTargetKey={unlocks.claimingTargetKey}
-          onOpenPet={(petId) => openDeepLinkedPet(pets.installedPetIdSet.has(petId) ? "pets" : "get-pets", petId)}
-          onBrowseAllPets={() => router.navigateToRoute("get-pets")}
-          onOpenFeedbackPets={() => {
-            router.setFeedbackDeepLink({ category: "pet", compose: true });
-            router.navigateToRoute("feedback");
-          }}
-          onCommunityAttentionChange={onCommunityAttentionChange}
-          onInstallPlugin={async (pluginId) => {
-            const result = await api.installCatalogPlugin(pluginId);
-            if (result.ok) {
-              const nextIds = new Set(result.snapshot.plugins.map((plugin) => plugin.id));
-              pets.setInstalledPluginIds(nextIds);
-              return { ok: true as const, installed: nextIds.has(pluginId) };
-            }
-            return { ok: false as const, error: result.error };
-          }}
-          onRefreshPetsState={async () => {
-            await pets.loadPetsData();
-          }}
         />
       );
     }
@@ -373,9 +453,19 @@ export function ControlCenterRoutes(options: {
     );
   }
 
+  // A page opened from Community or Notifications comes back to the same place there,
+  // so the opener stays mounted, hidden, while that page is open.
+  const feedActive = router.currentRoute === "feed";
+  const notificationsActive = router.currentRoute === "notifications";
+  const openerRoute = router.detailReturnTarget?.route;
+  const keepsFeed = feedActive || openerRoute === "feed";
+  const keepsNotifications = notificationsActive || openerRoute === "notifications";
+
   return (
     <Suspense fallback={<div className="cc-page-loading"><PawTrail /></div>}>
-      {renderPage()}
+      {keepsFeed && <div hidden={!feedActive}>{renderFeedPage()}</div>}
+      {keepsNotifications && <div hidden={!notificationsActive}>{renderNotificationsPage()}</div>}
+      {!feedActive && !notificationsActive && renderPage()}
     </Suspense>
   );
 }

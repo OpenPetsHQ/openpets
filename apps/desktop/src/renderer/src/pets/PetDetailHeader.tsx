@@ -1,14 +1,12 @@
 import React from "react";
 import {
   IconCheck,
-  IconCirclePlay,
   IconCoins,
   IconCrown,
   IconDownload,
   IconGift,
   IconHeart,
   IconHeartFilled,
-  IconLayoutGrid,
   IconPaw,
   IconPencil,
   IconTrash,
@@ -31,6 +29,7 @@ import { PetCreatorCredit } from "./PetCreatorCredit.js";
 import type { PetDetailPet, PetDetailTranslate } from "./pet-detail-types.js";
 import { PetRatingButton } from "./PetRatingButton.js";
 import type { RatePet } from "./PetRatingPanel.js";
+import { PetFormatBadge } from "./PetFormatBadge.js";
 import type { PetWardrobeSnapshot } from "./wardrobe-state.js";
 
 /** Hero header for PetDetailPage: avatar, inline rename, badges, rating, favorite toggle, desktop visibility, and install/remove actions. */
@@ -44,12 +43,11 @@ export function PetDetailHeader({
   isPrimary,
   isMotion,
   petLocked,
-  canRemoveInHeader,
+  canRemove,
   provenanceLine,
   busy,
   renaming,
   nameDraft,
-  confirmingRemove,
   claimingTargetKey = null,
   installProgress,
   unlockHandlers,
@@ -61,8 +59,7 @@ export function PetDetailHeader({
   onOpenCreator,
   onRate,
   onToggleVisible,
-  onSetConfirmingRemove,
-  onRemove,
+  onRequestRemove,
   onInstall,
   t,
 }: {
@@ -75,12 +72,11 @@ export function PetDetailHeader({
   readonly isPrimary: boolean;
   readonly isMotion: boolean;
   readonly petLocked: boolean;
-  readonly canRemoveInHeader: boolean;
+  readonly canRemove: boolean;
   readonly provenanceLine: string | null;
   readonly busy: boolean;
   readonly renaming: boolean;
   readonly nameDraft: string;
-  readonly confirmingRemove: boolean;
   readonly claimingTargetKey?: string | null;
   readonly installProgress?: PetInstallProgress | null;
   readonly unlockHandlers?: MotionUnlockActionHandlers;
@@ -93,8 +89,7 @@ export function PetDetailHeader({
   /** Only for pets that can be rated from here; gallery pets are rated in their About panel. */
   readonly onRate?: RatePet;
   readonly onToggleVisible: () => void;
-  readonly onSetConfirmingRemove: (value: boolean) => void;
-  readonly onRemove: () => void;
+  readonly onRequestRemove: () => void;
   readonly onInstall: () => void;
   readonly t: PetDetailTranslate;
 }) {
@@ -192,10 +187,7 @@ export function PetDetailHeader({
               {pet.displayName}
             </span>
           )}
-          <span className={`cc-pet-meta-item ${isMotion ? "is-motion" : ""}`}>
-            {isMotion ? <IconCirclePlay /> : <IconLayoutGrid />}
-            {isMotion ? t("pets.badge.motion") : t("pets.badge.classic")}
-          </span>
+          <span className="cc-pet-meta-item"><PetFormatBadge isMotion={isMotion} /></span>
           {usable && provenanceLine && (
             <span className="cc-pet-meta-item">{provenanceLine}</span>
           )}
@@ -238,36 +230,17 @@ export function PetDetailHeader({
           />
         </label>
       )}
-      {canRemoveInHeader && (
-        confirmingRemove ? (
-          <div className="cc-inline">
-            <Button
-              variant="danger"
-              size="compact"
-              disabled={busy}
-              onClick={() => {
-                onSetConfirmingRemove(false);
-                onRemove();
-              }}
-            >
-              {t("cc.pet.behavior.removeConfirm", { name })}
-            </Button>
-            <Button variant="secondary" size="compact" disabled={busy} onClick={() => onSetConfirmingRemove(false)}>
-              {t("common.cancel")}
-            </Button>
-          </div>
-        ) : (
-          <button
-            type="button"
-            className="cc-pet-remove-btn"
-            aria-label={t("cc.pet.behavior.removeName", { name })}
-            title={t("cc.pet.behavior.removeName", { name })}
-            disabled={busy}
-            onClick={() => onSetConfirmingRemove(true)}
-          >
-            <IconTrash />
-          </button>
-        )
+      {canRemove && (
+        <button
+          type="button"
+          className="cc-pet-remove-btn"
+          aria-label={t("cc.pet.behavior.removeName", { name })}
+          title={t("cc.pet.behavior.removeName", { name })}
+          disabled={busy}
+          onClick={onRequestRemove}
+        >
+          <IconTrash />
+        </button>
       )}
       {!pet.installed && (pet.sourceKind === "catalog" || pet.sourceKind === "community") && (
         petLocked && pet.unlockState ? (

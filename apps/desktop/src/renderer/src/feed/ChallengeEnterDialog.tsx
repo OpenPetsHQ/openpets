@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useState } from "react";
-import { IconCamera, IconExternalLink, IconPhotoPlus, IconSend, IconTrophy, IconX } from "@tabler/icons-react";
+import { IconCamera, IconCheck, IconPhotoPlus, IconPlus, IconQuote, IconTrophy, IconX } from "@tabler/icons-react";
 
 import type { ControlCenterApi } from "../../../ipc/control-center-ipc-contract.js";
 import type { StagedFeedImageSummary } from "../../../control-center/control-center-feed-ipc.js";
@@ -12,7 +12,23 @@ import {
 import { AccessibleDialog } from "../components/ui/AccessibleDialog.js";
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n.js";
-import { PageNotice, Select } from "../shell/page-kit.js";
+import { safeStudioMediaUrl } from "../components/PetSprite.js";
+import { PageNotice } from "../shell/page-kit.js";
+import { resolveChallengeArt } from "./challenge-art.js";
+import { prizeText } from "./ChallengePoster.js";
+import { SharedPetPicture } from "./EntryTile.js";
+import { MomentPetPicture } from "./MomentPetPicture.js";
+
+function MomentPicture({ moment }: { readonly moment: FeedMoment }) {
+  const photoUrl = safeStudioMediaUrl(moment.images[0]?.url);
+  if (photoUrl) {
+    return <img src={photoUrl} alt="" loading="lazy" />;
+  }
+  const [taggedPet] = moment.pets;
+  return taggedPet
+    ? <MomentPetPicture pet={taggedPet} size="detail" />
+    : <IconQuote size={30} aria-hidden="true" />;
+}
 
 export function ChallengeEnterDialog({
   isOpen,
@@ -21,6 +37,7 @@ export function ChallengeEnterDialog({
   myUsername,
   onClose,
   onEntered,
+  onCreatePet,
   onOpenPostAndEnter,
   onRequireSignIn,
 }: {
@@ -30,6 +47,7 @@ export function ChallengeEnterDialog({
   readonly myUsername: string | null;
   readonly onClose: () => void;
   readonly onEntered: (slug: string, message: string) => void;
+  readonly onCreatePet: () => void;
   readonly onOpenPostAndEnter: (slug: string, title: string) => void;
   readonly onRequireSignIn: (reason: string) => void;
 }) {
@@ -157,16 +175,20 @@ export function ChallengeEnterDialog({
     ...(allowsMoment
       ? ownMoments.map((moment) => ({
           value: `moment:${moment.id}`,
-          label: moment.caption.slice(0, 60) || t("cc.feed.challenges.untitledMoment"),
+          label: moment.caption.trim() || t("cc.feed.challenges.untitledMoment"),
+          picture: <MomentPicture moment={moment} />,
         }))
       : []),
     ...(allowsPet
       ? ownPets.map((pet) => ({
           value: `pet:${pet.id}`,
           label: pet.name,
+          picture: <SharedPetPicture pet={pet} />,
         }))
       : []),
   ];
+  const art = resolveChallengeArt(challenge);
+  const prize = prizeText(challenge, t);
 
   return (
     <AccessibleDialog
@@ -176,15 +198,14 @@ export function ChallengeEnterDialog({
       isBusy={submitting}
       className="cc-feed-dialog cc-feed-composer-modal"
     >
-      <div className="cc-feed-dialog-header">
+      <div className={`cc-enter-head ${art.toneClass}`}>
         <div>
-          <h2 id={titleId} className="cc-feed-dialog-title">
-            {isPhoto ? t("cc.feed.challenges.photoContestTitle") : t("cc.feed.challenges.enterTitle", { title: challenge.title })}
-          </h2>
-          <p className="cc-feed-dialog-subtitle">
-            {isPhoto ? t("cc.feed.challenges.photoContestSubtitle") : t("cc.feed.challenges.enterSubtitle")}
-          </p>
+          <h2 id={titleId}>{t("cc.feed.challenges.enterTitle", { title: challenge.title })}</h2>
+          {prize
+            ? <p>{t("cc.feed.challenges.youWin")} <strong>{prize}</strong></p>
+            : <p>{challenge.tagline || t("cc.feed.challenges.enterSubtitle")}</p>}
         </div>
+        <img src={art.imageUrl} alt="" className={`is-${art.kind}`} />
         <button type="button" className="cc-feed-icon-btn" aria-label={t("cc.feed.close")} onClick={onClose}>
           <IconX size={18} />
         </button>
@@ -242,34 +263,37 @@ export function ChallengeEnterDialog({
         <form className="cc-feed-dialog-body cc-feed-composer-form" onSubmit={(event) => void handleEnterExisting(event)}>
           {error && <PageNotice tone="error">{error}</PageNotice>}
 
-          {allowsMoment && (
-            <div className="cc-challenge-quick-enter">
-              <Button
-                type="button"
-                variant="primary"
-                size="compact"
-                icon={<IconSend size={14} />}
-                onClick={() => {
-                  onClose();
-                  onOpenPostAndEnter(challenge.slug, challenge.title);
-                }}
-              >
-                {t("cc.feed.challenges.postNewMomentAndEnter")}
-              </Button>
-            </div>
-          )}
-
           {loadingOptions ? (
             <p className="cc-feed-muted">{t("cc.feed.loading")}</p>
-          ) : existingOptions.length > 0 ? (
-            <div className="cc-edit-field">
-              <span>{t("cc.feed.challenges.pickExisting")}</span>
-              <Select<string>
-                label={t("cc.feed.challenges.pickExisting")}
-                value={selectedId}
-                options={existingOptions}
-                onChange={setSelectedId}
-              />
+          ) : allowsMoment || existingOptions.length > 0 ? (
+            <div className="cc-enter-choices" role="radiogroup" aria-label={t("cc.feed.challenges.enterSubtitle")}>
+              {allowsMoment && (
+                <button
+                  type="button"
+                  className="cc-enter-choice is-new"
+                  onClick={() => {
+                    onClose();
+                    onOpenPostAndEnter(challenge.slug, challenge.title);
+                  }}
+                >
+                  <span className="cc-enter-choice-art"><IconPlus size={30} aria-hidden="true" /></span>
+                  <strong>{t("cc.feed.challenges.postNewMomentAndEnter")}</strong>
+                </button>
+              )}
+              {existingOptions.map((option) => (
+                <label key={option.value} className="cc-enter-choice">
+                  <input
+                    type="radio"
+                    name="challenge-entry"
+                    value={option.value}
+                    checked={selectedId === option.value}
+                    onChange={() => setSelectedId(option.value)}
+                  />
+                  <span className="cc-enter-choice-art">{option.picture}</span>
+                  <strong>{option.label}</strong>
+                  <span className="cc-enter-choice-check" aria-hidden="true"><IconCheck size={14} /></span>
+                </label>
+              ))}
             </div>
           ) : allowsPet && !allowsMoment ? (
             <div className="cc-challenges-empty">
@@ -279,8 +303,11 @@ export function ChallengeEnterDialog({
                 type="button"
                 variant="secondary"
                 size="compact"
-                icon={<IconExternalLink size={14} />}
-                onClick={() => void api.openStudioWebPath?.("/studio")}
+                icon={<IconPlus size={14} />}
+                onClick={() => {
+                  onClose();
+                  onCreatePet();
+                }}
               >
                 {t("cc.feed.createInStudio")}
               </Button>

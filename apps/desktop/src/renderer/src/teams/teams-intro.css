@@ -1,0 +1,638 @@
+/*
+ * Teams before joining one: the pitch, a check-in to try and the request form.
+ * Layouts follow the width of the page itself, which is narrower than the
+ * window by the sidebar.
+ */
+
+.cc-teams-intro {
+  container: teams-intro / inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 40px;
+}
+
+.cc-teams-intro :is(h1, h2, h3, p, ul) {
+  margin: 0;
+}
+
+.cc-teams-intro ul {
+  padding: 0;
+  list-style: none;
+}
+
+.cc-teams-intro h2 {
+  color: var(--cc-ink);
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+.cc-teams-intro p {
+  color: var(--cc-ink-2);
+  font-size: 13.5px;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+.cc-teams-section {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.cc-teams-section-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* Opening: the desk in the picture stands on the bottom edge of the panel. */
+
+.cc-teams-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  align-items: end;
+  gap: 20px;
+  overflow: hidden;
+  padding: 32px 28px 0 36px;
+  border-radius: 22px;
+  background: var(--cc-stage);
+}
+
+.cc-teams-hero-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  align-self: center;
+  gap: 14px;
+  padding-bottom: 32px;
+}
+
+.cc-teams-hero h1 {
+  color: var(--cc-ink);
+  font-size: 32px;
+  font-weight: 750;
+  line-height: 1.1;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+
+.cc-teams-hero p {
+  font-size: 14.5px;
+  line-height: 1.55;
+}
+
+.cc-teams-hero small {
+  color: var(--cc-ink-2);
+  font-size: 12.5px;
+}
+
+.cc-teams-hero img {
+  display: block;
+  width: 100%;
+  height: auto;
+  user-select: none;
+}
+
+.cc-shell .cc-teams-hero .btn,
+.cc-shell .cc-teams-closing .btn {
+  min-height: 40px;
+  padding: 0 18px;
+  font-size: 14px;
+}
+
+/*
+ * One check-in from both sides, in one picture: a teammate's desk with the pet
+ * that asks, and the lead's dashboard as a window next to it.
+ */
+
+.cc-teams-demo {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+  gap: 28px;
+  overflow: hidden;
+  padding: 24px 28px 0;
+  border-radius: 22px;
+}
+
+.cc-teams-demo-scene {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 100%;
+  user-select: none;
+}
+
+.cc-teams-desk,
+.cc-teams-dashboard {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  min-width: 0;
+}
+
+.cc-teams-ask {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--cc-card);
+}
+
+/* The card points at the pet that asks. */
+.cc-teams-ask::after {
+  content: "";
+  position: absolute;
+  bottom: -9px;
+  left: 50%;
+  width: 20px;
+  height: 10px;
+  background: var(--cc-card);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  translate: -50% 0;
+}
+
+.cc-teams-ask strong {
+  color: var(--cc-ink);
+  font-size: 15px;
+}
+
+.cc-teams-feelings {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.cc-teams-feeling,
+.cc-teams-entry {
+  --tone: var(--cc-accent-ink);
+}
+
+:is(.cc-teams-feeling, .cc-teams-entry).tone-green {
+  --tone: var(--cc-ok);
+}
+
+:is(.cc-teams-feeling, .cc-teams-entry).tone-amber {
+  --tone: #b45309;
+}
+
+:is(.cc-teams-feeling, .cc-teams-entry).tone-orange {
+  --tone: #c2410c;
+}
+
+:is(.cc-teams-feeling, .cc-teams-entry).tone-rose {
+  --tone: var(--cc-danger);
+}
+
+body.theme-dark :is(.cc-teams-feeling, .cc-teams-entry).tone-amber {
+  --tone: #fbbf24;
+}
+
+body.theme-dark :is(.cc-teams-feeling, .cc-teams-entry).tone-orange {
+  --tone: #fb923c;
+}
+
+.cc-teams-feeling {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 10px 1px;
+  border: 1px solid var(--cc-card-line);
+  border-radius: 12px;
+  background: var(--cc-card);
+  color: var(--cc-ink-2);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.cc-teams-feeling:hover {
+  border-color: var(--tone);
+}
+
+.cc-teams-feeling[aria-pressed="true"] {
+  border-color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 12%, var(--cc-card));
+  color: var(--cc-ink);
+}
+
+.cc-teams-feeling svg {
+  flex: none;
+  color: var(--tone);
+}
+
+.cc-teams-ask .cc-teams-ask-note {
+  padding: 9px 12px;
+  border: 1px solid var(--cc-field-line);
+  border-radius: 10px;
+  background: var(--cc-field);
+  color: var(--cc-ink);
+  font-size: 13px;
+}
+
+/* A real team pet, standing on the desk: six frames side by side. */
+.cc-teams-desk-pet {
+  position: relative;
+  align-self: center;
+  width: 156px;
+  height: 169px;
+  margin-bottom: 18px;
+}
+
+.cc-teams-desk-pet::before {
+  content: "";
+  position: absolute;
+  right: 8%;
+  bottom: -6%;
+  left: 8%;
+  height: 16%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, var(--cc-scene-contact) 0%, transparent 70%);
+}
+
+.cc-teams-desk-pet::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: url("/teams/desk-pet.webp") 0 0 / 600% 100% no-repeat;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .cc-teams-desk-pet::after {
+    animation: cc-teams-pet-idle 1.65s steps(6, jump-none) infinite;
+  }
+
+  .cc-teams-entry.is-live {
+    animation: cc-teams-entry-in 260ms ease-out;
+  }
+}
+
+@keyframes cc-teams-pet-idle {
+  to {
+    background-position-x: 100%;
+  }
+}
+
+@keyframes cc-teams-entry-in {
+  from {
+    opacity: 0;
+    transform: translateX(-14px);
+  }
+}
+
+.cc-teams-window {
+  width: 100%;
+  overflow: hidden;
+  border: 1px solid var(--cc-overlay-line);
+  border-radius: 14px;
+  background: var(--cc-card);
+}
+
+.cc-teams-window-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--cc-line);
+  background: var(--cc-surface-2);
+}
+
+.cc-teams-window-bar i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--cc-line-strong);
+}
+
+.cc-teams-window-bar span {
+  margin-left: 8px;
+  color: var(--cc-ink-2);
+  font-size: 12.5px;
+  font-weight: 650;
+}
+
+.cc-teams-window ul {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+}
+
+.cc-teams-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--cc-card-line);
+  border-radius: 12px;
+}
+
+.cc-teams-entry.is-live {
+  border-color: color-mix(in srgb, var(--tone) 45%, var(--cc-card));
+  background: color-mix(in srgb, var(--tone) 7%, var(--cc-card));
+}
+
+.cc-teams-entry-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.cc-teams-entry-head > div {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.cc-teams-entry-head strong {
+  color: var(--cc-ink);
+  font-size: 14px;
+  line-height: 1.25;
+}
+
+.cc-teams-entry-head small {
+  color: var(--cc-muted);
+  font-size: 12px;
+}
+
+.cc-teams-entry-head .cc-checkin-badge {
+  flex: none;
+}
+
+.cc-teams-avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--cc-accent);
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.cc-teams-entry p {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--cc-ink);
+}
+
+.cc-teams-entry p svg {
+  flex: none;
+  color: var(--cc-muted);
+}
+
+.cc-teams-demo-notes {
+  display: grid;
+  grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+  gap: 6px 28px;
+}
+
+.cc-teams-demo-notes p {
+  color: var(--cc-muted);
+  font-size: 12.5px;
+}
+
+/* Nudges */
+
+.cc-teams-nudges {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.cc-teams-nudges li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 8px 14px;
+  border: 1px solid var(--cc-card-line);
+  border-radius: 16px;
+  background: var(--cc-card);
+  text-align: center;
+}
+
+.cc-teams-nudges img {
+  width: 100%;
+  height: 104px;
+  object-fit: contain;
+}
+
+.cc-teams-nudges strong {
+  color: var(--cc-ink);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+/* The company's own mascot, and what a workplace wants to know first. */
+
+.cc-teams-company {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 36px;
+}
+
+.cc-teams-mascot {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 24px;
+  border-radius: 18px;
+  background: var(--cc-stage);
+}
+
+.cc-teams-mascot img {
+  align-self: center;
+  width: auto;
+  max-width: 100%;
+  height: 190px;
+  object-fit: contain;
+}
+
+.cc-teams-mascot > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cc-teams-promises {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.cc-teams-promises li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 14px;
+}
+
+.cc-teams-promises strong {
+  color: var(--cc-ink);
+  font-size: 14.5px;
+}
+
+.cc-teams-promises p {
+  margin-top: 2px;
+}
+
+/* Closing call to action, then the way in for people who were invited. */
+
+.cc-teams-closing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 28px 32px;
+  border-radius: 18px;
+  background: var(--cc-stage);
+}
+
+.cc-teams-closing > div:first-child {
+  display: flex;
+  flex: 1 1 280px;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cc-teams-closing-actions {
+  /* The panel is tinted, so its quiet button uses the fill made for tinted panels. */
+  --cc-control: var(--cc-control-on-tint);
+  --cc-control-hover: var(--cc-control-on-tint-hover);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.cc-teams-invited {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  margin-top: -16px;
+  padding: 0 4px;
+  color: var(--cc-muted);
+}
+
+.cc-teams-invited > div {
+  flex: 1 1 260px;
+}
+
+.cc-teams-invited > svg {
+  flex: none;
+}
+
+.cc-teams-invited strong {
+  color: var(--cc-ink);
+  font-size: 13.5px;
+}
+
+.cc-teams-invited p {
+  color: var(--cc-muted);
+  font-size: 12.5px;
+}
+
+/* Request form */
+
+dialog.cc-modal.cc-teams-request {
+  --cc-modal-width: min(500px, calc(100vw - 3rem));
+}
+
+.cc-teams-request-form {
+  gap: 16px;
+}
+
+.cc-teams-request-form .cc-input:not(.cc-textarea) {
+  height: 38px;
+}
+
+.cc-teams-request-form .cc-segmented {
+  display: flex;
+}
+
+.cc-teams-request-form .cc-segmented button {
+  flex: 1;
+  height: 32px;
+  padding: 0 6px;
+  white-space: nowrap;
+}
+
+.cc-shell .cc-teams-request-form .btn {
+  min-height: 40px;
+}
+
+.cc-teams-sent {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  text-align: center;
+}
+
+.cc-teams-sent img {
+  width: auto;
+  height: 160px;
+}
+
+.cc-teams-sent p {
+  max-width: 38ch;
+  margin: 0 0 6px;
+  color: var(--cc-ink-2);
+  font-size: 13.5px;
+  overflow-wrap: anywhere;
+}
+
+@container teams-intro (max-width: 720px) {
+  .cc-teams-hero {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    padding: 28px 28px 0;
+  }
+
+  .cc-teams-hero img {
+    max-width: 440px;
+    margin: 0 auto;
+  }
+
+  .cc-teams-demo,
+  .cc-teams-demo-notes,
+  .cc-teams-company {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cc-teams-company {
+    gap: 24px;
+  }
+
+  /* Stacked, the answer comes first and the pet stands at the foot of the picture. */
+  .cc-teams-dashboard {
+    padding-bottom: 28px;
+  }
+
+  .cc-teams-nudges {
+    grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  }
+}

@@ -36,6 +36,8 @@ export type PluginDetailPageProps = {
   readonly onOpenExternal: (pluginId?: string) => void;
   readonly onMessage: (message: string) => void;
   readonly onError: (message: string) => void;
+  /** Replaces the default "back to the list" text when another page opened this one. */
+  readonly backLabel?: string;
   readonly onBack: () => void;
   readonly onUninstalled: () => void;
 };
@@ -62,6 +64,7 @@ export function PluginDetailPage({
   onOpenExternal,
   onMessage,
   onError,
+  backLabel: returnLabel,
   onBack,
   onUninstalled,
 }: PluginDetailPageProps): React.ReactElement {
@@ -140,7 +143,8 @@ export function PluginDetailPage({
     : detail.marketplaceDetail?.description ?? "";
   const effectiveReadme = installedPlugin?.readme || detail.marketplaceDetail?.readme || "";
   const statusReason = installedPlugin?.brokenReason || installedPlugin?.catalogStatusReason;
-  const backLabel = origin === "browse" ? t("cc.plugins.detail.backBrowse") : t("cc.plugins.detail.back");
+  const listLabel = origin === "browse" ? t("cc.plugins.detail.backBrowse") : t("cc.plugins.detail.back");
+  const backLabel = returnLabel ?? listLabel;
 
   async function pickSound(key: string) {
     if (!installedPlugin) return;

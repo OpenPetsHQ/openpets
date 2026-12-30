@@ -105,7 +105,7 @@ export function FeedCommentsDialog({
   readonly onAddComment: (kind: StudioCommentTargetKind, id: string, body: string) => Promise<StudioResult<StudioComment>>;
   readonly onDeleteComment: (commentId: string) => Promise<StudioResult<{ readonly ok: true }>>;
   readonly onRequireSignIn: (reason: string) => void;
-  readonly onThreadUpdated: (kind: StudioCommentTargetKind, id: string, thread: StudioCommentThread) => void;
+  readonly onThreadUpdated?: (kind: StudioCommentTargetKind, id: string, thread: StudioCommentThread) => void;
   readonly onOpenCreator?: (username: string) => void;
 }) {
   const { t } = useI18n();
@@ -142,7 +142,7 @@ export function FeedCommentsDialog({
       return;
     }
     setThread(result.data);
-    onThreadUpdatedRef.current(kind, id, result.data);
+    onThreadUpdatedRef.current?.(kind, id, result.data);
   }, []);
 
   useEffect(() => {

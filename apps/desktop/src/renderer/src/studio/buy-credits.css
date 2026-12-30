@@ -1,0 +1,387 @@
+/*
+ * Buying credits: the pack picker, checkout states and purchase history, and the
+ * unlock confirmation that shares its frame.
+ */
+
+/* Shared coin */
+
+.cc-coin-icon {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+  vertical-align: middle;
+  flex-shrink: 0;
+  user-select: none;
+}
+
+.cc-coin-icon.is-lg {
+  width: 18px;
+  height: 18px;
+}
+
+.cc-coin-icon.is-sm {
+  width: 14px;
+  height: 14px;
+}
+
+/* Studio Modal Shell & Illustrated Modal Hero */
+
+.cc-studio-modal {
+  --cc-modal-width: min(640px, calc(100vw - 3rem));
+  max-height: calc(100vh - 3.5rem);
+  overflow-y: auto;
+  padding: 0 22px 22px;
+  gap: 14px;
+}
+
+.cc-studio-modal.is-compact {
+  --cc-modal-width: min(460px, calc(100vw - 3rem));
+}
+
+.cc-studio-modal.is-wide {
+  --cc-modal-width: min(660px, calc(100vw - 3rem));
+}
+
+.cc-studio-modal-hero {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 0 -22px;
+  padding: 18px 48px 16px 22px;
+  background: var(--cc-stage);
+  border-bottom: 1px solid var(--cc-line);
+}
+
+.cc-studio-modal-hero.is-warm {
+  background: #fdf4d8;
+}
+
+body.theme-dark .cc-studio-modal-hero.is-warm {
+  background: #332b22;
+}
+
+.cc-studio-modal-hero-art {
+  position: relative;
+  width: 72px;
+  height: 64px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.cc-studio-modal-hero-art.is-sm {
+  width: 64px;
+  height: 58px;
+}
+
+.cc-studio-modal-hero-art img {
+  position: relative;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  user-select: none;
+}
+
+.cc-studio-modal-hero-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.cc-studio-modal-hero-copy h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--cc-ink);
+  letter-spacing: -0.01em;
+}
+
+.cc-studio-modal-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+}
+
+.cc-studio-modal-intro {
+  margin: 0;
+  color: var(--cc-ink-2);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+/* Status & feedback callouts */
+
+.cc-studio-callout {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 13px;
+  border-radius: var(--cc-radius-sm);
+  border: 1px solid var(--cc-line-strong);
+  background: var(--cc-surface-2);
+  color: var(--cc-ink);
+  font-size: 13px;
+}
+
+.cc-studio-callout > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.cc-studio-callout.is-success {
+  border-color: color-mix(in srgb, var(--cc-ok) 38%, transparent);
+  background: color-mix(in srgb, var(--cc-ok) 10%, var(--cc-surface));
+}
+
+.cc-studio-callout.is-error {
+  border-color: color-mix(in srgb, var(--cc-danger) 38%, transparent);
+  background: var(--cc-danger-soft);
+}
+
+/* Credit Packs Grid (Buy Credits Dialog) */
+
+.cc-credit-pack-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  padding-top: 8px;
+}
+
+@media (max-width: 540px) {
+  .cc-credit-pack-grid {
+    grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  }
+}
+
+.cc-credit-pack {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 4px;
+  padding: 20px 12px 15px;
+  border-radius: var(--cc-radius);
+  border: 1.5px solid var(--cc-line-strong);
+  background: var(--cc-surface);
+  color: var(--cc-ink);
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.cc-credit-pack:hover {
+  border-color: var(--cc-accent-line);
+  background: color-mix(in srgb, var(--cc-accent-soft) 35%, var(--cc-surface));
+}
+
+.cc-credit-pack.is-selected {
+  border-color: var(--cc-accent);
+  border-width: 2px;
+  padding: 19.5px 11.5px 14.5px;
+  background: var(--cc-accent-soft);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .cc-credit-pack {
+    transition:
+      border-color 140ms ease,
+      background-color 140ms ease,
+      transform 140ms ease;
+  }
+
+  .cc-credit-pack:hover {
+    transform: translateY(-2px);
+  }
+}
+
+.cc-credit-pack-badge {
+  position: absolute;
+  top: -11px;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  padding: 2.5px 9px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  background: var(--cc-accent);
+  color: #fff;
+}
+
+.cc-credit-pack-count {
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--cc-ink);
+}
+
+.cc-credit-pack-art {
+  position: relative;
+  height: 70px;
+  width: 100%;
+  display: grid;
+  place-items: center;
+  margin: 6px 0 4px;
+}
+
+.cc-credit-pack-art img {
+  position: relative;
+  height: 64px;
+  width: auto;
+  max-width: 100%;
+  object-fit: contain;
+  user-select: none;
+}
+
+.cc-credit-pack-price {
+  font-size: 16px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--cc-ink);
+}
+
+.cc-credit-pack-sub {
+  font-size: 12px;
+  color: var(--cc-ink-2);
+}
+
+.cc-credit-pack-unit {
+  font-size: 11px;
+  color: var(--cc-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Cost Note & Pricing Steps */
+
+.cc-studio-cost-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--cc-radius-sm);
+  border: 1px solid var(--cc-line);
+  background: var(--cc-surface-2);
+  font-size: 12.5px;
+  color: var(--cc-ink-2);
+}
+
+/* Earn Free Credits Strip (Buy Credits Dialog) */
+
+.cc-studio-earn-strip {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 13px;
+  border-radius: var(--cc-radius-sm);
+  border: 1.5px dashed rgba(22, 163, 74, 0.42);
+  background: rgba(240, 253, 244, 0.9);
+  color: #14532d;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.cc-studio-earn-strip:hover {
+  border-color: #16a34a;
+  background: #dcfce7;
+}
+
+.cc-studio-earn-strip span {
+  flex: 1;
+}
+
+body.theme-dark .cc-studio-earn-strip {
+  border-color: rgba(74, 222, 128, 0.36);
+  background: rgba(20, 83, 45, 0.28);
+  color: #bbf7d0;
+}
+
+body.theme-dark .cc-studio-earn-strip:hover {
+  border-color: rgba(74, 222, 128, 0.6);
+  background: rgba(20, 83, 45, 0.44);
+}
+
+/* Modal Actions & History */
+
+.cc-studio-modal-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cc-studio-history {
+  border-top: 1px solid var(--cc-line);
+  padding-top: 10px;
+}
+
+.cc-studio-history-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: none;
+  border: none;
+  padding: 4px 0;
+  color: var(--cc-ink-2);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cc-studio-history-toggle:hover {
+  color: var(--cc-ink);
+}
+
+.cc-studio-history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.cc-studio-history-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--cc-surface-2);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cc-studio-history-credits {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--cc-ink);
+}
+
+.cc-studio-empty-inline {
+  padding: 24px;
+  text-align: center;
+  color: var(--cc-muted);
+  font-size: 13px;
+}
+
+/* Focus-visible rings across all interactive Studio controls */
+
+.cc-credit-pack:focus-visible,
+.cc-studio-earn-strip:focus-visible,
+.cc-studio-history-toggle:focus-visible {
+  outline: 2px solid var(--cc-accent);
+  outline-offset: 2px;
+}

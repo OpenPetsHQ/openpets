@@ -77,6 +77,8 @@ import {
 
 const defaultTimeoutMs = 8_000;
 const uploadTimeoutMs = 20_000;
+/** Studio may prepare images before it answers, and giving up early on paid work invites paying twice. */
+const studioWorkTimeoutMs = 60_000;
 const maxResponseBytes = 2 * 1024 * 1024;
 
 export interface StudioMomentCreateInput {
@@ -100,6 +102,11 @@ export interface StudioProjectCreateInput {
     readonly filename: string;
     readonly mimeType: string;
   }>;
+}
+
+export interface StudioProjectDetailsInput {
+  readonly name?: string;
+  readonly description?: string;
 }
 
 export interface StudioProjectMoreLooksInput {
@@ -212,6 +219,18 @@ export interface StudioClient {
     projectId: string,
     candidateIndex: number,
   ): Promise<StudioResult<StudioProjectSummary>>;
+  /** Draws one animation again; `eyes` redraws both looking directions together. */
+  redoProjectAnimation(
+    token: string,
+    projectId: string,
+    jobId: string,
+    note: string,
+  ): Promise<StudioResult<StudioProjectSummary>>;
+  updateProjectDetails(
+    token: string,
+    projectId: string,
+    details: StudioProjectDetailsInput,
+  ): Promise<StudioResult<StudioProjectSummary>>;
   setProjectSharing(
     token: string,
     projectId: string,
@@ -257,7 +276,7 @@ export function createStudioClient(options: {
   const imageUploadTimeout = options.uploadTimeoutMs ?? uploadTimeoutMs;
 
   async function executeRequest<T>(config: {
-    readonly method: "GET" | "POST" | "PUT" | "DELETE";
+    readonly method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
     readonly path: string;
     readonly token?: string | null;
     readonly jsonBody?: unknown;
@@ -852,7 +871,7 @@ export function createStudioClient(options: {
         path: "/api/projects",
         token,
         formData,
-        timeoutMs: imageUploadTimeout,
+        timeoutMs: studioWorkTimeoutMs,
         parse: (raw, origin) => parseStudioProjectSummary(raw, origin),
       });
     },
@@ -871,6 +890,7 @@ export function createStudioClient(options: {
         path: `/api/projects/${encodeURIComponent(projectId)}/candidates`,
         token,
         formData,
+        timeoutMs: studioWorkTimeoutMs,
         parse: (raw, origin) => parseStudioProjectSummary(raw, origin),
       });
     },
@@ -880,6 +900,7 @@ export function createStudioClient(options: {
         method: "POST",
         path: `/api/projects/${encodeURIComponent(projectId)}/candidates/${candidateIndex}/retry`,
         token,
+        timeoutMs: studioWorkTimeoutMs,
         parse: (raw, origin) => parseStudioProjectSummary(raw, origin),
       });
     },
@@ -890,6 +911,28 @@ export function createStudioClient(options: {
         path: `/api/projects/${encodeURIComponent(projectId)}/approve`,
         token,
         jsonBody: { candidate: candidateIndex },
+        timeoutMs: studioWorkTimeoutMs,
+        parse: (raw, origin) => parseStudioProjectSummary(raw, origin),
+      });
+    },
+
+    redoProjectAnimation(token, projectId, jobId, note) {
+      return executeRequest({
+        method: "POST",
+        path: `/api/projects/${encodeURIComponent(projectId)}/rows/${encodeURIComponent(jobId)}/redo`,
+        token,
+        jsonBody: { note },
+        timeoutMs: studioWorkTimeoutMs,
+        parse: (raw, origin) => parseStudioProjectSummary(raw, origin),
+      });
+    },
+
+    updateProjectDetails(token, projectId, details) {
+      return executeRequest({
+        method: "PATCH",
+        path: `/api/projects/${encodeURIComponent(projectId)}`,
+        token,
+        jsonBody: details,
         parse: (raw, origin) => parseStudioProjectSummary(raw, origin),
       });
     },

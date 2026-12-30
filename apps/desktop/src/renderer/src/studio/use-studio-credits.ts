@@ -9,6 +9,8 @@ import {
 
 const pendingCheckoutTtlMs = 15 * 60 * 1000;
 const focusRefreshCooldownMs = 2_000;
+/** The user's clock and Studio's may disagree a little about when a purchase happened. */
+const purchaseClockSlackMs = 5 * 60 * 1000;
 
 export interface OpenBuyCreditsOptions {
   readonly need?: number;
@@ -67,6 +69,29 @@ export function useStudioCredits(api: ControlCenterApi) {
     return session.signedIn;
   }, [api, clearPendingCheckout, setCreditsErrorSynced]);
 
+  /**
+   * The balance also grows when a failed drawing is refunded, so a checkout only
+   * counts as paid once the purchase itself shows up.
+   */
+  const confirmPendingPurchase = useCallback(async (pending: PendingCheckoutState): Promise<void> => {
+    const result = await api.getStudioBillingPurchases().catch(() => null);
+    if (!result?.ok || pendingCheckoutRef.current !== pending) {
+      return;
+    }
+    const purchase = result.data.find(
+      (item) => item.createdAt * 1000 >= pending.startedAt - purchaseClockSlackMs,
+    );
+    if (!purchase) {
+      return;
+    }
+    clearPendingCheckout();
+    setLastBillingEvent({
+      status: "paid",
+      purchased: purchase.credits,
+      balance: balanceRef.current,
+    });
+  }, [api, clearPendingCheckout]);
+
   const refreshCredits = useCallback(async (): Promise<number | null> => {
     const requestId = requestGenRef.current + 1;
     requestGenRef.current = requestId;
@@ -97,18 +122,12 @@ export function useStudioCredits(api: ControlCenterApi) {
       }
       const nextBalance = result.data.credits.balance;
       const pending = pendingCheckoutRef.current;
-      if (pending && nextBalance > pending.baselineBalance) {
-        const added = nextBalance - pending.baselineBalance;
-        clearPendingCheckout();
-        setLastBillingEvent({
-          status: "paid",
-          purchased: added,
-          balance: nextBalance,
-        });
-      }
       setSignedIn(true);
       setBalance(nextBalance);
       balanceRef.current = nextBalance;
+      if (pending && nextBalance > pending.baselineBalance) {
+        void confirmPendingPurchase(pending);
+      }
       setCosts(result.data.costs);
       setCreditsErrorSynced(null);
       setLoaded(true);
@@ -125,7 +144,7 @@ export function useStudioCredits(api: ControlCenterApi) {
       }
       return null;
     }
-  }, [api, clearPendingCheckout, setCreditsErrorSynced, syncSignedInFromSession]);
+  }, [api, clearPendingCheckout, confirmPendingPurchase, setCreditsErrorSynced, syncSignedInFromSession]);
 
   const markCheckoutLaunched = useCallback(() => {
     pendingCheckoutRef.current = {

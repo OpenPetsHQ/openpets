@@ -1,20 +1,11 @@
-import React, { useState } from "react";
-import {
-  IconArrowRight,
-  IconCheck,
-  IconDownload,
-  IconLink,
-  IconPlus,
-  IconRefresh,
-  IconSparkles,
-  IconTrophy,
-  IconX,
-} from "@tabler/icons-react";
+import React, { useEffect, useRef } from "react";
+import { IconPlus, IconRefresh } from "@tabler/icons-react";
 
 import type { ControlCenterApi } from "../../../ipc/control-center-ipc-contract.js";
 import type { PetInstallProgress } from "../../../pets/pet-installation.js";
-import { composeFeedTimeline } from "../../../studio/feed-timeline.js";
+import type { FeedStreamEntry } from "../../../studio/feed-timeline.js";
 import type {
+  PetChoiceRound,
   ShareLinkTarget,
   StudioChallengeSummary,
   StudioCommentTargetKind,
@@ -23,32 +14,40 @@ import type {
   StudioSessionSnapshot,
 } from "../../../studio/studio-contract.js";
 import type { ResolvedAnnouncement } from "../../../updates/announcements-contract.js";
+import { PetPreviewCard, safeStudioMediaUrl } from "../components/PetSprite.js";
 import { Button } from "../components/ui/Button.js";
+import { PawTrail } from "../components/ui/Loading.js";
 import { useI18n } from "../i18n.js";
 import type { GetPetsCardPet } from "../pets/GetPetsPage.js";
 import { IllustratedEmpty, PageNotice } from "../shell/page-kit.js";
-import { challengeThemeClass, resolveDesktopChallengeCover } from "./challenge-theme.js";
-import { FeedBallotCard } from "./FeedBallotCard.js";
-import { FeedItemCard } from "./FeedItemCard.js";
-import { MotionDropsCard } from "./MotionDropsCard.js";
 import { FeedCardSkeletons } from "./FeedCardSkeletons.js";
+import { FeedHappeningNow, FeedVoteStrip } from "./FeedHappeningNow.js";
+import { FeedItemCard } from "./FeedItemCard.js";
+import type { PetLinkTarget } from "./PetLink.js";
+import { MotionDropsCard } from "./MotionDropsCard.js";
+import { NextPage } from "./NextPage.js";
+import { PetChoiceWinnerCard, PhotoPrizeCard } from "./WinnerCards.js";
+import { petTone } from "../pets/pet-tone.js";
+
+/** Start loading the next page well before the reader reaches the last post. */
 
 /**
- * Clean bounded single-column stream for Community -> Feed (`max-width: 720px`):
- * - Optional slim 1-row dismissible release strip linking to Updates
- * - Active non-announcement hero (unvoted Pet Vote or unentered Challenge)
- * - Chronological community moments, payoffs, and limited drops.
+ * Community -> Feed: one column of posts that keeps loading, with everything
+ * live ("Happening now") in a second column that stays put while scrolling.
  */
 export function FeedStreamTab({
   api,
-  timeline,
-  latestReleaseAnnouncement,
+  entries,
+  openRound,
+  activeChallenges,
+  latestUpdate,
+  suggestedPets,
   session,
   loading,
   loadingMore,
+  loadMoreFailed,
   nextCursor,
   communityError,
-  votingCandidateId,
   petInstallBusy,
   installProgress,
   claimingTargetKey,
@@ -57,14 +56,13 @@ export function FeedStreamTab({
   installingId,
   heartBusyKey,
   onRetryCommunity,
-  onVote,
   onCopyShareLink,
   onInstallCatalogPet,
   onClaimCatalogPet,
   onOpenPet,
+  onOpenPlugin,
   onBrowseAllPets,
   onOpenChallenge,
-  onEnterChallenge,
   onOpenPetVoteTab,
   onOpenUpdatesTab,
   onPostMoment,
@@ -78,14 +76,17 @@ export function FeedStreamTab({
   onLoadMore,
 }: {
   readonly api: ControlCenterApi;
-  readonly timeline: ReturnType<typeof composeFeedTimeline<GetPetsCardPet>>;
-  readonly latestReleaseAnnouncement: ResolvedAnnouncement | null;
+  readonly entries: readonly FeedStreamEntry<GetPetsCardPet>[];
+  readonly openRound: PetChoiceRound | null;
+  readonly activeChallenges: readonly StudioChallengeSummary[];
+  readonly latestUpdate: ResolvedAnnouncement | null;
+  readonly suggestedPets: readonly GetPetsCardPet[];
   readonly session: StudioSessionSnapshot | null;
   readonly loading: boolean;
   readonly loadingMore: boolean;
+  readonly loadMoreFailed: boolean;
   readonly nextCursor: number | null;
   readonly communityError: string | null;
-  readonly votingCandidateId: number | null;
   readonly petInstallBusy: boolean;
   readonly installProgress: PetInstallProgress | null;
   readonly claimingTargetKey?: string | null;
@@ -94,14 +95,13 @@ export function FeedStreamTab({
   readonly installingId: string | null;
   readonly heartBusyKey: string | null;
   readonly onRetryCommunity: () => void;
-  readonly onVote: (roundId: string, candidateId: number) => void;
   readonly onCopyShareLink: (target: ShareLinkTarget) => void;
   readonly onInstallCatalogPet: (petId: string) => void;
   readonly onClaimCatalogPet?: (targetKey: string) => void;
-  readonly onOpenPet: (petId: string) => void;
+  readonly onOpenPet: (pet: PetLinkTarget) => void;
+  readonly onOpenPlugin: (pluginId: string) => void;
   readonly onBrowseAllPets: () => void;
   readonly onOpenChallenge: (slug: string) => void;
-  readonly onEnterChallenge: (challenge: StudioChallengeSummary) => void;
   readonly onOpenPetVoteTab: () => void;
   readonly onOpenUpdatesTab: () => void;
   readonly onPostMoment: () => void;
@@ -115,256 +115,185 @@ export function FeedStreamTab({
   readonly onLoadMore: () => void;
 }) {
   const { t } = useI18n();
-  const [dismissedReleaseId, setDismissedReleaseId] = useState<string | null>(null);
+  const viewerId = session?.user?.id ?? null;
+  const reachedEnd = !loading && !communityError && nextCursor === null && entries.length > 0;
 
-  const releaseStripPost = timeline.hero?.kind === "announcement"
-    ? timeline.hero.post
-    : latestReleaseAnnouncement;
-  const showReleaseStrip = Boolean(releaseStripPost && releaseStripPost.id !== dismissedReleaseId);
+  function openCatalogPet(petId: string): void {
+    onOpenPet({ source: "catalog", id: petId });
+  }
 
-  // Full official announcement cards live exclusively in the Updates tab.
-  const streamEntries = timeline.entries.filter((entry) => entry.kind !== "announcement");
-  const hasInteractiveHero = timeline.hero !== null && timeline.hero.kind !== "announcement";
+  function renderEntry(entry: FeedStreamEntry<GetPetsCardPet>): React.ReactNode {
+    switch (entry.kind) {
+      case "community":
+        return (
+          <FeedItemCard
+            key={entry.key}
+            item={entry.item}
+            installedPetIds={installedPetIds}
+            installedPluginIds={installedPluginIds}
+            installingId={installingId}
+            heartBusyKey={heartBusyKey}
+            onToggleHeart={onToggleHeart}
+            onOpenComments={onOpenComments}
+            onInstallCommunityPet={onInstallCommunityPet}
+            onInstallPlugin={onInstallPlugin}
+            onCopyShareLink={onCopyShareLink}
+            onOpenCreator={onOpenCreator}
+            onOpenChallenge={onOpenChallenge}
+            onOpenPet={onOpenPet}
+            onOpenPlugin={onOpenPlugin}
+            onDeleteMoment={onDeleteMoment}
+            onReport={onReport}
+          />
+        );
+      case "pet-choice-result":
+        return (
+          <PetChoiceWinnerCard
+            key={entry.key}
+            round={entry.round}
+            installedPetIds={installedPetIds}
+            installingId={installingId}
+            onInstallCommunityPet={onInstallCommunityPet}
+            onOpenPet={onOpenPet}
+          />
+        );
+      case "challenge-payoff":
+        return (
+          <PhotoPrizeCard
+            key={entry.key}
+            challenge={entry.challenge}
+            installedPetIds={installedPetIds}
+            installingId={installingId}
+            onInstallCommunityPet={onInstallCommunityPet}
+            onOpenPet={onOpenPet}
+          />
+        );
+      case "motion-drops":
+        return (
+          <MotionDropsCard
+            key={entry.key}
+            pets={entry.pets}
+            busy={petInstallBusy}
+            installProgress={installProgress}
+            claimingTargetKey={claimingTargetKey ?? null}
+            onInstallPet={onInstallCatalogPet}
+            onClaimPet={onClaimCatalogPet}
+            onOpenPet={openCatalogPet}
+            onCopyShareLink={(petId) => onCopyShareLink({ kind: "catalog-pet", id: petId })}
+            onBrowseAll={onBrowseAllPets}
+          />
+        );
+    }
+  }
+
+  function renderPosts(): React.ReactNode {
+    if (entries.length > 0) {
+      return entries.map(renderEntry);
+    }
+    if (loading) {
+      return <FeedCardSkeletons count={2} />;
+    }
+    return (
+      <IllustratedEmpty
+        art={communityError ? "empty-offline" : "empty-community"}
+        title={t("cc.feed.stream.emptyTitle")}
+        body={t("cc.feed.stream.emptyBody")}
+      />
+    );
+  }
 
   return (
-    <div className="cc-feed-stream">
-      {communityError && (
-        <PageNotice tone="warning">
-          <div className="cc-feed-offline-notice">
-            <span>{communityError}</span>
-            <Button variant="secondary" size="compact" icon={<IconRefresh size={14} />} onClick={onRetryCommunity}>
-              {t("cc.feed.retry")}
-            </Button>
-          </div>
-        </PageNotice>
-      )}
-
-      {showReleaseStrip && releaseStripPost && (
-        <div className="cc-feed-release-strip" role="region" aria-label={releaseStripPost.title}>
-          <span className="cc-feed-release-pill">
-            <IconSparkles size={12} aria-hidden="true" />
-            {releaseStripPost.version
-              ? `v${releaseStripPost.version.replace(/^v/i, "")}`
-              : releaseStripPost.eyebrow}
-          </span>
-          <span className="cc-feed-release-title">{releaseStripPost.title}</span>
-          <button
-            type="button"
-            className="cc-feed-link-btn"
-            onClick={onOpenUpdatesTab}
-          >
-            {t("cc.feed.releaseStrip.readNotes")}
-            <IconArrowRight size={13} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className="cc-feed-icon-btn"
-            aria-label={t("cc.feed.close")}
-            title={t("cc.feed.close")}
-            onClick={() => setDismissedReleaseId(releaseStripPost.id)}
-          >
-            <IconX size={14} />
-          </button>
-        </div>
-      )}
-
-      {timeline.hero?.kind === "pet-choice" && (
-        <FeedBallotCard
-          round={timeline.hero.round}
-          viewerId={session?.user?.id ?? null}
-          votingCandidateId={votingCandidateId}
-          onVote={onVote}
-          onCopyShareLink={(roundId) => onCopyShareLink({ kind: "pet-choice", roundId })}
-          onOpenDetails={() => onOpenPetVoteTab()}
-        />
-      )}
-
-      {timeline.hero?.kind === "challenge" && (() => {
-        const challenge = timeline.hero.challenge;
-        const cover = resolveDesktopChallengeCover(challenge.coverImage, challenge.category);
-        return (
-          <section className={`cc-challenge-hero is-compact ${challengeThemeClass(challenge.theme)}`}>
-            <button
-              type="button"
-              className="cc-challenge-hero-art"
-              onClick={() => onOpenChallenge(challenge.slug)}
-              aria-label={challenge.title}
-            >
-              <img
-                src={cover}
-                alt=""
-                className={challenge.coverFit === "contain" ? "is-contain" : undefined}
-              />
-            </button>
-            <div className="cc-challenge-hero-body">
-              <span className="cc-feed-eyebrow is-challenge">
-                <IconTrophy size={12} aria-hidden="true" />
-                {t("cc.feed.challenge.badge")}
-              </span>
-              <h2 className="cc-challenge-hero-title">
-                <button type="button" onClick={() => onOpenChallenge(challenge.slug)}>
-                  {challenge.title}
-                </button>
-              </h2>
-              <p className="cc-challenge-hero-tagline">
-                {challenge.tagline || challenge.description}
-              </p>
-              {challenge.prizeLabel && (
-                <span className="cc-challenge-prize-chip is-primary">
-                  <IconTrophy size={12} aria-hidden="true" />
-                  {challenge.prizeLabel}
-                </span>
-              )}
-              <div className="cc-challenge-hero-actions">
-                <Button
-                  variant="secondary"
-                  size="compact"
-                  icon={<IconTrophy size={14} />}
-                  onClick={() => onEnterChallenge(challenge)}
-                >
-                  {t("cc.feed.challenges.enter")}
-                </Button>
-                <Button
-                  variant="secondary"
-                  size="compact"
-                  onClick={() => onOpenChallenge(challenge.slug)}
-                >
-                  {t("cc.feed.challenge.view")}
-                </Button>
-                <button
-                  type="button"
-                  className="cc-feed-icon-btn"
-                  aria-label={t("cc.feed.share")}
-                  title={t("cc.feed.share")}
-                  onClick={() => onCopyShareLink({ kind: "challenge", slug: challenge.slug })}
-                >
-                  <IconLink size={15} />
-                </button>
-              </div>
-            </div>
-          </section>
-        );
-      })()}
-
-      {loading && streamEntries.length === 0 ? (
-        <FeedCardSkeletons count={2} />
-      ) : streamEntries.length === 0 && !hasInteractiveHero ? (
-        <IllustratedEmpty
-          art={communityError ? "empty-offline" : "empty-community"}
-          title={t("cc.feed.stream.emptyTitle")}
-          body={t("cc.feed.stream.emptyBody")}
-          actions={(
-            <div className="cc-actions">
-              <Button variant="secondary" size="compact" icon={<IconPlus size={14} />} onClick={onPostMoment}>
-                {t("cc.feed.postMoment")}
-              </Button>
-              {communityError && (
+    <div className="cc-feed-layout">
+      <div className="cc-feed-columns">
+        <div className="cc-feed-stream">
+          {communityError && (
+            <PageNotice tone="warning">
+              <div className="cc-feed-offline-notice">
+                <span>{communityError}</span>
                 <Button variant="secondary" size="compact" icon={<IconRefresh size={14} />} onClick={onRetryCommunity}>
                   {t("cc.feed.retry")}
                 </Button>
-              )}
-            </div>
+              </div>
+            </PageNotice>
           )}
-        />
-      ) : (
-        streamEntries.map((entry) => {
-          if (entry.kind === "pet-choice-result") {
-            return (
-              <FeedBallotCard
-                key={entry.key}
-                round={entry.round}
-                viewerId={session?.user?.id ?? null}
-                votingCandidateId={votingCandidateId}
-                onVote={onVote}
-                onCopyShareLink={(roundId) => onCopyShareLink({ kind: "pet-choice", roundId })}
-                onOpenDetails={() => onOpenPetVoteTab()}
-              />
-            );
-          }
-          if (entry.kind === "challenge-payoff") {
-            const prizePetId = entry.challenge.photoPrize?.projectId ?? null;
-            const prizeName = entry.challenge.winner?.user.name || entry.challenge.title;
-            const isInstalled = prizePetId ? installedPetIds.has(prizePetId) : false;
-            return (
-              <section key={entry.key} className="cc-payoff-banner">
-                <div className="cc-payoff-copy">
-                  <span className="cc-feed-eyebrow is-challenge">
-                    <IconSparkles size={12} aria-hidden="true" />
-                    {t("cc.feed.petVote.payoffBadge")}
-                  </span>
-                  <h3>{t("cc.feed.petVote.payoffTitle", { name: prizeName })}</h3>
-                  <p>{t("cc.feed.petVote.payoffBody")}</p>
-                </div>
-                {prizePetId && (
-                  isInstalled ? (
-                    <span className="cc-feed-installed-chip">
-                      <IconCheck size={14} aria-hidden="true" />
-                      {t("cc.feed.installed")}
-                    </span>
-                  ) : (
-                    <Button
-                      variant="secondary"
-                      size="compact"
-                      icon={<IconDownload size={14} />}
-                      disabled={installingId !== null}
-                      onClick={() => onInstallCommunityPet(prizePetId, prizeName)}
-                    >
-                      {t("cc.feed.installPet")}
-                    </Button>
-                  )
-                )}
-              </section>
-            );
-          }
-          if (entry.kind === "motion-drops") {
-            return (
-              <MotionDropsCard
-                key={entry.key}
-                pets={entry.pets}
-                busy={petInstallBusy}
-                installProgress={installProgress}
-                claimingTargetKey={claimingTargetKey ?? null}
-                onInstallPet={onInstallCatalogPet}
-                onClaimPet={onClaimCatalogPet}
-                onOpenPet={onOpenPet}
-                onCopyShareLink={(petId) => onCopyShareLink({ kind: "catalog-pet", id: petId })}
-                onBrowseAll={onBrowseAllPets}
-              />
-            );
-          }
-          if (entry.kind !== "community") {
-            return null;
-          }
-          return (
-            <FeedItemCard
-              key={entry.key}
-              item={entry.item}
-              installedPetIds={installedPetIds}
-              installedPluginIds={installedPluginIds}
-              installingId={installingId}
-              heartBusyKey={heartBusyKey}
-              onToggleHeart={onToggleHeart}
-              onOpenComments={onOpenComments}
-              onInstallCommunityPet={onInstallCommunityPet}
-              onInstallPlugin={onInstallPlugin}
-              onCopyShareLink={onCopyShareLink}
-              onOpenStudioPath={(path) => void api.openStudioWebPath?.(path)}
-              onOpenCreator={onOpenCreator}
-              onOpenChallenge={onOpenChallenge}
-              onDeleteMoment={onDeleteMoment}
-              onReport={onReport}
-            />
-          );
-        })
-      )}
 
-      {nextCursor !== null && (
-        <div className="cc-feed-load-more">
-          <Button variant="secondary" disabled={loadingMore} onClick={onLoadMore}>
-            {loadingMore ? t("cc.feed.loadingMore") : t("cc.feed.loadMore")}
-          </Button>
+          {openRound && <FeedVoteStrip round={openRound} viewerId={viewerId} onOpen={onOpenPetVoteTab} />}
+          <PostPrompt avatarUrl={session?.user?.avatarUrl ?? null} onPost={onPostMoment} />
+
+          {renderPosts()}
+
+          {nextCursor !== null && entries.length > 0 && (
+            <NextPage
+              cursor={nextCursor}
+              loading={loadingMore}
+              failed={loadMoreFailed}
+              onLoadMore={onLoadMore}
+            />
+          )}
+          {reachedEnd && <FeedEnd pets={suggestedPets} onOpenPet={openCatalogPet} />}
         </div>
-      )}
+
+        <FeedHappeningNow
+          openRound={openRound}
+          viewerId={viewerId}
+          challenges={activeChallenges}
+          latestUpdate={latestUpdate}
+          onOpenPetVote={onOpenPetVoteTab}
+          onOpenChallenge={onOpenChallenge}
+          onOpenUpdates={onOpenUpdatesTab}
+        />
+      </div>
     </div>
+  );
+}
+
+function PostPrompt({ avatarUrl, onPost }: { readonly avatarUrl: string | null; readonly onPost: () => void }) {
+  const { t } = useI18n();
+  const safeAvatar = safeStudioMediaUrl(avatarUrl ?? undefined);
+  return (
+    <div className="cc-feed-prompt">
+      {safeAvatar && <img src={safeAvatar} alt="" className="cc-feed-avatar" />}
+      <button type="button" className="cc-feed-prompt-text" onClick={onPost}>
+        {t("cc.feed.prompt.text")}
+      </button>
+      <Button variant="primary" size="compact" icon={<IconPlus size={14} />} onClick={onPost}>
+        {t("cc.feed.prompt.post")}
+      </Button>
+    </div>
+  );
+}
+
+function FeedEnd({ pets, onOpenPet }: {
+  readonly pets: readonly GetPetsCardPet[];
+  readonly onOpenPet: (petId: string) => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <section className="cc-feed-end">
+      <h2>{t("cc.feed.end.title")}</h2>
+      {pets.length > 0 && (
+        <>
+          <p>{t("cc.feed.end.body")}</p>
+          <div className="cc-feed-end-pets">
+            {pets.map((pet) => (
+              <button key={pet.id} type="button" onClick={() => onOpenPet(pet.id)}>
+                <span className="cc-feed-end-art" data-pet-tone={petTone(pet)}>
+                  <PetPreviewCard
+                    src={pet.previewClip ?? pet.preview ?? pet.spritesheet}
+                    label={pet.displayName}
+                    previewFormat={pet.previewFormat ?? "image"}
+                    previewWidth={pet.previewWidth}
+                    previewHeight={pet.previewHeight}
+                    spriteLayout={pet.spriteLayout}
+                    size="detail"
+                  />
+                </span>
+                <strong>{pet.displayName}</strong>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </section>
   );
 }

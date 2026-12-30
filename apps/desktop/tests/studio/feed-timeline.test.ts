@@ -1,25 +1,7 @@
 import assert from "node:assert/strict";
 
-import type { ResolvedAnnouncement } from "../../src/updates/announcements-contract.js";
-import { composeFeedTimeline, orderPetChoiceCandidates } from "../../src/studio/feed-timeline.js";
+import { composeFeedStream, findOpenPetChoiceRound, orderPetChoiceCandidates } from "../../src/studio/feed-timeline.js";
 import type { FeedItem, PetChoiceRound, StudioChallengeSummary } from "../../src/studio/studio-contract.js";
-
-function sampleAnnouncement(id: string, publishedAt: string, pinned = false): ResolvedAnnouncement {
-  return {
-    id,
-    startsAt: "2026-01-01T00:00:00Z",
-    publishedAt,
-    pinned,
-    presentation: "feed",
-    showInFeed: true,
-    bannerDismissible: true,
-    theme: "launch",
-    category: "release",
-    eyebrow: "Release",
-    title: `Post ${id}`,
-    body: "Body",
-  };
-}
 
 function sampleCommunityItem(id: number, createdAt: number): FeedItem {
   return {
@@ -94,83 +76,33 @@ const sampleChallenge: StudioChallengeSummary = {
   topEntries: [],
 };
 
-// 1. Pinned UNSEEN official announcement takes Priority 1 over open Pet Vote and unentered Challenge.
-const withUnseenPinned = composeFeedTimeline({
-  announcements: [
-    sampleAnnouncement("pinned", "2026-12-15T10:00:00Z", true),
-    sampleAnnouncement("older", "2026-12-10T10:00:00Z", false),
-  ],
-  communityItems: [
-    sampleCommunityItem(1, Date.parse("2026-12-14T10:00:00Z") / 1000),
-    sampleCommunityItem(2, Date.parse("2026-12-12T10:00:00Z") / 1000),
-  ],
-  petChoiceRounds: [openBallot],
-  motionPets: [{ id: "limited-cat-motion" }],
-  activeChallenges: [sampleChallenge],
-  nowMs: 1_700_100_000 * 1000,
+// 1. A post that was shared, entered in a challenge, and won shows once, as its newest event.
+const shared = sampleCommunityItem(1, 1_700_000_000);
+const entered: FeedItem = { ...shared, id: 2, kind: "challenge_entry", createdAt: 1_700_000_100 };
+const won: FeedItem = { ...shared, id: 3, kind: "challenge_won", createdAt: 1_700_000_200 };
+const otherPost = sampleCommunityItem(4, 1_700_000_150);
+const merged = composeFeedStream({
+  communityItems: [won, otherPost, entered, shared],
+  petChoiceRounds: [],
+  pastChallenges: [],
+  limitedDrops: [],
 });
+assert.deepEqual(merged.map((entry) => entry.key), ["community:3", "community:4"]);
 
-assert.equal(withUnseenPinned.hero?.kind, "announcement");
-assert.deepEqual(
-  withUnseenPinned.railItems.map((item) => item.kind),
-  ["pet-vote", "challenge", "limited-drop"],
-);
-assert.equal(withUnseenPinned.entries[0]?.kind, "community");
-assert.equal(withUnseenPinned.entries[1]?.kind, "motion-drops");
-assert.equal(withUnseenPinned.entries[2]?.kind, "community");
-assert.equal(withUnseenPinned.entries[3]?.kind, "announcement");
-
-// 2. Once pinned announcement is seen, open unvoted Pet Vote takes Slot 0; challenge stays in rail.
-const seenPinned = composeFeedTimeline({
-  announcements: [sampleAnnouncement("pinned", "2026-12-15T10:00:00Z", true)],
-  communityItems: [],
-  petChoiceRounds: [openBallot],
-  motionPets: [],
-  activeChallenges: [sampleChallenge],
-  seenAnnouncementIds: new Set(["pinned"]),
-  nowMs: 1_700_100_000 * 1000,
+// 2. Limited drops never push the newest post off the top.
+const withDrops = composeFeedStream({
+  communityItems: [otherPost, sampleCommunityItem(5, 1_700_000_300)],
+  petChoiceRounds: [],
+  pastChallenges: [],
+  limitedDrops: [{ id: "limited-cat-motion" }],
 });
+assert.deepEqual(withDrops.map((entry) => entry.kind), ["community", "motion-drops", "community"]);
 
-assert.equal(seenPinned.hero?.kind, "pet-choice");
-assert.deepEqual(seenPinned.railItems.map((item) => item.kind), ["challenge"]);
+// 3. A vote leaves "Happening now" the moment it closes.
+assert.equal(findOpenPetChoiceRound([openBallot], 1_700_599_999)?.id, openBallot.id);
+assert.equal(findOpenPetChoiceRound([openBallot], 1_700_600_000), null);
 
-// 3. Once Pet Vote is voted, unentered featured Challenge takes Slot 0; ballot yields to rail.
-const votedBallot: PetChoiceRound = { ...openBallot, myVote: 1 };
-const afterVote = composeFeedTimeline({
-  announcements: [],
-  communityItems: [],
-  petChoiceRounds: [votedBallot],
-  motionPets: [],
-  activeChallenges: [sampleChallenge],
-  nowMs: 1_700_100_000 * 1000,
-});
-
-assert.equal(afterVote.hero?.kind, "challenge");
-assert.deepEqual(afterVote.railItems.map((item) => item.kind), ["pet-vote"]);
-
-// 4. Once user has entered the featured challenge too, Slot 0 collapses to null so stream leads immediately.
-const enteredChallenge: StudioChallengeSummary = {
-  ...sampleChallenge,
-  myEntry: {
-    user: { username: "alvin", name: "Alvin", avatarUrl: null },
-    kind: "moment",
-    hearts: 2,
-    createdAt: 1_700_050_000,
-  },
-};
-const afterEnter = composeFeedTimeline({
-  announcements: [],
-  communityItems: [sampleCommunityItem(1, Date.parse("2026-12-14T10:00:00Z") / 1000)],
-  petChoiceRounds: [votedBallot],
-  motionPets: [],
-  activeChallenges: [enteredChallenge],
-  nowMs: 1_700_100_000 * 1000,
-});
-
-assert.equal(afterEnter.hero, null);
-assert.deepEqual(afterEnter.railItems.map((item) => item.kind), ["pet-vote", "challenge"]);
-
-// 5. Completed Pet Choice and ready Photo Contest payoff surface cleanly in chronological order.
+// 4. Completed Pet Choice and ready Photo Contest payoff surface cleanly in chronological order.
 const olderCompletedBallot: PetChoiceRound = {
   ...openBallot,
   id: "2026-12-01",
@@ -203,26 +135,18 @@ const payoffPhotoChallenge: StudioChallengeSummary = {
   photoPrize: { status: "ready", projectId: "proj_photo_1" },
 };
 
-const withPayoffs = composeFeedTimeline({
-  announcements: [
-    sampleAnnouncement("pinned", "2026-12-15T10:00:00Z", true),
-    sampleAnnouncement("regular", "2026-12-11T10:00:00Z", false),
-  ],
+const withPayoffs = composeFeedStream({
   communityItems: [sampleCommunityItem(1, Date.parse("2026-12-14T10:00:00Z") / 1000)],
-  petChoiceRounds: [olderCompletedBallot, latestCompletedBallot],
+  petChoiceRounds: [openBallot, olderCompletedBallot, latestCompletedBallot],
   pastChallenges: [payoffPhotoChallenge],
-  motionPets: [],
-  activeChallenge: null,
-  nowMs: Date.parse("2026-12-15T12:00:00Z"),
+  limitedDrops: [],
 });
-
-assert.equal(withPayoffs.hero?.kind, "announcement");
 assert.deepEqual(
-  withPayoffs.entries.map((entry) => entry.key),
-  ["community:1", "challenge-payoff:photo-week-1", "pet-choice-result:2026-12-08", "official:regular"],
+  withPayoffs.map((entry) => entry.key),
+  ["community:1", "challenge-payoff:photo-week-1", "pet-choice-result:2026-12-08"],
 );
 
-// 6. Deterministic ballot candidate ordering.
+// 5. Deterministic ballot candidate ordering.
 const candidates = [
   { id: 1, imageUrl: null, votes: 1 },
   { id: 2, imageUrl: null, votes: 2 },

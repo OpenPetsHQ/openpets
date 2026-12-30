@@ -6,6 +6,7 @@ import { installedPetSpritesheetUrl } from "../pet-preview-state.js";
 import { useI18n } from "../i18n.js";
 import { IllustratedEmpty } from "../shell/page-kit.js";
 import type { TeamPetEntry, TeamPetVisual } from "./teams-types.js";
+import { petTone } from "../pets/pet-tone.js";
 
 export type TeamPetsSectionProps = {
   readonly pets: readonly TeamPetEntry[];
@@ -39,7 +40,7 @@ export function TeamPetsSection({ pets, petVisuals, onOpenPet }: TeamPetsSection
 
           const cardInner = (
             <>
-              <span className="cc-team-pet-art">
+              <span className="cc-team-pet-art" data-pet-tone={petTone(pet)}>
                 {previewSrc ? (
                   <PetPreviewCard
                     src={previewSrc}

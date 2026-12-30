@@ -1,9 +1,9 @@
-import React, { useState } from "react";
+import React, { useId, useState } from "react";
 import { IconCirclePlay, IconPlayerPlay, IconSparkles } from "@tabler/icons-react";
 
 import type { CatalogMotionPreviewClip } from "@open-pets/pet-format/catalog-validation";
 import type { PetAnimationEntry, PetAnimationGroup } from "../../../pets/pet-animation-catalog-types.js";
-import { PetPreviewCard, safePetImage } from "../components/PetSprite.js";
+import { PetPreviewCard, safePetImage, type SpriteFrameState } from "../components/PetSprite.js";
 import type { PetSpriteLayout } from "../pet-preview-state.js";
 import { petAnimationGroupOrder, petAnimationLabel, petAnimationWhen } from "./pet-animation-labels.js";
 import { catalogClassicExploreAnimations, type ExploreAnimationGroup } from "./pet-browser-helpers.js";
@@ -36,7 +36,6 @@ export function ExploreAnimationsSection({
   readonly onSelect: (id: string) => void;
   readonly t: PetDetailTranslate;
 }) {
-  const [group, setGroup] = useState<ExploreAnimationGroup | "all">("all");
   const [hoveredClipId, setHoveredClipId] = useState<string | null>(null);
 
   if (isMotion) {
@@ -97,21 +96,71 @@ export function ExploreAnimationsSection({
     return null;
   }
 
-  const shown = group === "all"
-    ? catalogClassicExploreAnimations
-    : catalogClassicExploreAnimations.filter((item) => item.group === group);
+  return (
+    <ClassicAnimationsSection
+      title={t("cc.pet.explore.animationsTitle")}
+      hint={t("cc.pet.explore.animationsHint", { name: petName })}
+      tiles={catalogClassicExploreAnimations.map((item) => ({
+        id: item.id,
+        group: item.group,
+        state: item.state,
+        label: t(item.labelKey),
+        hint: t(item.whenKey),
+      }))}
+      spritesheet={spritesheetSrc}
+      spriteLayout={pet.spriteLayout}
+      selectedId={selectedId}
+      onSelect={onSelect}
+      t={t}
+    />
+  );
+}
+
+export interface ClassicAnimationTile {
+  readonly id: string;
+  readonly group: ExploreAnimationGroup;
+  readonly state: SpriteFrameState;
+  readonly label: string;
+  readonly hint?: string;
+  /** Shown while the animation itself cannot be. */
+  readonly placeholder?: React.ReactNode;
+  readonly badge?: React.ReactNode;
+  readonly disabled?: boolean;
+}
+
+/** The animations of a Classic sheet as tiles to try on the stage. Pet pages and Studio share it. */
+export function ClassicAnimationsSection({
+  title,
+  hint,
+  tiles,
+  spritesheet,
+  spriteLayout,
+  selectedId,
+  onSelect,
+  t,
+}: {
+  readonly title: string;
+  readonly hint?: string;
+  readonly tiles: readonly ClassicAnimationTile[];
+  readonly spritesheet: string | undefined;
+  readonly spriteLayout?: PetSpriteLayout;
+  readonly selectedId: string | null;
+  readonly onSelect: (id: string) => void;
+  readonly t: PetDetailTranslate;
+}) {
+  const [group, setGroup] = useState<ExploreAnimationGroup | "all">("all");
+  const titleId = useId();
+  const shown = group === "all" ? tiles : tiles.filter((tile) => tile.group === group);
 
   return (
-    <section className="cc-group cc-explore-anims" aria-labelledby="explore-anims-title">
+    <section className="cc-group cc-explore-anims" aria-labelledby={titleId}>
       <div className="cc-group-head">
-        <h2 className="cc-group-title" id="explore-anims-title">
+        <h2 className="cc-group-title" id={titleId}>
           <IconCirclePlay className="cc-title-icon" aria-hidden="true" />
-          {t("cc.pet.explore.animationsTitle")}
-          <span className="cc-count">{catalogClassicExploreAnimations.length}</span>
+          {title}
+          <span className="cc-count">{tiles.length}</span>
         </h2>
-        <span className="cc-muted cc-group-subtitle">
-          {t("cc.pet.explore.animationsHint", { name: petName })}
-        </span>
+        {hint && <span className="cc-muted cc-group-subtitle">{hint}</span>}
       </div>
 
       <div className="cc-chip-row" role="tablist" aria-label={t("cc.pet.animations.groups")}>
@@ -123,7 +172,7 @@ export function ExploreAnimationsSection({
           onClick={() => setGroup("all")}
         >
           {t("pets.filter.all")}
-          <span className="cc-chip-count">{catalogClassicExploreAnimations.length}</span>
+          <span className="cc-chip-count">{tiles.length}</span>
         </button>
         {exploreGroupOrder.map((candidate) => (
           <button
@@ -140,29 +189,32 @@ export function ExploreAnimationsSection({
       </div>
 
       <div className="cc-anim-grid">
-        {shown.map((item) => {
-          const active = item.id === selectedId;
-          const label = t(item.labelKey);
+        {shown.map((tile) => {
+          const active = tile.id === selectedId;
           return (
             <button
-              key={item.id}
+              key={tile.id}
               type="button"
               className={`cc-anim-tile ${active ? "active" : ""}`}
               aria-pressed={active}
-              title={t(item.whenKey)}
-              onClick={() => onSelect(item.id)}
+              title={tile.hint}
+              disabled={tile.disabled}
+              onClick={() => onSelect(tile.id)}
             >
               <span className="cc-anim-art">
-                <PetPreviewCard
-                  src={spritesheetSrc}
-                  label={label}
-                  spriteLayout={pet.spriteLayout}
-                  previewFormat="atlas"
-                  state={item.state}
-                  size="mini"
-                />
+                {tile.placeholder ?? (
+                  <PetPreviewCard
+                    src={spritesheet}
+                    label={tile.label}
+                    spriteLayout={spriteLayout}
+                    previewFormat="atlas"
+                    state={tile.state}
+                    size="mini"
+                  />
+                )}
+                {tile.badge}
               </span>
-              <span className="cc-anim-name">{label}</span>
+              <span className="cc-anim-name">{tile.label}</span>
             </button>
           );
         })}

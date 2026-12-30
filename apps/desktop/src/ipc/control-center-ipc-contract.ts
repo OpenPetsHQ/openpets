@@ -148,6 +148,7 @@ import type {
   FeedbackSimilarItem,
   FeedbackVoteResult,
 } from "../updates/feedback-contract.js";
+import type { TeamAccessRequest, TeamAccessRequestResult } from "../teams/team-access-request-contract.js";
 import type { UpdateStatus } from "../updates/update-contract.js";
 import type { UnifiedUpdateSnapshot } from "../updates/update-coordinator-core.js";
 import type {
@@ -1429,7 +1430,7 @@ export interface ControlCenterInvokeMap {
     readonly result: StudioResult<{ readonly ok: true }>;
   };
   "openpets:feed-list-community-pets": {
-    readonly args: readonly [];
+    readonly args: readonly [options?: { readonly fresh?: boolean }];
     readonly result: StudioResult<readonly FeedCommunityPet[]>;
   };
   "openpets:feed-install-community-pet": {
@@ -1697,9 +1698,16 @@ export interface ControlCenterInvokeMap {
     readonly args: readonly [projectId: string];
     readonly result: StudioResult<{ readonly petId: string; readonly displayName: string }>;
   };
-  "openpets:studio-project-open-web": {
-    readonly args: readonly [target?: string];
-    readonly result: StudioResult<{ readonly ok: true }>;
+  "openpets:studio-project-redo": {
+    readonly args: readonly [projectId: string, jobId: string, note: string];
+    readonly result: StudioResult<StudioProjectSummary>;
+  };
+  "openpets:studio-project-update-details": {
+    readonly args: readonly [
+      projectId: string,
+      details: { readonly name?: string; readonly description?: string },
+    ];
+    readonly result: StudioResult<StudioProjectSummary>;
   };
   "openpets:start-primary-fetch": {
     readonly args: readonly [];
@@ -1811,6 +1819,10 @@ export interface ControlCenterInvokeMap {
   "openpets:open-marketplace-page": {
     readonly args: readonly [pluginId?: string];
     readonly result: void;
+  };
+  "openpets:teams-request-access": {
+    readonly args: readonly [request: TeamAccessRequest];
+    readonly result: TeamAccessRequestResult;
   };
   "openpets:open-organizations-page": {
     readonly args: readonly [];
@@ -2104,7 +2116,8 @@ export interface ControlCenterApi {
   readonly setStudioProjectSharing: InvokeMethod<"openpets:studio-project-set-sharing">;
   readonly deleteStudioProject: InvokeMethod<"openpets:studio-project-delete">;
   readonly installStudioProject: InvokeMethod<"openpets:studio-project-install">;
-  readonly openStudioProjectWeb: InvokeMethod<"openpets:studio-project-open-web">;
+  readonly redoStudioProjectAnimation: InvokeMethod<"openpets:studio-project-redo">;
+  readonly updateStudioProjectDetails: InvokeMethod<"openpets:studio-project-update-details">;
   readonly onStudioCreditsChanged: EventSubscriber<"openpets:studio-credits-changed">;
   readonly onStudioBillingResult: EventSubscriber<"openpets:studio-billing-result">;
   readonly startPrimaryFetch: InvokeMethod<"openpets:start-primary-fetch">;
@@ -2162,6 +2175,7 @@ export interface ControlCenterApi {
   readonly openStudio: InvokeMethod<"openpets:open-studio">;
   readonly openCreatorPage: InvokeMethod<"openpets:open-creator-page">;
   readonly openMarketplacePage: InvokeMethod<"openpets:open-marketplace-page">;
+  readonly requestTeamAccess: InvokeMethod<"openpets:teams-request-access">;
   readonly openOrganizationsPage: InvokeMethod<"openpets:open-organizations-page">;
   readonly removePet: InvokeMethod<"openpets:remove-pet">;
   readonly onRouteChange: EventSubscriber<"openpets:control-center-route">;

@@ -1,6 +1,8 @@
 import React, { useRef, useState, type RefObject } from "react";
 import {
   IconArrowUpCircle,
+  IconBell,
+  IconBellFilled,
   IconChevronUp,
   IconCoins,
   IconFlame,
@@ -26,8 +28,8 @@ import { useAnchoredPopover } from "../hooks/useAnchoredPopover.js";
 import { useI18n } from "../i18n.js";
 import { studioArtUrl } from "../studio/studio-art.js";
 
-/** Sidebar destinations. "get-pets" is renderer-only; "ai-setup" redirects into Agents > AI Setup. */
-export type ShellRoute = "pets" | "feed" | "get-pets" | "studio" | "plugins" | "assistant" | "integrations" | "teams" | "feedback" | "settings";
+/** Sidebar destinations. "get-pets" and "notifications" are renderer-only; "ai-setup" redirects into Agents > AI Setup. */
+export type ShellRoute = "pets" | "feed" | "get-pets" | "studio" | "plugins" | "assistant" | "integrations" | "teams" | "feedback" | "settings" | "notifications";
 
 export interface ShellAccountFooterState {
   readonly loading: boolean;
@@ -69,12 +71,13 @@ const workspaceNav: readonly NavItem[] = [
 const utilityNav: readonly NavItem[] = [
   { id: "feedback", labelKey: "cc.nav.feedback", icon: <IconMessageHeart /> },
   { id: "settings", labelKey: "cc.nav.settings", icon: <IconSettings /> },
+  { id: "notifications", labelKey: "cc.nav.notifications", icon: <IconBell />, activeIcon: <IconBellFilled /> },
 ];
 
 /**
  * The Control Center window frame: a 212px sidebar with labeled Companions and
- * Workspace groups plus a pinned bottom footer for Feedback, Settings, update
- * status, and the global Account & Credits strip.
+ * Workspace groups plus a pinned bottom footer for Feedback, Settings,
+ * Notifications, update status, and the global Account & Credits strip.
  */
 export function AppShell({
   route,
@@ -85,6 +88,7 @@ export function AppShell({
   updateAvailableVersion,
   onOpenUpdate,
   account,
+  notificationCount = 0,
   mainRef,
   onNavigate,
   children,
@@ -97,6 +101,8 @@ export function AppShell({
   readonly updateAvailableVersion?: string | null;
   readonly onOpenUpdate?: () => void;
   readonly account?: ShellAccountFooterState;
+  /** Unread notifications plus votes and challenges not seen yet. */
+  readonly notificationCount?: number;
   readonly mainRef?: RefObject<HTMLElement | null>;
   readonly onNavigate: (route: ShellRoute) => void;
   readonly children: React.ReactNode;
@@ -117,6 +123,14 @@ export function AppShell({
         <span className="cc-nav-icon">{active ? (item.activeIcon ?? item.icon) : item.icon}</span>
         <span className="cc-nav-label">{t(item.labelKey)}</span>
         {item.id === "pets" && companionCount !== null && <span className="cc-nav-count">{companionCount}</span>}
+        {item.id === "notifications" && notificationCount > 0 && !active && (
+          <span
+            className="cc-nav-badge"
+            aria-label={t("cc.feed.notifications.unreadCount", { count: notificationCount })}
+          >
+            {notificationCount > 9 ? "9+" : notificationCount}
+          </span>
+        )}
         {showUnreadDot && <span className="cc-nav-dot" aria-label={t("cc.whatsNew.unreadBadge")} />}
       </button>
     );
