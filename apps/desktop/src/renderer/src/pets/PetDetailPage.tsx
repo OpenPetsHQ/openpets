@@ -12,6 +12,8 @@ import { ConfirmDialog } from "../components/ui/AccessibleDialog.js";
 import { useEscapeBack } from "../hooks/useEscapeBack.js";
 import { useLatestRequest } from "../hooks/useLatestRequest.js";
 import { useI18n } from "../i18n.js";
+import { PageNotice } from "../shell/page-kit.js";
+import { useErrorToast } from "../shell/toasts.js";
 import { describeUnlockProvenance, type MotionUnlockActionHandlers } from "./motion-rarity.js";
 import { OutfitScheduleDialog } from "./OutfitScheduleDialog.js";
 import { PersonalityForm } from "./PersonalityForm.js";
@@ -157,6 +159,9 @@ export function PetDetailPage({
     [entries],
   );
   const activities = usePetActivities(usable && hasTricks ? pet.id : null, activitiesApi);
+  // The schedule dialog covers the corner, so it shows a wardrobe error itself.
+  useErrorToast(scheduleOpen ? null : wardrobe.error);
+  useErrorToast(activities.error);
 
   const selectedEntry = entries.find((entry) => entry.id === selectedEntryId)
     ?? entries.find((entry) => entry.group === "idle")
@@ -383,7 +388,9 @@ export function PetDetailPage({
           }}
         />
 
-        {pet.broken && <p className="cc-error" role="alert">{pet.brokenReason || t("cc.pet.brokenFallback")}</p>}
+        {pet.broken && (
+          <PageNotice tone="error">{pet.brokenReason || t("cc.pet.brokenFallback")}</PageNotice>
+        )}
 
         <section className={`cc-showcase ${usable ? "is-installed" : ""} ${usable && !showOutfitPanel ? "is-single" : ""}`}>
           <div ref={previewContainerRef} className="cc-showcase-slot">

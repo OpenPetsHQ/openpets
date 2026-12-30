@@ -41,13 +41,6 @@
   line-height: 1.5;
 }
 
-.cc-studio-notice {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-}
-
 /* Prices */
 
 .cc-credit-cost {

@@ -1,5 +1,5 @@
 import React, { useId, useMemo, useRef, useState } from "react";
-import { IconCamera, IconCheck, IconPhotoPlus, IconRefresh, IconX } from "@tabler/icons-react";
+import { IconCamera, IconCheck, IconPhotoPlus, IconX } from "@tabler/icons-react";
 
 import type { ControlCenterApi } from "../../../ipc/control-center-ipc-contract.js";
 import {
@@ -14,7 +14,7 @@ import { PetPreviewCard, safeStudioMediaUrl } from "../components/PetSprite.js";
 import { AccessibleDialog } from "../components/ui/AccessibleDialog.js";
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n.js";
-import { PageNotice, Segmented } from "../shell/page-kit.js";
+import { LoadFailed, PageNotice, Segmented } from "../shell/page-kit.js";
 import { SharedPetPicture } from "./EntryTile.js";
 import { avatarCropShape, coverCropShape, ImageCropper, type CroppedImage } from "./ImageCropper.js";
 import type { ComposerPetOption } from "./MomentComposerDialog.js";
@@ -123,14 +123,7 @@ export function EditProfileDialog({
         />
       ) : loadError ? (
         <div className="cc-dialog-body">
-          <PageNotice tone="error">{loadError}</PageNotice>
-          {onRetryLoad && (
-            <div className="cc-dialog-footer">
-              <Button size="compact" icon={<IconRefresh size={14} />} onClick={onRetryLoad}>
-                {t("common.retry")}
-              </Button>
-            </div>
-          )}
+          <LoadFailed message={loadError} onRetry={onRetryLoad} />
         </div>
       ) : (
         <div className="cc-dialog-body" aria-busy="true">
@@ -247,8 +240,6 @@ function ProfileEditor({ api, profile, petOptions, primaryPet, onBusyChange, onC
         onChange={setSection}
       />
 
-      {error && <PageNotice tone="error">{error}</PageNotice>}
-
       <div className="cc-profile-editor-panel">
         {section === "about" && <AboutFields draft={draft} disabled={saving} onChange={change} />}
         {section === "picture" && (
@@ -292,6 +283,8 @@ function ProfileEditor({ api, profile, petOptions, primaryPet, onBusyChange, onC
           </div>
         )}
       </div>
+
+      {error && <PageNotice tone="error">{error}</PageNotice>}
 
       <footer className="cc-dialog-footer">
         <Button variant="secondary" size="compact" disabled={saving} onClick={onClose}>

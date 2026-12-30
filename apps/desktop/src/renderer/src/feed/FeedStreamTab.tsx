@@ -1,5 +1,5 @@
-import React, { useEffect, useRef } from "react";
-import { IconPlus, IconRefresh } from "@tabler/icons-react";
+import React from "react";
+import { IconPlus } from "@tabler/icons-react";
 
 import type { ControlCenterApi } from "../../../ipc/control-center-ipc-contract.js";
 import type { PetInstallProgress } from "../../../pets/pet-installation.js";
@@ -16,10 +16,9 @@ import type {
 import type { ResolvedAnnouncement } from "../../../updates/announcements-contract.js";
 import { PetPreviewCard, safeStudioMediaUrl } from "../components/PetSprite.js";
 import { Button } from "../components/ui/Button.js";
-import { PawTrail } from "../components/ui/Loading.js";
 import { useI18n } from "../i18n.js";
 import type { GetPetsCardPet } from "../pets/GetPetsPage.js";
-import { IllustratedEmpty, PageNotice } from "../shell/page-kit.js";
+import { IllustratedEmpty, LoadFailed } from "../shell/page-kit.js";
 import { FeedCardSkeletons } from "./FeedCardSkeletons.js";
 import { FeedHappeningNow, FeedVoteStrip } from "./FeedHappeningNow.js";
 import { FeedItemCard } from "./FeedItemCard.js";
@@ -196,9 +195,12 @@ export function FeedStreamTab({
     if (loading) {
       return <FeedCardSkeletons count={2} />;
     }
+    if (communityError) {
+      return <LoadFailed message={communityError} onRetry={onRetryCommunity} />;
+    }
     return (
       <IllustratedEmpty
-        art={communityError ? "empty-offline" : "empty-community"}
+        art="empty-community"
         title={t("cc.feed.stream.emptyTitle")}
         body={t("cc.feed.stream.emptyBody")}
       />
@@ -209,17 +211,6 @@ export function FeedStreamTab({
     <div className="cc-feed-layout">
       <div className="cc-feed-columns">
         <div className="cc-feed-stream">
-          {communityError && (
-            <PageNotice tone="warning">
-              <div className="cc-feed-offline-notice">
-                <span>{communityError}</span>
-                <Button variant="secondary" size="compact" icon={<IconRefresh size={14} />} onClick={onRetryCommunity}>
-                  {t("cc.feed.retry")}
-                </Button>
-              </div>
-            </PageNotice>
-          )}
-
           {openRound && <FeedVoteStrip round={openRound} viewerId={viewerId} onOpen={onOpenPetVoteTab} />}
           <PostPrompt avatarUrl={session?.user?.avatarUrl ?? null} onPost={onPostMoment} />
 

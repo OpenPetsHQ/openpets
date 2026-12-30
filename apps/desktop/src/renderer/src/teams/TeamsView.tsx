@@ -13,9 +13,9 @@ import { safePetImage } from "../components/PetSprite.js";
 import { installedPetSpritesheetUrl } from "../pet-preview-state.js";
 import { Button } from "../components/ui/Button.js";
 import { RowSkeletons } from "../components/ui/Loading.js";
-import { useTransientToast } from "../hooks/useTransientToast.js";
 import { useI18n } from "../i18n.js";
-import { PageHeader, PageNotice, PageTabs } from "../shell/page-kit.js";
+import { LoadFailed, PageHeader, PageNotice, PageTabs } from "../shell/page-kit.js";
+import { showToast, useErrorToast } from "../shell/toasts.js";
 import { TeamEnrollmentSection } from "./TeamEnrollmentSection.js";
 import { TeamLeaveModal } from "./TeamLeaveModal.js";
 import { TeamOverviewSection } from "./TeamOverviewSection.js";
@@ -63,7 +63,8 @@ export function TeamsView({ api, initialTab, tabSeq = 0, onOpenPet }: TeamsViewP
   const [approvingPluginId, setApprovingPluginId] = useState<string | null>(null);
   const [togglingPluginId, setTogglingPluginId] = useState<string | null>(null);
   const [actionError, setActionError] = useState("");
-  const { toast: successMessage, showToast: showSuccessMessage, clearToast: clearSuccessMessage } = useTransientToast(3500);
+  const actionProblem = formatTeamsError(actionError, t);
+  useErrorToast(snapshot ? actionProblem?.description : null, { onDismiss: () => setActionError("") });
   const [displayNameInput, setDisplayNameInput] = useState("");
   const [showLeaveModal, setShowLeaveModal] = useState(false);
   const [expandedPluginDetails, setExpandedPluginDetails] = useState<Record<string, boolean>>({});
@@ -121,10 +122,9 @@ export function TeamsView({ api, initialTab, tabSeq = 0, onOpenPet }: TeamsViewP
   async function runAction(kind: TeamsBusy, action: () => Promise<string | null>, fallbackError: string) {
     setBusy(kind);
     setActionError("");
-    clearSuccessMessage();
     try {
       const success = await action();
-      if (success) showSuccessMessage(success);
+      if (success) showToast(success);
     } catch (err) {
       setActionError(err instanceof Error ? err.message : fallbackError);
     } finally {
@@ -227,9 +227,8 @@ export function TeamsView({ api, initialTab, tabSeq = 0, onOpenPet }: TeamsViewP
   const showsIntro = snapshot !== null && !snapshot.enrolled && !snapshot.pendingEnrollment;
   // Until the snapshot is in, the page cannot know whether it opens with this header or the intro.
   const showsHeader = !showsIntro && (snapshot !== null || !loading);
-  const activeError = snapshot
-    ? formatTeamsError(snapshot.lastError || actionError, t)
-    : null;
+  // A sync problem lasts until the next sync, so it stays in the page.
+  const syncProblem = formatTeamsError(snapshot?.lastError ?? "", t);
   const pendingApprovalsCount = snapshot ? countPendingPluginApprovals(snapshot.teamPlugins) : 0;
 
   const headerActions = enrolled ? (
@@ -255,35 +254,24 @@ export function TeamsView({ api, initialTab, tabSeq = 0, onOpenPet }: TeamsViewP
           />
         )}
 
-        {successMessage && (
-          <PageNotice tone="success" onDismiss={clearSuccessMessage}>{successMessage}</PageNotice>
-        )}
-
-        {activeError && (
-          <div className={`cc-team-callout ${activeError.isPermissionBlock ? "warning" : "error"}`} role="alert">
-            <div>
-              <strong>{activeError.title}</strong>
-              <p>{activeError.description}</p>
-            </div>
-            {activeError.canRetry && (
+        {syncProblem && (
+          <PageNotice
+            tone={syncProblem.isPermissionBlock ? "warning" : "error"}
+            title={syncProblem.title}
+            action={syncProblem.canRetry && (
               <Button variant="secondary" size="compact" icon={<IconRefresh />} disabled={isBusy} onClick={() => void handleSyncNow()}>
                 {t("cc.teams.action.retrySync")}
               </Button>
             )}
-          </div>
+          >
+            {syncProblem.description}
+          </PageNotice>
         )}
 
         {loading && !snapshot ? (
           <div className="cc-list"><RowSkeletons count={3} label={t("cc.teams.loading")} /></div>
         ) : !snapshot ? (
-          <PageNotice tone="error">
-            <span className="cc-banner-inline">
-              <span>{actionError || t("cc.teams.error.load")}</span>
-              <Button variant="secondary" size="compact" icon={<IconRefresh size={14} />} onClick={() => void loadSnapshot(true)}>
-                {t("common.retry")}
-              </Button>
-            </span>
-          </PageNotice>
+          <LoadFailed title={t("cc.teams.error.load")} message={actionError} onRetry={() => void loadSnapshot(true)} />
         ) : showsIntro ? (
           <TeamsIntro
             api={api}

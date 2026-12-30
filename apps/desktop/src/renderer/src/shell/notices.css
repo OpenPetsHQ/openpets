@@ -1,0 +1,222 @@
+/* What the app says about itself: notices in a page, and the corner dock.
+   Every tone sets one colour; text always stays in the normal ink. */
+
+.cc-notice,
+.cc-toast {
+  --notice-tone: var(--cc-accent-ink);
+}
+
+.cc-notice.is-success,
+.cc-toast.is-success {
+  --notice-tone: var(--cc-ok);
+}
+
+.cc-notice.is-warning {
+  --notice-tone: #c2700a;
+}
+
+body.theme-dark .cc-notice.is-warning {
+  --notice-tone: #fbbf24;
+}
+
+.cc-notice.is-error,
+.cc-toast.is-error {
+  --notice-tone: var(--cc-danger);
+}
+
+/* In the page: a condition that lasts */
+
+.cc-notice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 9px 10px 9px 14px;
+  border: 1px solid color-mix(in srgb, var(--notice-tone) 26%, var(--cc-line));
+  border-radius: var(--cc-radius);
+  background: color-mix(in srgb, var(--notice-tone) 6%, var(--cc-surface));
+  color: var(--cc-ink-2);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.cc-notice-icon {
+  display: grid;
+  flex: none;
+  color: var(--notice-tone);
+}
+
+.cc-notice-icon svg {
+  width: 19px;
+  height: 19px;
+}
+
+.cc-notice-copy {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.cc-notice-copy > strong {
+  display: block;
+  color: var(--cc-ink);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.cc-notice-copy ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cc-notice-action {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* A dialog is narrow and its error sits above the buttons, so it takes less room. */
+dialog .cc-notice {
+  gap: 9px;
+  min-height: 0;
+  padding: 8px 8px 8px 11px;
+  border-radius: var(--cc-radius-sm);
+  font-size: 12.5px;
+}
+
+dialog .cc-notice-icon svg {
+  width: 17px;
+  height: 17px;
+}
+
+.cc-notice-close,
+.cc-toast-close {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--cc-muted);
+  cursor: pointer;
+}
+
+.cc-notice-close:hover,
+.cc-toast-close:hover {
+  background: color-mix(in srgb, var(--cc-ink) 8%, transparent);
+  color: var(--cc-ink);
+}
+
+.cc-notice-close svg,
+.cc-toast-close svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* The corner: outcomes and news, floating so they never move the page */
+
+.cc-dock {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  width: max-content;
+  max-width: min(400px, calc(100vw - 252px));
+}
+
+.cc-toasts {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  max-width: 100%;
+}
+
+.cc-toasts:empty {
+  display: none;
+}
+
+.cc-toast {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 100%;
+  padding: 9px 9px 9px 11px;
+  border: 1px solid var(--cc-line-strong);
+  border-radius: 14px;
+  background: var(--cc-card);
+  color: var(--cc-ink);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+  animation: cc-toast-in 180ms ease-out;
+}
+
+.cc-toast.is-error {
+  border-color: color-mix(in srgb, var(--notice-tone) 45%, var(--cc-line));
+}
+
+.cc-toast p {
+  flex: 1;
+  min-width: 0;
+  max-height: 9.8em;
+  margin: 0;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+
+.cc-toast-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--notice-tone) 13%, transparent);
+  color: var(--notice-tone);
+}
+
+.cc-toast-icon svg {
+  width: 17px;
+  height: 17px;
+}
+
+.cc-toast-action {
+  flex: none;
+  min-height: 28px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--cc-accent-soft);
+  color: var(--cc-accent-ink);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.cc-toast-action:hover {
+  background: color-mix(in srgb, var(--cc-accent) 18%, var(--cc-surface));
+}
+
+@keyframes cc-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cc-toast {
+    animation: none;
+  }
+}

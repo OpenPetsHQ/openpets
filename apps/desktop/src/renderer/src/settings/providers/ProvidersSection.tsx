@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { ControlCenterApi } from "../../../../ipc/control-center-ipc-contract.js";
 import { controlCenterApi } from "../../control-center-api.js";
 import { useI18n } from "../../i18n.js";
+import { showToast } from "../../shell/toasts.js";
 import { ProviderLibrary } from "./ProviderLibrary.js";
 import { ProviderModal } from "./ProviderModal.js";
 import { ProviderQuickStart } from "./ProviderQuickStart.js";
@@ -45,7 +46,6 @@ export type ProvidersSectionProps = {
   readonly onSnapshotChange: (snapshot: ProviderControlCenterSnapshot) => void;
   readonly busy: string;
   readonly run: (label: string, fn: () => Promise<void>) => Promise<void>;
-  readonly setMessage: (msg: string) => void;
   readonly setError: (err: string) => void;
   readonly api?: ProvidersSectionApi;
 };
@@ -60,7 +60,6 @@ export function ProvidersSection({
   onSnapshotChange,
   busy,
   run,
-  setMessage,
   setError,
   api: injectedApi,
 }: ProvidersSectionProps) {
@@ -106,11 +105,6 @@ export function ProvidersSection({
       try {
         const next = await getApi().selectProviderProfile(role, profileId);
         onSnapshotChange(next);
-        setMessage(
-          profileId
-            ? t("settings.providers.toast.profileActivated")
-            : t("settings.providers.toast.roleDisabled"),
-        );
       } catch (err: unknown) {
         setError(err instanceof Error ? err.message : t("settings.providers.toast.selectFailed"));
       }
@@ -123,7 +117,7 @@ export function ProvidersSection({
         const next = await getApi().deleteProviderProfile(id);
         onSnapshotChange(next);
         setActiveKeyDrawerId((current) => (current === id ? null : current));
-        setMessage(t("settings.providers.toast.profileDeleted"));
+        showToast(t("settings.providers.toast.profileDeleted"));
       } catch (err: unknown) {
         setError(err instanceof Error ? err.message : t("settings.providers.toast.deleteFailed"));
       }
@@ -135,7 +129,7 @@ export function ProvidersSection({
       try {
         const next = await getApi().setProviderProfileCredential(id, value);
         onSnapshotChange(next);
-        setMessage(t("settings.providers.toast.keySaved"));
+        showToast(t("settings.providers.toast.keySaved"));
       } catch (err: unknown) {
         setError(err instanceof Error ? err.message : t("settings.providers.toast.keySaveFailed"));
       }
@@ -147,7 +141,7 @@ export function ProvidersSection({
       try {
         const next = await getApi().deleteProviderProfileCredential(id);
         onSnapshotChange(next);
-        setMessage(t("settings.providers.toast.keyRemoved"));
+        showToast(t("settings.providers.toast.keyRemoved"));
       } catch (err: unknown) {
         setError(err instanceof Error ? err.message : t("settings.providers.toast.keyRemoveFailed"));
       }
@@ -163,7 +157,7 @@ export function ProvidersSection({
       async () => {
         try {
           const nextSnapshot = await getApi().saveProviderConfiguration(input);
-          setMessage(
+          showToast(
             isEditing
               ? t("settings.providers.toast.updated")
               : activatedRoles.length > 0
@@ -174,12 +168,10 @@ export function ProvidersSection({
         } catch (error) {
           failed = true;
           failure = error;
-          throw error;
         }
       },
     );
-    // `run` owns the page-level error state and deliberately swallows errors;
-    // reject this modal action as well so the modal remains open and renders it.
+    // The open modal shows its own failure, so it is not also a page error.
     if (failed) throw failure;
   }
 

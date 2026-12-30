@@ -15,7 +15,7 @@ import { AccessibleDialog } from "../components/ui/AccessibleDialog.js";
 import { Button } from "../components/ui/Button.js";
 import { PawTrail } from "../components/ui/Loading.js";
 import { useI18n } from "../i18n.js";
-import { IllustratedEmpty, Switch } from "../shell/page-kit.js";
+import { IllustratedEmpty, PageNotice, Switch } from "../shell/page-kit.js";
 import { OutfitDayStrip } from "./OutfitDayStrip.js";
 import { OutfitPicture } from "./OutfitPicture.js";
 import { OutfitTimeEditor } from "./OutfitTimeEditor.js";
@@ -149,7 +149,7 @@ export function OutfitScheduleDialog({ isOpen, onClose, pet, petName, state }: {
         </button>
       </div>
       {content}
-      {state.error && <p className="cc-error" role="alert">{state.error}</p>}
+      {state.error && <PageNotice tone="error">{state.error}</PageNotice>}
     </AccessibleDialog>
   );
 }

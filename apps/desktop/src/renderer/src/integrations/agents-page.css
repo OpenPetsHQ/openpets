@@ -156,27 +156,6 @@ body.theme-dark .cc-agent-logo {
   font-size: 12.5px;
 }
 
-.cc-agent-callout {
-  margin: 0;
-  padding: 9px 12px;
-  border-radius: var(--cc-radius-sm);
-  font-size: 12.5px;
-}
-
-.cc-agent-callout.warning {
-  background: color-mix(in srgb, #f59e0b 13%, transparent);
-  color: #92400e;
-}
-
-.cc-agent-callout.error {
-  background: var(--cc-danger-soft);
-  color: var(--cc-danger);
-}
-
-body.theme-dark .cc-agent-callout.warning {
-  color: #fbbf24;
-}
-
 .cc-agent-section {
   display: flex;
   flex-direction: column;

@@ -515,21 +515,6 @@ body.theme-dark [data-pet-tone="rose"] {
   scrollbar-gutter: stable;
 }
 
-.cc-banner {
-  max-width: 1180px;
-  margin: 16px auto 0;
-  padding: 0 28px;
-}
-
-.cc-banner-inline {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  width: 100%;
-}
-
 .cc-page {
   display: flex;
   flex-direction: column;
@@ -799,71 +784,6 @@ body.theme-dark .cc-row-note.is-warning {
   height: 14px;
 }
 
-/* Page notices */
-
-.cc-notice {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 9px 12px;
-  border-radius: var(--cc-radius-sm);
-  font-size: 12.5px;
-  font-weight: 500;
-}
-
-.cc-notice span {
-  flex: 1;
-  min-width: 0;
-}
-
-.cc-notice-icon {
-  flex: none;
-}
-
-.cc-notice.is-success {
-  background: color-mix(in srgb, var(--cc-ok) 11%, transparent);
-  border: 1px solid color-mix(in srgb, var(--cc-ok) 22%, transparent);
-  color: var(--cc-ok);
-}
-
-.cc-notice.is-error {
-  background: var(--cc-danger-soft);
-  color: var(--cc-danger);
-}
-
-.cc-notice.is-warning {
-  background: color-mix(in srgb, #f59e0b 14%, transparent);
-  color: #b45309;
-}
-
-.cc-notice.is-info {
-  background: var(--cc-accent-soft);
-  color: var(--cc-ink-2);
-}
-
-.cc-notice.is-info svg {
-  color: var(--cc-accent-ink);
-}
-
-body.theme-dark .cc-notice.is-warning {
-  color: #fbbf24;
-}
-
-.cc-notice svg {
-  width: 16px;
-  height: 16px;
-  flex: none;
-}
-
-.cc-notice-dismiss {
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font-size: 16px;
-  line-height: 1;
-  cursor: pointer;
-}
-
 /* Illustrated empty state */
 
 .cc-illustrated-empty {
@@ -930,16 +850,6 @@ body.theme-dark .cc-notice.is-warning {
 .cc-body {
   margin: 0;
   color: var(--cc-ink-2);
-}
-
-.cc-error {
-  margin: 0;
-  padding: 8px 12px;
-  border-radius: var(--cc-radius-sm);
-  background: var(--cc-danger-soft);
-  color: var(--cc-danger);
-  font-size: 12.5px;
-  font-weight: 500;
 }
 
 .cc-stack {
@@ -1201,27 +1111,6 @@ body.theme-dark .cc-shell .cc-rarity-badge.is-rarity-legendary {
   flex-wrap: wrap;
   justify-content: center;
   gap: 4px;
-}
-
-.cc-unlock-banner {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 14px;
-  border-radius: 12px;
-  background: color-mix(in srgb, #d97706 12%, var(--cc-surface));
-  border: 1px solid color-mix(in srgb, #d97706 38%, var(--cc-line));
-  color: var(--cc-ink);
-  margin-bottom: 12px;
-}
-.cc-unlock-banner-icon {
-  color: #d97706;
-  flex: none;
-}
-.cc-unlock-banner-text {
-  flex: 1;
-  font-size: 13px;
-  font-weight: 600;
 }
 
 .cc-badge-accent {
@@ -3701,11 +3590,6 @@ body.theme-dark .cc-stage-pill {
   background: var(--cc-surface);
 }
 
-.cc-scene-foot > .cc-error {
-  grid-column: 1 / -1;
-  margin: 0;
-}
-
 .cc-scene-action {
   display: flex;
   align-items: center;
@@ -4973,10 +4857,6 @@ dialog.cc-modal.cc-confirm-dialog {
     padding: 18px 20px 36px;
   }
 
-  .cc-banner {
-    padding: 0 20px;
-  }
-
   .cc-showcase {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -5509,20 +5389,13 @@ body.theme-dark .cc-account-menu-item.is-warn {
   font-weight: 500;
 }
 
-.cc-promo-banner-wrap {
-  position: fixed;
-  right: 18px;
-  bottom: 18px;
-  z-index: 45;
-  max-width: min(460px, calc(100vw - 252px));
-}
-
 .cc-promo-banner {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 14px;
-  padding: 10px 12px 10px 14px;
+  max-width: 100%;
+  padding: 10px 10px 10px 14px;
   border-radius: 14px;
   border: 1px solid var(--promo-border);
   background: var(--cc-card);
@@ -5575,25 +5448,6 @@ body.theme-dark .cc-account-menu-item.is-warn {
 
 .cc-promo-banner-btn:hover {
   background: color-mix(in srgb, var(--promo-accent) 20%, transparent);
-}
-
-.cc-promo-banner-dismiss {
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  border-radius: 8px;
-  border: 0;
-  background: transparent;
-  color: var(--cc-muted);
-  font-size: 17px;
-  line-height: 1;
-  cursor: pointer;
-}
-
-.cc-promo-banner-dismiss:hover {
-  background: color-mix(in srgb, var(--cc-ink) 8%, transparent);
-  color: var(--cc-ink);
 }
 
 .fb-inline-cta {

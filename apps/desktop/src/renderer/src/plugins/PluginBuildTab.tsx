@@ -16,6 +16,7 @@ import { PawTrail } from "../components/ui/Loading.js";
 import { useCopyFeedback } from "../hooks/useCopyFeedback.js";
 import { useI18n } from "../i18n.js";
 import { PageNotice, SettingsGroup } from "../shell/page-kit.js";
+import { showToast } from "../shell/toasts.js";
 import type { PluginsPageApi } from "./PluginsPage.js";
 
 type LoadedPrompt = {
@@ -39,7 +40,6 @@ export function PluginBuildTab({ api, busy, onLoadFolder }: {
   const { t } = useI18n();
   const [prompt, setPrompt] = useState<LoadedPrompt | null>(null);
   const [error, setError] = useState("");
-  const [clipboardFailed, setClipboardFailed] = useState(false);
   const feedback = useCopyFeedback(2400);
 
   useEffect(() => {
@@ -60,25 +60,19 @@ export function PluginBuildTab({ api, busy, onLoadFolder }: {
 
   async function copyPrompt(text: string) {
     const copied = await feedback.copy(text);
-    setClipboardFailed(!copied);
+    if (!copied) showToast(t("cc.aiSetup.clipboardFallback"), { tone: "error" });
     console.info(`[ControlCenterPlugins] ${JSON.stringify({ event: "agent-prompt", copied })}`);
   }
 
   return (
     <div className="cc-bounded" role="tabpanel" aria-label={t("cc.plugins.tab.build")}>
-      {error && <PageNotice tone="error">{error}</PageNotice>}
-      {prompt && !prompt.nodeAvailable && (
-        <PageNotice tone="warning">{t("cc.aiSetup.nodeMissing")}</PageNotice>
-      )}
-      {clipboardFailed && (
-        <PageNotice tone="warning" onDismiss={() => setClipboardFailed(false)}>
-          {t("cc.aiSetup.clipboardFallback")}
-        </PageNotice>
-      )}
-
       <SettingsGroup title={t("cc.plugins.build.title")} description={t("cc.plugins.build.body")}>
         <div className="ai-setup-composer">
           {prompt && <AgentPromptPreview prompt={prompt.text} />}
+          {prompt && !prompt.nodeAvailable && (
+            <PageNotice tone="warning">{t("cc.aiSetup.nodeMissing")}</PageNotice>
+          )}
+          {error && <PageNotice tone="error">{error}</PageNotice>}
           {!prompt && !error && <PawTrail label={t("cc.aiSetup.cliChecking")} />}
           <div className="ai-setup-actions-buttons">
             <Button

@@ -19,6 +19,7 @@ import { Button } from "../components/ui/Button.js";
 import { PawTrail } from "../components/ui/Loading.js";
 import { useI18n } from "../i18n";
 import { PageHeader, PageNotice, SettingsGroup } from "../shell/page-kit.js";
+import { useErrorToast } from "../shell/toasts.js";
 import { AgentPromptPreview, CompatibleAgents } from "./AgentPrompt.js";
 import "./ai-setup-page.css";
 
@@ -54,8 +55,9 @@ export function AiSetupPanel({ api }: { readonly api: AiSetupPageApi }) {
   const [snapshot, setSnapshot] = useState<AiSetupSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  // Without a snapshot the prompt box says it is unavailable and offers to try again.
+  useErrorToast(snapshot ? error : null, { onDismiss: () => setError("") });
   const [copyingKind, setCopyingKind] = useState<CopyKind | null>(null);
-  const [clipboardFailed, setClipboardFailed] = useState(false);
   const [copyState, setCopyState] = useState<CopyState>({ kind: null, outcome: null, statusMessage: "" });
   const copyTimerRef = useRef<number | null>(null);
   const lastAnnouncementRef = useRef("");
@@ -101,7 +103,6 @@ export function AiSetupPanel({ api }: { readonly api: AiSetupPageApi }) {
     // VoiceOver skips identical consecutive status messages; vary invisibly on repeat.
     const nextMessage = base === lastAnnouncementRef.current ? `${base}\u00A0` : base;
     lastAnnouncementRef.current = nextMessage;
-    setClipboardFailed(!ok);
     setCopyState({
       kind,
       outcome: ok ? "copied" : "failed",
@@ -137,6 +138,7 @@ export function AiSetupPanel({ api }: { readonly api: AiSetupPageApi }) {
       ));
       const ok = await writeClipboard(latest.prompt);
       announceCopy("prompt", ok);
+      if (!ok) setError(t("cc.aiSetup.clipboardFallback"));
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
       announceCopy("prompt", false);
@@ -153,6 +155,7 @@ export function AiSetupPanel({ api }: { readonly api: AiSetupPageApi }) {
       const result = await api.getAiSetupSkill();
       const ok = await writeClipboard(result.skillMarkdown);
       announceCopy("skill", ok);
+      if (!ok) setError(t("cc.aiSetup.clipboardFallback"));
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
       announceCopy("skill", false);
@@ -187,33 +190,10 @@ export function AiSetupPanel({ api }: { readonly api: AiSetupPageApi }) {
 
   return (
     <div className="cc-stack">
-      {error && (
-        <PageNotice tone="error" onDismiss={() => setError("")}>
-          <span className="cc-banner-inline">
-            <span>{error}</span>
-            {!snapshot && (
-              <Button variant="secondary" size="compact" icon={<IconRefresh size={14} />} onClick={() => void loadSnapshot()}>
-                {t("common.retry")}
-              </Button>
-            )}
-          </span>
-        </PageNotice>
-      )}
-
-      {cli && !cli.nodeAvailable && (
-        <PageNotice tone="warning">{t("cc.aiSetup.nodeMissing")}</PageNotice>
-      )}
-
-      {clipboardFailed && (
-        <PageNotice tone="warning" onDismiss={() => setClipboardFailed(false)}>
-          {t("cc.aiSetup.clipboardFallback")}
-        </PageNotice>
-      )}
-
       <SettingsGroup
         title={t("cc.aiSetup.promptCard.title")}
         description={t("cc.aiSetup.promptCard.description")}
-        actions={(
+        actions={(cli || loading) && (
           <span className={`ai-setup-cli-badge is-${cliBadgeTone}`}>
             <span className="ai-setup-cli-dot" aria-hidden="true" />
             <IconTerminal2 size={13} aria-hidden="true" />
@@ -228,11 +208,15 @@ export function AiSetupPanel({ api }: { readonly api: AiSetupPageApi }) {
             <AgentPromptPreview prompt={promptText} />
           ) : (
             <div className="ai-setup-prompt-unavailable">
-              <span>{t("cc.aiSetup.promptUnavailable")}</span>
+              <span>{error || t("cc.aiSetup.promptUnavailable")}</span>
               <Button variant="secondary" size="compact" icon={<IconRefresh size={14} />} onClick={() => void loadSnapshot()}>
                 {t("common.retry")}
               </Button>
             </div>
+          )}
+
+          {cli && !cli.nodeAvailable && (
+            <PageNotice tone="warning">{t("cc.aiSetup.nodeMissing")}</PageNotice>
           )}
 
           <div className="ai-setup-actions-bar">

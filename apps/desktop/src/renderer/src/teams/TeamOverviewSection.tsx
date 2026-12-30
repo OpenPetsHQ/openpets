@@ -4,7 +4,7 @@ import { IconCheck, IconCopy, IconEye, IconEyeOff, IconShieldExclamation } from 
 import { Button } from "../components/ui/Button.js";
 import { useCopyFeedback } from "../hooks/useCopyFeedback.js";
 import { useI18n } from "../i18n.js";
-import { SettingRow, SettingsGroup } from "../shell/page-kit.js";
+import { PageNotice, SettingRow, SettingsGroup } from "../shell/page-kit.js";
 import { formatDate } from "./teams-state.js";
 import type { TeamsSnapshot } from "./teams-types.js";
 
@@ -32,16 +32,18 @@ export function TeamOverviewSection({ snapshot, pendingApprovalsCount, onReviewP
   return (
     <div className="cc-stack">
       {pendingApprovalsCount > 0 && (
-        <div className="cc-team-callout warning">
-          <IconShieldExclamation aria-hidden="true" />
-          <div>
-            <strong>{t("cc.teams.approvals.title")}</strong>
-            <p>{t("cc.teams.approvals.body")}</p>
-          </div>
-          <Button variant="primary" size="compact" onClick={onReviewPlugins}>
-            {t("cc.teams.approvals.review")}
-          </Button>
-        </div>
+        <PageNotice
+          tone="warning"
+          icon={<IconShieldExclamation />}
+          title={t("cc.teams.approvals.title")}
+          action={(
+            <Button variant="primary" size="compact" onClick={onReviewPlugins}>
+              {t("cc.teams.approvals.review")}
+            </Button>
+          )}
+        >
+          {t("cc.teams.approvals.body")}
+        </PageNotice>
       )}
 
       <SettingsGroup title={t("cc.teams.overview.title")}>

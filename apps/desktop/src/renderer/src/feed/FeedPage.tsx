@@ -1,14 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  IconCheck,
   IconCheckbox,
   IconLayoutList,
-  IconLink,
   IconRefresh,
-  IconSparkles,
   IconSpeakerphone,
   IconTrophy,
-  IconX,
 } from "@tabler/icons-react";
 
 import type { ControlCenterFeedFilter } from "../../../control-center/control-center-route.js";
@@ -26,13 +22,12 @@ import type {
   ResolvedAnnouncement,
 } from "../../../updates/announcements-contract.js";
 import type { UpdateStatus } from "../../../updates/update-contract.js";
-import { Button } from "../components/ui/Button.js";
 import { controlCenterApi } from "../control-center-api.js";
 import type { GlobalStudioSession } from "../hooks/useGlobalStudioSession.js";
-import { useTransientToast } from "../hooks/useTransientToast.js";
 import { useI18n } from "../i18n.js";
 import type { GetPetsCardPet } from "../pets/GetPetsPage.js";
-import { PageTabs, type PageTab } from "../shell/page-kit.js";
+import { type PageTab, PageTabs } from "../shell/page-kit.js";
+import { showToast, useErrorToast, useNewsToast } from "../shell/toasts.js";
 import { ChallengeDetailView } from "./ChallengeDetailView.js";
 import { ChallengeEnterDialog } from "./ChallengeEnterDialog.js";
 import { CreatorProfileView } from "./CreatorProfileView.js";
@@ -63,11 +58,6 @@ export interface FeedDeepLink {
   readonly creatorUsername?: string;
   readonly preTaggedPetId?: string;
   readonly seq: number;
-}
-
-interface FeedToastPayload {
-  readonly message: string;
-  readonly shareUrl?: string;
 }
 
 type CommunityTabId = "feed" | "challenges" | "pet-vote" | "updates";
@@ -167,11 +157,6 @@ export function FeedPage({
   const [editingProfile, setEditingProfile] = useState<StudioCreatorProfile | null>(null);
   const [subviewRefreshSignal, setSubviewRefreshSignal] = useState(0);
   const [commentsTarget, setCommentsTarget] = useState<CommentsTarget | null>(null);
-  const { toast, showToast: triggerToast } = useTransientToast<FeedToastPayload>(3_200);
-
-  const showFeedToast = useCallback((message: string, durationMs = 3_200, shareUrl?: string) => {
-    triggerToast({ message, ...(shareUrl ? { shareUrl } : {}) }, durationMs);
-  }, [triggerToast]);
 
   const timelineRef = useRef<{
     applyHeart: (kind: "moment" | "pet" | "plugin", id: string, on: boolean) => Promise<void>;
@@ -188,9 +173,9 @@ export function FeedPage({
       setEditingProfile(res.data);
       setEditProfileOpen(true);
     } else {
-      showFeedToast(res.message);
+      showToast(res.message, { tone: "error" });
     }
-  }, [api, showFeedToast]);
+  }, [api]);
 
   const studio = useStudioSession({
     globalSession,
@@ -235,7 +220,6 @@ export function FeedPage({
     onAnnouncementAction,
     onInstallPlugin,
     onRefreshPetsState,
-    showToast: showFeedToast,
     onOpenSignIn: (reason, pending) => studio.openSignIn(reason, pending),
     onSelectAllTab: (filter) => {
       setActiveChallengeSlug(null);
@@ -395,6 +379,28 @@ export function FeedPage({
     [primaryPetId, composerPetOptions],
   );
 
+  const newUsername = studio.welcomeNewAccount ? studio.session?.user?.username : null;
+  useNewsToast(active && newUsername ? t("cc.feed.welcomeBanner.body") : null, {
+    onDismiss: studio.dismissWelcomeNewAccount,
+    action: {
+      label: t("cc.feed.welcomeBanner.cta"),
+      onClick: () => {
+        if (newUsername) void openOwnEditProfile(newUsername);
+      },
+    },
+  });
+
+  // A tab with nothing to show says so itself; otherwise what is already there stays put.
+  const tabErrors: Readonly<Record<CommunityTabId, string | null>> = {
+    feed: feed.entries.length > 0 ? feed.communityError : null,
+    challenges: feed.challengesSnapshot ? feed.challengesError : null,
+    "pet-vote": feed.petChoiceRounds.length > 0 ? feed.petChoiceError : null,
+    updates: null,
+  };
+  useErrorToast(active && !activeCreatorUsername && !activeChallengeSlug ? tabErrors[tab] : null, {
+    action: { label: t("common.retry"), onClick: () => void feed.loadCommunityData() },
+  });
+
   const hasUnvotedBallot = feed.openRound?.myVote === null;
   const latestUpdate = feed.officialPosts.find((post) => post.pinned) ?? feed.officialPosts[0] ?? null;
   const mainTabs: readonly PageTab<CommunityTabId>[] = [
@@ -424,60 +430,6 @@ export function FeedPage({
             </button>
           </div>
         </>
-      )}
-
-      {/* Gentle non-blocking welcome banner after first-ever account creation */}
-      {studio.welcomeNewAccount && studio.session?.user && (
-        <div className="cc-feed-welcome-banner" role="status">
-          <div className="cc-feed-welcome-copy">
-            <IconSparkles size={16} aria-hidden="true" />
-            <span>{t("cc.feed.welcomeBanner.body")}</span>
-          </div>
-          <div className="cc-feed-welcome-actions">
-            <Button
-              variant="primary"
-              size="compact"
-              onClick={() => {
-                studio.dismissWelcomeNewAccount();
-                void openOwnEditProfile(studio.session!.user!.username);
-              }}
-            >
-              {t("cc.feed.welcomeBanner.cta")}
-            </Button>
-            <button
-              type="button"
-              className="cc-feed-icon-btn"
-              aria-label={t("cc.feed.close")}
-              onClick={studio.dismissWelcomeNewAccount}
-            >
-              <IconX size={15} />
-            </button>
-          </div>
-        </div>
-      )}
-
-      {toast && (
-        <div className="cc-feed-toast" role="status" aria-live="polite">
-          <span>
-            <IconCheck size={15} aria-hidden="true" />
-            {toast.message}
-          </span>
-          {toast.shareUrl && (
-            <Button
-              variant="secondary"
-              size="compact"
-              icon={<IconLink size={14} />}
-              onClick={() => {
-                const momentId = toast.shareUrl?.split("/").pop();
-                if (momentId) {
-                  void feed.handleCopyShareLink({ kind: "moment", id: momentId });
-                }
-              }}
-            >
-              {t("cc.feed.copyShareLink")}
-            </Button>
-          )}
-        </div>
       )}
 
       {activeCreatorUsername ? (
@@ -532,7 +484,7 @@ export function FeedPage({
         <FeedChallengesTab
           snapshot={feed.challengesSnapshot}
           loading={feed.loading}
-          error={feed.communityError}
+          error={feed.challengesError}
           onRetry={() => void feed.loadCommunityData()}
           onOpenChallenge={handleOpenChallenge}
           onEnterChallenge={handleEnterChallenge}
@@ -646,7 +598,7 @@ export function FeedPage({
         myUsername={studio.session?.user?.username ?? null}
         onClose={() => setEnterDialogChallenge(null)}
         onEntered={(slug, message) => {
-          showFeedToast(message);
+          showToast(message);
           void feed.loadCommunityData();
           setSubviewRefreshSignal((n) => n + 1);
           setActiveChallengeSlug(slug);

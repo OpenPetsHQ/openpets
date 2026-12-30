@@ -7,7 +7,7 @@ import type {
 import { Button } from "../components/ui/Button.js";
 import { TileSkeletons } from "../components/ui/Loading.js";
 import { useI18n } from "../i18n.js";
-import { IllustratedEmpty, PageNotice } from "../shell/page-kit.js";
+import { IllustratedEmpty, LoadFailed } from "../shell/page-kit.js";
 import { challengeWinnerPicture, resolveChallengeArt } from "./challenge-art.js";
 import { ChallengePoster } from "./ChallengePoster.js";
 import { PetLink, type PetLinkTarget } from "./PetLink.js";
@@ -41,6 +41,10 @@ export function FeedChallengesTab({
     return <TileSkeletons count={2} className="cc-posters" label={t("cc.feed.loading")} />;
   }
 
+  if (error && !snapshot) {
+    return <LoadFailed message={error} onRetry={onRetry} />;
+  }
+
   const active = snapshot?.active ?? [];
   const waiting = [...(snapshot?.judging ?? []), ...(snapshot?.upcoming ?? [])];
   const past = snapshot?.past ?? [];
@@ -48,17 +52,6 @@ export function FeedChallengesTab({
 
   return (
     <div className="cc-challenges-tab">
-      {error && (
-        <PageNotice tone="warning">
-          <div className="cc-feed-offline-notice">
-            <span>{error}</span>
-            <Button variant="secondary" size="compact" onClick={onRetry}>
-              {t("cc.feed.retry")}
-            </Button>
-          </div>
-        </PageNotice>
-      )}
-
       {isEmpty && (
         <IllustratedEmpty
           art="empty-challenges"

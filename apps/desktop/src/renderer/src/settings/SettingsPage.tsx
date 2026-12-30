@@ -1,10 +1,10 @@
 import React, { useState } from "react";
-import { IconAdjustmentsHorizontal, IconDeviceDesktop, IconMicrophone, IconRefresh } from "@tabler/icons-react";
+import { IconAdjustmentsHorizontal, IconDeviceDesktop, IconMicrophone } from "@tabler/icons-react";
 
-import { Button } from "../components/ui/Button.js";
 import { RowSkeletons } from "../components/ui/Loading.js";
 import { useI18n } from "../i18n";
-import { PageHeader, PageNotice, PageTabs } from "../shell/page-kit.js";
+import { LoadFailed, PageHeader, PageTabs } from "../shell/page-kit.js";
+import { showToast, useErrorToast } from "../shell/toasts.js";
 import { VoiceDevicesSection } from "./general/index.js";
 import { SettingsGeneralSection } from "./SettingsGeneralSection.js";
 import { SettingsPetBehaviorSection } from "./SettingsPetBehaviorSection.js";
@@ -29,6 +29,10 @@ export function SettingsPage({ updateStatus }: {
   const desktopBusy = store.busyByScope.desktop;
   const voiceBusy = store.busyByScope.voice;
 
+  // The desktop tab has nothing to show without settings, so it says what went wrong itself.
+  const tabShowsError = tab === "desktop" && !store.settings;
+  useErrorToast(tabShowsError ? null : store.error, { onDismiss: store.clearError });
+
   return (
     <div className="cc-page cc-settings-page">
       <div className="cc-bounded">
@@ -43,8 +47,6 @@ export function SettingsPage({ updateStatus }: {
             { id: "voice", label: t("cc.settings.tabs.voice"), icon: <IconMicrophone /> },
           ]}
         />
-        {store.error && <PageNotice tone="error" onDismiss={store.clearError}>{store.error}</PageNotice>}
-        {store.message && <PageNotice tone="success">{store.message}</PageNotice>}
 
         <div className="cc-stack">
           {tab === "general" && (
@@ -62,8 +64,8 @@ export function SettingsPage({ updateStatus }: {
                 runUpdates={(label, fn) => store.runScoped("updates", label, fn)}
                 onSetLaunchAtLogin={store.setLaunchAtLogin}
                 onChangeLocale={store.changeLocale}
-                patchAppPreferences={(patch, key) => store.patchPreferences("app", patch, key)}
-                patchUpdatePreferences={(patch, key) => store.patchPreferences("updates", patch, key)}
+                patchAppPreferences={(patch) => store.patchPreferences("app", patch)}
+                patchUpdatePreferences={(patch) => store.patchPreferences("updates", patch)}
               />
             </div>
           )}
@@ -79,25 +81,18 @@ export function SettingsPage({ updateStatus }: {
                   busy={desktopBusy}
                   locked={Boolean(desktopBusy)}
                   run={(label, fn) => store.runScoped("desktop", label, fn)}
-                  patchPreferences={(patch, key) => store.patchPreferences("desktop", patch, key)}
+                  patchPreferences={(patch) => store.patchPreferences("desktop", patch)}
                   onSaveShortcut={store.savePetToggleShortcut}
                   onResetPosition={() => void store.runScoped("desktop", t("settings.busy.resetting"), async () => {
                     store.applySettingsSnapshot(await store.api.resetDefaultPetPosition());
-                    store.showMessage(t("settings.toast.positionReset"));
+                    showToast(t("settings.toast.positionReset"));
                   })}
                   onUpdatePetPoolOrder={store.updatePetPoolOrder}
                 />
               ) : store.initialLoading ? (
                 <div className="cc-list"><RowSkeletons count={5} /></div>
               ) : (
-                <PageNotice tone="error">
-                  <span className="cc-banner-inline">
-                    <span>{store.error || t("cc.settings.loadFailed")}</span>
-                    <Button variant="secondary" size="compact" icon={<IconRefresh size={14} />} onClick={store.reloadAll}>
-                      {t("common.retry")}
-                    </Button>
-                  </span>
-                </PageNotice>
+                <LoadFailed title={t("cc.settings.loadFailed")} message={store.error} onRetry={store.reloadAll} />
               )}
             </div>
           )}
@@ -109,8 +104,8 @@ export function SettingsPage({ updateStatus }: {
                 loadError={store.voiceDevicesError}
                 busy={voiceBusy}
                 isRefreshing={store.refreshingVoiceDevices}
-                onSelectInputDevice={(deviceId) => store.saveVoiceDevice({ preferredInputDeviceId: deviceId }, "settings.voiceDevices.toast.inputSaved")}
-                onSelectOutputDevice={(deviceId) => store.saveVoiceDevice({ preferredOutputDeviceId: deviceId }, "settings.voiceDevices.toast.outputSaved")}
+                onSelectInputDevice={(deviceId) => store.saveVoiceDevice({ preferredInputDeviceId: deviceId })}
+                onSelectOutputDevice={(deviceId) => store.saveVoiceDevice({ preferredOutputDeviceId: deviceId })}
                 onRefresh={() => void store.refreshVoiceDevices()}
               />
             </div>

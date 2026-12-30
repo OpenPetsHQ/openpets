@@ -83,7 +83,7 @@ export function SettingsUpdatesSection({
   readonly busy: string;
   readonly locked: boolean;
   readonly run: (label: string, fn: () => Promise<void>) => Promise<void>;
-  readonly patchPreferences: (patch: PreferencePatch, successKey: string) => void;
+  readonly patchPreferences: (patch: PreferencePatch) => void;
 }) {
   const { t } = useI18n();
   const updateVersion = updateStatus?.latestVersion;
@@ -152,7 +152,7 @@ export function SettingsUpdatesSection({
               label={t("cc.settings.updates.autoApp")}
               checked={preferences?.autoUpdateApp ?? true}
               disabled={locked}
-              onChange={(autoUpdateApp) => patchPreferences({ autoUpdateApp }, "cc.settings.updates.saved")}
+              onChange={(autoUpdateApp) => patchPreferences({ autoUpdateApp })}
             />
           )}
         />
@@ -166,7 +166,7 @@ export function SettingsUpdatesSection({
                   label={t("cc.settings.updates.autoPlugins")}
                   checked={preferences?.autoUpdatePlugins ?? true}
                   disabled={locked}
-                  onChange={(autoUpdatePlugins) => patchPreferences({ autoUpdatePlugins }, "cc.settings.updates.saved")}
+                  onChange={(autoUpdatePlugins) => patchPreferences({ autoUpdatePlugins })}
                 />
               )}
             />
@@ -191,7 +191,7 @@ export function SettingsUpdatesSection({
                     label={t("cc.settings.updates.autoPets")}
                     checked={preferences?.autoUpdatePets ?? true}
                     disabled={locked}
-                    onChange={(autoUpdatePets) => patchPreferences({ autoUpdatePets }, "cc.settings.updates.saved")}
+                    onChange={(autoUpdatePets) => patchPreferences({ autoUpdatePets })}
                   />
                 </>
               )}
@@ -210,7 +210,7 @@ export function SettingsUpdatesSection({
               ]}
               value={preferences?.appUpdateChannel ?? "stable"}
               disabled={locked}
-              onChange={(appUpdateChannel) => patchPreferences({ appUpdateChannel }, "cc.settings.updates.saved")}
+              onChange={(appUpdateChannel) => patchPreferences({ appUpdateChannel })}
               small
             />
           )}
@@ -219,7 +219,7 @@ export function SettingsUpdatesSection({
 
       {petFailures && petFailures.length > 0 && (
         <PageNotice tone="error">
-          <ul className="cc-updates-failures">
+          <ul>
             {petFailures.map(({ petId, reason }) => (
               <li key={petId}>{t("cc.settings.updates.petFailure", { petId, reason })}</li>
             ))}

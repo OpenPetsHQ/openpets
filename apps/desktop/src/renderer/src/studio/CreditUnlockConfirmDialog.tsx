@@ -4,6 +4,7 @@ import { IconLock, IconX } from "@tabler/icons-react";
 import { AccessibleDialog } from "../components/ui/AccessibleDialog.js";
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n.js";
+import { PageNotice } from "../shell/page-kit.js";
 import { studioArtUrl } from "./studio-art.js";
 
 export function CreditUnlockConfirmDialog({
@@ -90,11 +91,7 @@ export function CreditUnlockConfirmDialog({
         </div>
       )}
 
-      {error && (
-        <div className="cc-studio-callout is-error" role="alert">
-          <span>{error}</span>
-        </div>
-      )}
+      {error && <PageNotice tone="error">{error}</PageNotice>}
 
       <div className="cc-studio-modal-actions">
         <span className="cc-spacer" />

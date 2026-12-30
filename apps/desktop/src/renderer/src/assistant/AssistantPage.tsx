@@ -3,7 +3,6 @@ import { IconHistory, IconMessageCircle, IconWaveform } from "@tabler/icons-reac
 
 import type { ControlCenterApi } from "../../../ipc/control-center-ipc-contract.js";
 import type { CompanionSnapshot } from "../../../state/companion-state.js";
-import { useTransientToast } from "../hooks/useTransientToast.js";
 import { useI18n } from "../i18n";
 import type { CompanionCardPet, CompanionMotionPlaybackApi } from "../pets/CompanionsPage.js";
 import { resolveShortcutSaveOutcome } from "../settings-shortcut-state.js";
@@ -12,10 +11,10 @@ import { ConversationArchiveSection } from "../settings/history/index.js";
 import { ProvidersSection, type ProviderControlCenterSnapshot } from "../settings/providers/index.js";
 import {
   PageHeader,
-  PageNotice,
   PageTabs,
   type PageTab,
 } from "../shell/page-kit.js";
+import { showToast, useErrorToast } from "../shell/toasts.js";
 import { assistantReadiness } from "./assistant-readiness.js";
 import { AssistantPetStage } from "./AssistantPetStage.js";
 import { ChatAndVoiceTab, type ShortcutField } from "./ChatAndVoiceTab.js";
@@ -69,7 +68,6 @@ export function AssistantPage({
   const [companions, setCompanions] = useState<CompanionSnapshot | null>(null);
   /** The service picked on the Chat tab, whose form opens on the Models tab. */
   const [connecting, setConnecting] = useState<{ readonly presetId?: string } | null>(null);
-  const [justConnected, setJustConnected] = useState(false);
   const [providerSnapshot, setProviderSnapshot] = useState<ProviderControlCenterSnapshot | null>(null);
   const [providersLoading, setProvidersLoading] = useState(true);
   const [providerLoadError, setProviderLoadError] = useState<string | null>(null);
@@ -78,13 +76,8 @@ export function AssistantPage({
     chatShortcut: "",
   });
   const [busy, setBusy] = useState("");
-  const { toast: rawMessage, showToast: showMessage, clearToast: clearMessage } = useTransientToast(2200);
-  const message = rawMessage ?? "";
-  const setMessage = useCallback((next: string) => {
-    if (next) showMessage(next);
-    else clearMessage();
-  }, [showMessage, clearMessage]);
   const [error, setError] = useState("");
+  useErrorToast(error, { onDismiss: () => setError("") });
 
   useEffect(() => {
     setActiveTab(initialTab);
@@ -171,7 +164,6 @@ export function AssistantPage({
     try {
       setBusy(label);
       setError("");
-      clearMessage();
       await fn();
     } catch (err) {
       setError(errorText(err));
@@ -227,8 +219,7 @@ export function AssistantPage({
     setProviderSnapshot(next);
     setProviderLoadError(null);
     if (!isFirstModel) return;
-    clearMessage();
-    setJustConnected(true);
+    showToast(t("cc.assistant.setup.done"));
     setActiveTab("chat");
     if (!settings?.preferences.showChatButton && !settings?.preferences.chatShortcut) {
       patchPreferences({ showChatButton: true });
@@ -252,15 +243,6 @@ export function AssistantPage({
         <PageHeader title={t("cc.assistant.title")} description={t("cc.assistant.description")} art="assistant" />
 
         <PageTabs label={t("cc.assistant.title")} tabs={tabs} value={activeTab} onChange={setActiveTab} />
-
-        {error && <PageNotice tone="error" onDismiss={() => setError("")}>{error}</PageNotice>}
-        {message && <PageNotice tone="success">{message}</PageNotice>}
-
-        {justConnected && activeTab === "chat" && (
-          <PageNotice tone="success" onDismiss={() => setJustConnected(false)}>
-            {t("cc.assistant.setup.done")}
-          </PageNotice>
-        )}
 
         {activeTab === "chat" && (
           <div role="tabpanel" aria-label={t("cc.assistant.tab.chat")}>
@@ -305,7 +287,6 @@ export function AssistantPage({
               onSnapshotChange={handleProvidersChanged}
               busy={busy}
               run={run}
-              setMessage={setMessage}
               setError={setError}
             />
           </div>
@@ -331,7 +312,6 @@ export function AssistantPage({
               onSetupBrain={() => setActiveTab("providers")}
               onOpenChatSettings={() => setActiveTab("chat")}
               busy={busy}
-              setMessage={setMessage}
               setError={setError}
             />
           </div>

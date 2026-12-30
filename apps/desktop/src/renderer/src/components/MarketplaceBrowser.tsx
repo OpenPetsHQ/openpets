@@ -2,7 +2,8 @@ import React, { useState, useEffect, useRef, useMemo } from "react";
 import { IconCheck, IconChevronLeft, IconChevronRight, IconDownload, IconFilterOff, IconHeart, IconPuzzle, IconRefresh, IconRosetteDiscountCheck } from "@tabler/icons-react";
 import type { ControlCenterApi } from "../../../ipc/control-center-ipc-contract.js";
 import { useI18n } from "../i18n.js";
-import { IllustratedEmpty, PageNotice, SearchInput, Select } from "../shell/page-kit.js";
+import { IllustratedEmpty, SearchInput, Select } from "../shell/page-kit.js";
+import { useErrorToast } from "../shell/toasts.js";
 import { Button } from "./ui/Button.js";
 import { LinkTile, LinkTiles } from "./ui/LinkTile.js";
 import { PawMark, SkeletonGroup, SkeletonText } from "./ui/Loading.js";
@@ -88,6 +89,7 @@ export function MarketplaceBrowser({
 
   const [actionInProgress, setActionInProgress] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  useErrorToast(actionError, { onDismiss: () => setActionError(null) });
 
   const fetchGenerationRef = useRef(0);
 
@@ -217,12 +219,6 @@ export function MarketplaceBrowser({
           onChange={(value) => updateFilters({ sort: value as "popular" | "newest" | "rating" | "name", offset: 0 })}
         />
       </div>
-
-      {actionError && (
-        <PageNotice tone="error" onDismiss={() => setActionError(null)}>
-          <span>{actionError}</span>
-        </PageNotice>
-      )}
 
       {loadingList ? (
         <SkeletonGroup count={6} className="cc-market-grid" label={t("marketplace.loadingList")}>

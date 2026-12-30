@@ -1,6 +1,5 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { IconRefresh, IconSparkles, IconX } from "@tabler/icons-react";
 import type { ControlCenterApi } from "../../ipc/control-center-ipc-contract.js";
 import type { StudioCreatorProfile } from "../../studio/studio-contract.js";
 import type {
@@ -9,7 +8,6 @@ import type {
   ResolvedAnnouncement,
 } from "../../updates/announcements-contract.js";
 import { AnnouncementsHost } from "./announcements/AnnouncementsHost.js";
-import { Button } from "./components/ui/Button.js";
 import { controlCenterApi } from "./control-center-api.js";
 import { useGlobalStudioSession } from "./hooks/useGlobalStudioSession.js";
 import { useI18n } from "./i18n";
@@ -25,7 +23,8 @@ import { useStudioProjects } from "./studio/use-studio-projects.js";
 import { AppSettingsProvider } from "./settings/AppSettingsContext.js";
 import { AppShell, type ShellAccountFooterState } from "./shell/AppShell.js";
 import { ControlCenterRoutes } from "./shell/ControlCenterRoutes.js";
-import { PageNotice } from "./shell/page-kit.js";
+import { CornerDock } from "./shell/CornerDock.js";
+import { useErrorToast, useNewsToast } from "./shell/toasts.js";
 import { useControlCenterRouter } from "./shell/useControlCenterRouter.js";
 import { usePromoDialogs } from "./shell/usePromoDialogs.js";
 import { UpdateHost } from "./updates/UpdateHost.js";
@@ -369,6 +368,32 @@ function ControlCenter() {
     handleOpenGlobalEditProfile,
   ]);
 
+  // When My pets has nothing to show yet, the page itself says what went wrong.
+  const petsPageFailed = router.currentRoute === "pets" && (pets.state === null || pets.companions === null);
+  useErrorToast(petsPageFailed ? null : pets.error, { onDismiss: () => pets.setError("") });
+  useErrorToast(
+    router.petsRouteActive && pets.catalogSearchState.status === "error" ? pets.catalogSearchState.error : null,
+    { action: { label: t("common.retry"), onClick: pets.retryCatalogSearch } },
+  );
+
+  const { unlockNotice, setUnlockNotice } = unlocks;
+  useNewsToast(
+    unlockNotice && t(unlockNotice.kind === "outfit" ? "cc.unlock.banner.outfit" : "cc.unlock.banner.pet", {
+      name: unlockNotice.displayName,
+    }),
+    {
+      onDismiss: () => setUnlockNotice(null),
+      action: {
+        label: t("cc.unlock.banner.open"),
+        onClick: () => {
+          if (!unlockNotice) return;
+          const isInstalled = (pets.state?.pets.installed ?? []).some((pet) => pet.id === unlockNotice.petId);
+          openDeepLinkedPet(isInstalled ? "pets" : "get-pets", unlockNotice.petId);
+        },
+      },
+    },
+  );
+
   return (
     <AppShell
       route={router.currentRoute === "creators"
@@ -385,63 +410,6 @@ function ControlCenter() {
       mainRef={mainRef}
       onNavigate={router.navigateToRoute}
     >
-      {(router.petsRouteActive || router.currentRoute === "feed" || router.currentRoute === "notifications") && pets.error && (
-        <div className="cc-banner">
-          <PageNotice tone="error" onDismiss={() => pets.setError("")}>
-            {pets.error}
-          </PageNotice>
-        </div>
-      )}
-      {unlocks.unlockNotice && (
-        <div className="cc-unlock-banner" role="status" aria-live="polite">
-          <IconSparkles className="cc-unlock-banner-icon" size={18} aria-hidden="true" />
-          <span className="cc-unlock-banner-text">
-            {unlocks.unlockNotice.kind === "outfit"
-              ? t("cc.unlock.banner.outfit", { name: unlocks.unlockNotice.displayName })
-              : t("cc.unlock.banner.pet", { name: unlocks.unlockNotice.displayName })}
-          </span>
-          <button
-            type="button"
-            className="cc-link-button"
-            onClick={() => {
-              const targetPetId = unlocks.unlockNotice!.petId;
-              const isInstalled = (pets.state?.pets.installed ?? []).some((pet) => pet.id === targetPetId);
-              unlocks.setUnlockNotice(null);
-              openDeepLinkedPet(isInstalled ? "pets" : "get-pets", targetPetId);
-            }}
-          >
-            {t("cc.unlock.banner.open")}
-          </button>
-          <button
-            type="button"
-            className="cc-icon-button"
-            aria-label={t("common.close")}
-            onClick={() => unlocks.setUnlockNotice(null)}
-          >
-            <IconX size={15} />
-          </button>
-        </div>
-      )}
-
-      {router.petsRouteActive && pets.catalogSearchState.status === "error" && pets.catalogSearchState.error && (
-        <div className="cc-banner">
-          <PageNotice tone="error">
-            <span className="cc-banner-inline">
-              <span>{pets.catalogSearchState.error}</span>
-              <Button
-                variant="secondary"
-                size="compact"
-                icon={<IconRefresh size={14} />}
-                disabled={!!pets.busy}
-                onClick={pets.retryCatalogSearch}
-              >
-                {t("common.retry")}
-              </Button>
-            </span>
-          </PageNotice>
-        </div>
-      )}
-
       <ControlCenterRoutes
         api={api}
         t={t}
@@ -460,27 +428,29 @@ function ControlCenter() {
       />
 
       <WhatsNewHost api={api} onShown={promo.claimAutoModal} onSettled={promo.handleWhatsNewSettled} />
-      <UpdateHost
-        api={api}
-        whatsNewSettled={promo.whatsNewSettled}
-        openRequestCount={promo.updateModalRequestCount}
-        isOpen={promo.activePromoDialog === "update"}
-        hideBanner={promo.activePromoDialog !== null}
-        openDialog={promo.openUpdateDialog}
-        closeDialog={promo.closeUpdateDialog}
-        onStatusChange={promo.handleUpdateStatusChange}
-        onSettled={promo.handleUpdatePromptSettled}
-      />
-      <AnnouncementsHost
-        api={api}
-        whatsNewSettled={promo.whatsNewSettled}
-        canAutoShow={promo.whatsNewSettled && promo.updatePromptSettled}
-        openDialog={promo.openAnnouncementDialog}
-        closeDialog={promo.closeAnnouncementDialog}
-        suppressBanner={promo.activePromoDialog !== null || Boolean(promo.updateStatus?.state === "available" && promo.updateStatus.shouldShowBanner)}
-        onAction={handleAnnouncementAction}
-        onSnapshotChange={promo.setAnnouncementSnapshot}
-      />
+      <CornerDock>
+        <UpdateHost
+          api={api}
+          whatsNewSettled={promo.whatsNewSettled}
+          openRequestCount={promo.updateModalRequestCount}
+          isOpen={promo.activePromoDialog === "update"}
+          hideBanner={promo.activePromoDialog !== null}
+          openDialog={promo.openUpdateDialog}
+          closeDialog={promo.closeUpdateDialog}
+          onStatusChange={promo.handleUpdateStatusChange}
+          onSettled={promo.handleUpdatePromptSettled}
+        />
+        <AnnouncementsHost
+          api={api}
+          whatsNewSettled={promo.whatsNewSettled}
+          canAutoShow={promo.whatsNewSettled && promo.updatePromptSettled}
+          openDialog={promo.openAnnouncementDialog}
+          closeDialog={promo.closeAnnouncementDialog}
+          suppressBanner={promo.activePromoDialog !== null || Boolean(promo.updateStatus?.state === "available" && promo.updateStatus.shouldShowBanner)}
+          onAction={handleAnnouncementAction}
+          onSnapshotChange={promo.setAnnouncementSnapshot}
+        />
+      </CornerDock>
       <RemoteTokenHandoffModal handoff={remoteTokenHandoff} onDismiss={() => setRemoteTokenHandoff(null)} />
       <BuyCreditsDialog
         isOpen={credits.buyOpen}

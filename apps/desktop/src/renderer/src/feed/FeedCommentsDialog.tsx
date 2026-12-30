@@ -237,8 +237,6 @@ export function FeedCommentsDialog({
         </div>
 
         <div className="cc-feed-dialog-body cc-feed-comments-body">
-          {error && <PageNotice tone="error">{error}</PageNotice>}
-
           {loading && !thread ? (
             <PawTrail label={t("cc.feed.loadingMore")} />
           ) : thread && thread.comments.length > 0 ? (
@@ -257,9 +255,11 @@ export function FeedCommentsDialog({
               ))}
             </div>
           ) : (
-            <p className="cc-feed-muted">{t("cc.feed.comments.empty")}</p>
+            !error && <p className="cc-feed-muted">{t("cc.feed.comments.empty")}</p>
           )}
         </div>
+
+        {error && <PageNotice tone="error">{error}</PageNotice>}
 
         <form className="cc-feed-comment-form cc-feed-comments-footer" onSubmit={(event) => void handleSubmit(event)}>
           <input

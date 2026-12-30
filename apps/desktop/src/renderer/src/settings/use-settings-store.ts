@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { controlCenterApi } from "../control-center-api.js";
 import { useLatestRequest } from "../hooks/useLatestRequest.js";
-import { useTransientToast } from "../hooks/useTransientToast.js";
+import { showToast } from "../shell/toasts.js";
 import { useAppSettings } from "./AppSettingsContext.js";
 import type { VoiceDevicesSnapshot } from "./general/index.js";
 import type { LaunchAtLoginState, PreferencePatch, UnifiedUpdateSnapshot } from "./settings-types.js";
@@ -39,7 +39,6 @@ export function useSettingsStore(t: (key: string, vars?: Record<string, string |
     voice: "",
   });
   const [error, setError] = useState("");
-  const { toast: message, showToast: showMessage, clearToast: clearMessage } = useTransientToast(2200);
 
   const moverRequests = useLatestRequest();
   const auxRequests = useLatestRequest();
@@ -151,7 +150,6 @@ export function useSettingsStore(t: (key: string, vars?: Record<string, string |
     try {
       setBusyByScope((current) => ({ ...current, [scope]: label }));
       setError("");
-      clearMessage();
       await fn();
     } catch (err) {
       if (auxRequests.isMounted()) reportError(err);
@@ -160,20 +158,18 @@ export function useSettingsStore(t: (key: string, vars?: Record<string, string |
         setBusyByScope((current) => ({ ...current, [scope]: "" }));
       }
     }
-  }, [auxRequests, clearMessage, reportError]);
+  }, [auxRequests, reportError]);
 
   const patchPreferences = useCallback((
     scope: SettingsBusyScope,
     patch: PreferencePatch,
-    successKey: string,
   ) => {
     void runScoped(scope, t("settings.busy.saving"), async () => {
       const next = await api.updatePreferences(patch);
       if (!auxRequests.isMounted()) return;
       applySettingsSnapshot(next);
-      showMessage(t(successKey));
     });
-  }, [api, applySettingsSnapshot, auxRequests, runScoped, showMessage, t]);
+  }, [api, applySettingsSnapshot, auxRequests, runScoped, t]);
 
   const savePetToggleShortcut = useCallback((value: string) => {
     setShortcutError("");
@@ -187,7 +183,6 @@ export function useSettingsStore(t: (key: string, vars?: Record<string, string |
         const registered = status?.status === "registered" && status.accelerator === value && !status.reason;
         const accepted = saved === value && (value === "" || registered);
         if (accepted) {
-          showMessage(t("settings.toast.petToggleShortcutSaved"));
           return;
         }
         const reason = status?.reason ?? t("settings.general.petToggleShortcut.failed");
@@ -198,7 +193,7 @@ export function useSettingsStore(t: (key: string, vars?: Record<string, string |
         setShortcutError(reason);
       }
     });
-  }, [api, applySettingsSnapshot, auxRequests, runScoped, showMessage, t]);
+  }, [api, applySettingsSnapshot, auxRequests, runScoped, t]);
 
   const changeLocale = useCallback((value: string) => {
     void runScoped("app", t("settings.busy.saving"), async () => {
@@ -206,31 +201,27 @@ export function useSettingsStore(t: (key: string, vars?: Record<string, string |
       if (!auxRequests.isMounted()) return;
       applySettingsSnapshot(next);
       reloadI18n();
-      showMessage(t("cc.settings.toast.saved"));
     });
-  }, [api, applySettingsSnapshot, auxRequests, reloadI18n, runScoped, showMessage, t]);
+  }, [api, applySettingsSnapshot, auxRequests, reloadI18n, runScoped, t]);
 
   const updatePetPoolOrder = useCallback((ids: string[]) => {
     void runScoped("desktop", t("settings.busy.saving"), async () => {
       const next = await api.setPetPoolOrder(ids);
       if (!auxRequests.isMounted()) return;
       applySettingsSnapshot(next);
-      showMessage(t("cc.settings.toast.saved"));
     });
-  }, [api, applySettingsSnapshot, auxRequests, runScoped, showMessage, t]);
+  }, [api, applySettingsSnapshot, auxRequests, runScoped, t]);
 
   const saveVoiceDevice = useCallback((
     patch: { preferredInputDeviceId?: string | null; preferredOutputDeviceId?: string | null },
-    successKey: string,
   ) => {
     void runScoped("voice", t("settings.voiceDevices.busy.saving"), async () => {
       const next = await api.saveVoiceDevicePreferences(patch);
       if (!auxRequests.isMounted()) return;
       setVoiceDevices(next);
       setVoiceDevicesError(null);
-      showMessage(t(successKey));
     });
-  }, [api, auxRequests, runScoped, showMessage, t]);
+  }, [api, auxRequests, runScoped, t]);
 
   const refreshVoiceDevices = useCallback(async () => {
     const reqId = voiceRequests.begin();
@@ -241,7 +232,7 @@ export function useSettingsStore(t: (key: string, vars?: Record<string, string |
       if (!voiceRequests.isCurrent(reqId)) return;
       setVoiceDevices(next);
       setVoiceDevicesError(null);
-      showMessage(t("settings.voiceDevices.toast.refreshed"));
+      showToast(t("settings.voiceDevices.toast.refreshed"));
     } catch (err) {
       if (voiceRequests.isCurrent(reqId)) {
         const reason = err instanceof Error ? err.message : t("settings.voiceDevices.toast.refreshFailed");
@@ -252,16 +243,15 @@ export function useSettingsStore(t: (key: string, vars?: Record<string, string |
         setRefreshingVoiceDevices(false);
       }
     }
-  }, [api, showMessage, t, voiceRequests]);
+  }, [api, t, voiceRequests]);
 
   const setLaunchAtLoginPreference = useCallback((checked: boolean) => {
     void runScoped("app", t("settings.busy.saving"), async () => {
       const next = await api.setLaunchAtLogin(checked);
       if (!auxRequests.isMounted()) return;
       setLaunchAtLogin(next);
-      showMessage(t("settings.toast.loginStartupSaved"));
     });
-  }, [api, auxRequests, runScoped, showMessage, t]);
+  }, [api, auxRequests, runScoped, t]);
 
   return {
     api,
@@ -276,10 +266,8 @@ export function useSettingsStore(t: (key: string, vars?: Record<string, string |
     refreshingVoiceDevices,
     shortcutError,
     busyByScope,
-    message,
     error,
     clearError: () => setError(""),
-    showMessage,
     reloadAll: () => void loadAllSettings().catch((err: unknown) => {
       if (auxRequests.isMounted()) reportError(err);
     }),

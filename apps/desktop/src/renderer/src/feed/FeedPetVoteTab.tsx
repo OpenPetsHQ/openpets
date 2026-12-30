@@ -1,12 +1,11 @@
 import React, { useMemo } from "react";
-import { IconArrowRight, IconRefresh } from "@tabler/icons-react";
+import { IconArrowRight } from "@tabler/icons-react";
 
 import { isPetChoiceRoundOpen } from "../../../studio/feed-timeline.js";
 import type { PetChoiceRound } from "../../../studio/studio-contract.js";
-import { Button } from "../components/ui/Button.js";
 import { TileSkeletons } from "../components/ui/Loading.js";
 import { useI18n } from "../i18n.js";
-import { IllustratedEmpty, PageNotice } from "../shell/page-kit.js";
+import { IllustratedEmpty, LoadFailed } from "../shell/page-kit.js";
 import { FeedBallotCard } from "./FeedBallotCard.js";
 import type { PetLinkTarget } from "./PetLink.js";
 import { PastVoteWinner } from "./WinnerCards.js";
@@ -61,21 +60,12 @@ export function FeedPetVoteTab({
     );
   }
 
+  if (error && rounds.length === 0) {
+    return <LoadFailed message={error} onRetry={onRetry} />;
+  }
+
   return (
     <div className="cc-pet-vote-tab">
-      {error && (
-        <PageNotice tone="warning">
-          <div className="cc-feed-offline-notice">
-            <span>{error}</span>
-            {onRetry && (
-              <Button variant="secondary" size="compact" icon={<IconRefresh size={14} />} onClick={onRetry}>
-                {t("cc.feed.retry")}
-              </Button>
-            )}
-          </div>
-        </PageNotice>
-      )}
-
       {activeRound ? (
         <FeedBallotCard
           round={activeRound}

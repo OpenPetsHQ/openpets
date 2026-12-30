@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { IconAlertTriangle, IconMessageCircle, IconMicrophone } from "@tabler/icons-react";
+import { IconMessageCircle, IconMicrophone } from "@tabler/icons-react";
 
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n";
@@ -7,7 +7,7 @@ import { ProviderQuickStart } from "../settings/providers/index.js";
 import type { ProviderRole } from "../settings/providers/types.js";
 import type { PreferencePatch, SettingsState } from "../settings/settings-types.js";
 import { ShortcutRecorder } from "../settings/ShortcutRecorder.js";
-import { Segmented, SettingRow, Switch } from "../shell/page-kit.js";
+import { PageNotice, Segmented, SettingRow, Switch } from "../shell/page-kit.js";
 import type { AssistantReadiness } from "./assistant-readiness.js";
 
 export type ShortcutField = "voiceAssistantShortcut" | "chatShortcut";
@@ -57,13 +57,16 @@ export function ChatAndVoiceTab({
     <div className="cc-stack">
       {readiness?.nothingConnected && <ProviderQuickStart onPick={onConnect} />}
       {readiness && !readiness.nothingConnected && !readiness.canChat && (
-        <div className="cc-assistant-fix" role="status">
-          <IconAlertTriangle aria-hidden="true" />
-          <span>{t("cc.assistant.setup.fixBody")}</span>
-          <Button variant="primary" size="compact" onClick={onOpenModels}>
-            {t("cc.assistant.setup.fixCta")}
-          </Button>
-        </div>
+        <PageNotice
+          tone="warning"
+          action={(
+            <Button variant="primary" size="compact" onClick={onOpenModels}>
+              {t("cc.assistant.setup.fixCta")}
+            </Button>
+          )}
+        >
+          {t("cc.assistant.setup.fixBody")}
+        </PageNotice>
       )}
 
       <div className="cc-assistant-reach">

@@ -8,6 +8,7 @@ import { RowSkeletons } from "../components/ui/Loading.js";
 import { useEscapeBack } from "../hooks/useEscapeBack.js";
 import { useI18n } from "../i18n.js";
 import { IllustratedEmpty, PageTabs } from "../shell/page-kit.js";
+import { showToast } from "../shell/toasts.js";
 import { materializeConfigDraft } from "./PluginConfigFields.js";
 import { PluginDetailHeader } from "./PluginDetailHeader.js";
 import { PluginDetailTabs, type PluginDetailTab } from "./PluginDetailTabs.js";
@@ -26,15 +27,11 @@ export type PluginDetailPageProps = {
   readonly origin: "installed" | "browse";
   readonly api: PluginsPageApi;
   readonly busy: string;
-  readonly error: string;
-  readonly message: string;
-  readonly onDismissError: () => void;
   readonly run: (label: string, task: () => Promise<void>) => Promise<void>;
   readonly applyResult: (result: PluginServiceResult, success?: string) => boolean;
   readonly onInstall: (id: string) => Promise<void>;
   readonly onUpdate: (plugin: SafePluginRecord) => Promise<void>;
   readonly onOpenExternal: (pluginId?: string) => void;
-  readonly onMessage: (message: string) => void;
   readonly onError: (message: string) => void;
   /** Replaces the default "back to the list" text when another page opened this one. */
   readonly backLabel?: string;
@@ -55,15 +52,11 @@ export function PluginDetailPage({
   origin,
   api,
   busy,
-  error,
-  message,
-  onDismissError,
   run,
   applyResult,
   onInstall,
   onUpdate,
   onOpenExternal,
-  onMessage,
   onError,
   backLabel: returnLabel,
   onBack,
@@ -159,7 +152,7 @@ export function PluginDetailPage({
       }
       if (!("sound" in result) || !result.sound.id) return;
       setConfigEdits((current) => ({ ...current, [key]: result.sound }));
-      onMessage(t("plugins.toast.soundImported"));
+      showToast(t("plugins.toast.soundImported"));
     } catch (err) {
       onError(pluginErrorText(err));
     }
@@ -306,16 +299,10 @@ export function PluginDetailPage({
             updateAvailable={updateAvailable}
             teamManaged={teamManaged}
             isBusy={isBusy}
-            error={error}
-            message={message}
-            onDismissError={onDismissError}
             onToggleEnabled={(enabled) => {
               if (!installedPlugin) return;
               void run(t("plugins.busy.saving"), async () => {
-                applyResult(
-                  await api.setPluginEnabled(installedPlugin.id, enabled),
-                  enabled ? t("plugins.toast.pluginEnabled") : t("plugins.toast.pluginDisabled"),
-                );
+                applyResult(await api.setPluginEnabled(installedPlugin.id, enabled));
               });
             }}
             onInstall={onInstall}
@@ -391,7 +378,6 @@ export function PluginDetailPage({
                 onStopLocalOverride={() => setConfirmAction("stop-override")}
                 onUninstall={() => setConfirmAction("uninstall")}
                 onReport={() => onReportPlugin(installedPlugin)}
-                onMessage={onMessage}
                 onError={onError}
               />
             </>

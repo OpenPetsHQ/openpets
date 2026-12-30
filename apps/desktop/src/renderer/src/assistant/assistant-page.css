@@ -6,36 +6,6 @@
 
 /* Chat & voice: the pet with its buttons, beside the two ways to reach it */
 
-.cc-assistant-fix {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 16px;
-  border: 1px solid color-mix(in srgb, #f59e0b 28%, var(--cc-line));
-  border-radius: var(--cc-radius);
-  background: color-mix(in srgb, #f59e0b 9%, var(--cc-surface));
-  color: var(--cc-ink);
-  font-size: 13px;
-  font-weight: 500;
-}
-
-.cc-assistant-fix > svg {
-  width: 18px;
-  height: 18px;
-  flex: none;
-  color: #b45309;
-}
-
-body.theme-dark .cc-assistant-fix > svg {
-  color: #fbbf24;
-}
-
-.cc-assistant-fix > span {
-  flex: 1;
-  min-width: 200px;
-}
-
 .cc-assistant-reach {
   display: grid;
   grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);

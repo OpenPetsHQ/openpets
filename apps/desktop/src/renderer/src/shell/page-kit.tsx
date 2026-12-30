@@ -1,7 +1,19 @@
 import React, { useEffect, useId, useRef, useState } from "react";
-import { IconCheck, IconChevronDown, IconSearch, IconX } from "@tabler/icons-react";
+import {
+  IconAlertCircle,
+  IconAlertTriangle,
+  IconCheck,
+  IconChevronDown,
+  IconCircleCheck,
+  IconInfoCircle,
+  IconRefresh,
+  IconSearch,
+  IconX,
+} from "@tabler/icons-react";
+import { Button } from "../components/ui/Button.js";
 import { useAnchoredPopover } from "../hooks/useAnchoredPopover.js";
 import { useI18n } from "../i18n";
+import "./notices.css";
 
 /**
  * Shared building blocks for Control Center pages: the illustrated page
@@ -409,23 +421,65 @@ export function SearchInput({
   );
 }
 
-/** A transient success or error line shown at the top of a page. */
-export function PageNotice({ tone, children, onDismiss }: {
-  readonly tone: "success" | "warning" | "error";
-  readonly children: React.ReactNode;
+export type NoticeTone = "info" | "success" | "warning" | "error";
+
+const noticeIcons: Readonly<Record<NoticeTone, React.ReactNode>> = {
+  info: <IconInfoCircle />,
+  success: <IconCircleCheck />,
+  warning: <IconAlertTriangle />,
+  error: <IconAlertCircle />,
+};
+
+/**
+ * A condition that lasts and that the page has to say, with the one thing to do
+ * about it. The outcome of an action is a toast instead (`shell/toasts.ts`),
+ * except in a dialog, where an error sits here right above the buttons.
+ */
+export function PageNotice({ tone, title, icon, children, action, onDismiss }: {
+  readonly tone: NoticeTone;
+  readonly title?: React.ReactNode;
+  readonly icon?: React.ReactNode;
+  readonly children?: React.ReactNode;
+  readonly action?: React.ReactNode;
   readonly onDismiss?: () => void;
 }) {
   const { t } = useI18n();
   return (
     <div className={`cc-notice is-${tone}`} role={tone === "error" ? "alert" : "status"}>
-      {tone === "success" && <IconCheck size={15} className="cc-notice-icon" aria-hidden="true" />}
-      <span>{children}</span>
+      <span className="cc-notice-icon" aria-hidden="true">{icon ?? noticeIcons[tone]}</span>
+      <div className="cc-notice-copy">
+        {title && <strong>{title}</strong>}
+        {children}
+      </div>
+      {action && <div className="cc-notice-action">{action}</div>}
       {onDismiss && (
-        <button type="button" className="cc-notice-dismiss" onClick={onDismiss} aria-label={t("common.close")}>
-          ×
+        <button type="button" className="cc-notice-close" onClick={onDismiss} aria-label={t("common.close")}>
+          <IconX aria-hidden="true" />
         </button>
       )}
     </div>
+  );
+}
+
+/** Stands where the content would be when it could not be loaded at all. */
+export function LoadFailed({ title, message, busy, onRetry }: {
+  readonly title?: string;
+  readonly message?: string | null;
+  readonly busy?: boolean;
+  readonly onRetry?: () => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <IllustratedEmpty
+      art="empty-offline"
+      title={title ?? t("cc.loadFailed")}
+      body={message}
+      actions={onRetry && (
+        <Button variant="secondary" size="compact" icon={<IconRefresh />} disabled={busy} onClick={onRetry}>
+          {t("common.retry")}
+        </Button>
+      )}
+    />
   );
 }
 

@@ -12,6 +12,7 @@ import { PetAnimationPreview } from "./PetAnimationPreview.js";
 import { usePrefersReducedMotion } from "./use-pet-animations.js";
 import type { PetActivitiesState } from "./use-pet-activities.js";
 import { TileSkeletons } from "../components/ui/Loading.js";
+import { LoadFailed } from "../shell/page-kit.js";
 
 const exploreGroupOrder: readonly ExploreAnimationGroup[] = ["idle", "movement", "reactions", "busy"];
 
@@ -256,7 +257,7 @@ export function AnimationLibrary({
   );
   const shown = group === "all" ? regularEntries : regularEntries.filter((entry) => entry.group === group);
 
-  if (error) return <p className="cc-error" role="alert">{error}</p>;
+  if (error) return <LoadFailed message={error} />;
   if (loading) return <TileSkeletons count={6} className="cc-anim-grid" label={t("cc.pet.animations.loading")} />;
   if (entries.length === 0) return <p className="cc-muted">{t("cc.pet.animations.empty")}</p>;
 
@@ -329,7 +330,6 @@ export function AnimationLibrary({
               />
             ))}
           </div>
-          {activities.error && <p className="cc-error" role="alert">{activities.error}</p>}
         </section>
       )}
     </div>

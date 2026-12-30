@@ -19,9 +19,16 @@ import { ConfirmDialog } from "../components/ui/AccessibleDialog.js";
 import { Button } from "../components/ui/Button.js";
 import { RowSkeletons } from "../components/ui/Loading.js";
 import { useAnchoredPopover } from "../hooks/useAnchoredPopover.js";
-import { useTransientToast } from "../hooks/useTransientToast.js";
 import { useI18n } from "../i18n";
-import { IllustratedEmpty, PageHeader, PageNotice, PageTabs, SearchInput, Switch } from "../shell/page-kit.js";
+import {
+  IllustratedEmpty,
+  LoadFailed,
+  PageHeader,
+  PageTabs,
+  SearchInput,
+  Switch,
+} from "../shell/page-kit.js";
+import { showToast, useErrorToast } from "../shell/toasts.js";
 import { PluginBuildTab } from "./PluginBuildTab.js";
 import { PluginDetailPage } from "./PluginDetailPage.js";
 import {
@@ -131,13 +138,14 @@ export function PluginsPage({
     offset: 0,
   });
   const [busy, setBusy] = useState("");
-  const { toast: rawMessage, showToast: showMessage, clearToast: clearMessage } = useTransientToast(2200);
-  const message = rawMessage ?? "";
-  const setMessage = (next: string) => {
-    if (next) showMessage(next);
-    else clearMessage();
-  };
   const [error, setError] = useState("");
+  // The Installed tab shows a failed load in its own place, until a retry works.
+  const installedFailed = !snapshot && error !== "";
+  useErrorToast(installedFailed && tab === "installed" ? null : error, {
+    onDismiss: () => {
+      if (!installedFailed) setError("");
+    },
+  });
   const tabChosen = useRef(false);
   const handledDeepLinkSeq = useRef(0);
   const onDeepLinkHandledRef = useRef(onDeepLinkHandled);
@@ -241,7 +249,6 @@ export function PluginsPage({
     try {
       setBusy(label);
       setError("");
-      setMessage("");
       await task();
     } catch (err) {
       setError(errorText(err));
@@ -259,14 +266,14 @@ export function PluginsPage({
     if (result.cancelled) {
       return false;
     }
-    if (success) setMessage(success);
+    if (success) showToast(success);
     return true;
   }
 
   function setEnabled(plugin: SafePluginRecord, enabled: boolean) {
     void run(t("plugins.busy.saving"), async () => {
       const result = await api.setPluginEnabled(plugin.id, enabled);
-      applyResult(result, enabled ? t("plugins.toast.pluginEnabled") : t("plugins.toast.pluginDisabled"));
+      applyResult(result);
     });
   }
 
@@ -275,7 +282,7 @@ export function PluginsPage({
     if (!applyResult(result)) return;
     const installed = result.snapshot.plugins.some((plugin) => plugin.id === id);
     await load(false);
-    setMessage(installed ? t("plugins.toast.pluginInstalled") : t("plugins.toast.noPluginInstalled"));
+    showToast(installed ? t("plugins.toast.pluginInstalled") : t("plugins.toast.noPluginInstalled"));
   }
 
   async function updateFromCatalog(plugin: SafePluginRecord) {
@@ -284,7 +291,7 @@ export function PluginsPage({
     if (!result.ok) {
       setSnapshot(result.snapshot);
       if (/already up to date/i.test(result.error)) {
-        setMessage(t("cc.plugins.toast.upToDate"));
+        showToast(t("cc.plugins.toast.upToDate"));
         return;
       }
       setError(result.error);
@@ -294,7 +301,7 @@ export function PluginsPage({
     const updated = result.snapshot.plugins.find((next) => next.id === plugin.id);
     await load(false);
     const changed = updated !== undefined && updated.version !== previousVersion;
-    setMessage(changed ? t("plugins.toast.pluginUpdated") : t("plugins.toast.noPluginUpdate"));
+    showToast(changed ? t("plugins.toast.pluginUpdated") : t("plugins.toast.noPluginUpdate"));
   }
 
   function loadLocalFolder() {
@@ -304,11 +311,11 @@ export function PluginsPage({
       if (!applyResult(result) || !result.ok) return;
       if (result.pluginId) {
         const wasExisting = beforeIds.has(result.pluginId);
-        setMessage(wasExisting ? t("cc.plugins.toast.localReloaded") : t("plugins.toast.localLoaded"));
+        showToast(wasExisting ? t("cc.plugins.toast.localReloaded") : t("plugins.toast.localLoaded"));
         return;
       }
       const loaded = result.snapshot.plugins.find((plugin) => plugin.source === "local" && !beforeIds.has(plugin.id));
-      setMessage(loaded ? t("plugins.toast.localLoaded") : t("plugins.toast.noLocalLoaded"));
+      showToast(loaded ? t("plugins.toast.localLoaded") : t("plugins.toast.noLocalLoaded"));
     });
   }
 
@@ -360,15 +367,11 @@ export function PluginsPage({
         origin={selected.origin}
         api={api}
         busy={busy}
-        error={error}
-        message={message}
-        onDismissError={() => setError("")}
         run={run}
         applyResult={applyResult}
         onInstall={(id) => run(t("plugins.busy.installing"), () => installFromCatalog(id))}
         onUpdate={(plugin) => run(t("plugins.busy.updating"), () => updateFromCatalog(plugin))}
         onOpenExternal={openExternalMarketplace}
-        onMessage={setMessage}
         onError={setError}
         backLabel={returnTo?.label}
         onBack={() => {
@@ -401,9 +404,6 @@ export function PluginsPage({
   return (
     <div className="cc-page cc-plugins-page">
       <PageHeader title={t("cc.plugins.title")} description={t("cc.plugins.description")} art="plugins" />
-
-      {error && <PageNotice tone="error" onDismiss={() => setError("")}>{error}</PageNotice>}
-      {message && <PageNotice tone="success">{message}</PageNotice>}
 
       <div className={`cc-plugins-tabbar ${tab !== "browse" ? "is-bounded" : ""}`}>
         <PageTabs
@@ -462,7 +462,12 @@ export function PluginsPage({
         <div className="cc-bounded cc-stack" role="tabpanel" aria-label={t("plugins.filter.installed")}>
           {!snapshot && !error ? (
             <div className="cc-list"><RowSkeletons count={5} label={t("plugins.busy.loading")} /></div>
-          ) : snapshot && plugins.length === 0 ? (
+          ) : !snapshot ? (
+            <LoadFailed
+              message={error}
+              onRetry={() => void load().catch((err: unknown) => setError(errorText(err)))}
+            />
+          ) : plugins.length === 0 ? (
             <IllustratedEmpty
               art="empty-plugins"
               title={t("cc.plugins.empty.title")}
@@ -559,8 +564,7 @@ export function PluginsPage({
         <div className="cc-bounded" role="tabpanel" aria-label={t("cc.plugins.tab.permissions")}>
           <PluginPermissionsPanel
             microphonePluginCount={microphonePluginCount}
-            onStatusMessage={setMessage}
-            onErrorMessage={setError}
+            onError={setError}
           />
         </div>
       )}

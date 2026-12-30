@@ -1,7 +1,7 @@
 import React from "react";
-import { IconAlertTriangle, IconCircleCheck, IconInfoCircle } from "@tabler/icons-react";
 
 import { Button } from "../components/ui/Button.js";
+import { PageNotice, type NoticeTone } from "../shell/page-kit.js";
 import type {
   PluginOverview,
   PluginOverviewAction,
@@ -76,6 +76,12 @@ function OverviewBlockView({
   }
 }
 
+function noticeTone(tone: Extract<PluginOverviewBlock, { readonly type: "notice" }>["tone"]): NoticeTone {
+  if (tone === "danger") return "error";
+  if (tone === undefined || tone === "neutral") return "info";
+  return tone;
+}
+
 function NoticeBlock({
   block,
   busy,
@@ -85,30 +91,16 @@ function NoticeBlock({
   readonly busy: boolean;
   readonly onAction: (action: PluginOverviewAction) => void;
 }): React.ReactElement {
-  const tone = block.tone ?? "info";
-  const Icon = tone === "success"
-    ? IconCircleCheck
-    : tone === "warning" || tone === "danger"
-      ? IconAlertTriangle
-      : IconInfoCircle;
-
   return (
-    <section className={`cc-ov-notice tone-${tone}`}>
-      <div className="cc-ov-notice-main">
-        <Icon className="cc-ov-notice-icon" aria-hidden="true" />
-        <div className="cc-ov-notice-copy">
-          {block.title && <strong>{block.title}</strong>}
-          <p>{block.text}</p>
-        </div>
-      </div>
-      {block.actions && block.actions.length > 0 && (
-        <div className="cc-ov-action-row">
-          {block.actions.map((action) => (
-            <ActionButton key={actionKey(action)} action={action} busy={busy} onAction={onAction} />
-          ))}
-        </div>
-      )}
-    </section>
+    <PageNotice
+      tone={noticeTone(block.tone)}
+      title={block.title}
+      action={block.actions && block.actions.length > 0 && block.actions.map((action) => (
+        <ActionButton key={actionKey(action)} action={action} busy={busy} onAction={onAction} />
+      ))}
+    >
+      {block.text}
+    </PageNotice>
   );
 }
 

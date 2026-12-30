@@ -168,30 +168,6 @@
   gap: 4px;
 }
 
-/* Voice devices warning box & updates failures */
-
-.cc-voice-warning-box {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  width: 100%;
-}
-
-.cc-voice-warning-lines {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  flex: 1;
-  min-width: 200px;
-}
-
-.cc-updates-failures {
-  margin: 0;
-  padding-left: 18px;
-}
-
 /* Pet pool order list */
 
 .cc-pool-row,

@@ -16,7 +16,8 @@ import { Button } from "../components/ui/Button.js";
 import { useEscapeBack } from "../hooks/useEscapeBack.js";
 import { useLatestRequest } from "../hooks/useLatestRequest.js";
 import { useI18n } from "../i18n.js";
-import { IllustratedEmpty, PageNotice, Segmented } from "../shell/page-kit.js";
+import { IllustratedEmpty, LoadFailed, Segmented } from "../shell/page-kit.js";
+import { useErrorToast } from "../shell/toasts.js";
 import { ChallengeFacts } from "./ChallengeFacts.js";
 import { ChallengePoster } from "./ChallengePoster.js";
 import { EntryTile } from "./EntryTile.js";
@@ -130,6 +131,10 @@ export function ChallengeDetailView({
     onDetailLoaded?.(result.data);
   }, [api, requests, onDetailLoaded]);
 
+  useErrorToast(active && loadedDetail?.slug === slug ? error : null, {
+    action: { label: t("common.retry"), onClick: () => void loadDetail(slug, sort) },
+  });
+
   useEffect(() => {
     setDetail(null);
     setExpiredRefreshed(false);
@@ -173,7 +178,7 @@ export function ChallengeDetailView({
           <IconArrowLeft size={15} aria-hidden="true" />
           {backLabel ?? t("cc.feed.challenges.backToAll")}
         </button>
-        <PageNotice tone="warning">{error || t("cc.feed.challenges.notFound")}</PageNotice>
+        <LoadFailed title={error ? undefined : t("cc.feed.challenges.notFound")} message={error} onRetry={() => void loadDetail(slug, sort)} />
       </div>
     );
   }
@@ -254,8 +259,6 @@ export function ChallengeDetailView({
           {t("cc.feed.share")}
         </Button>
       </div>
-
-      {error && <PageNotice tone="warning">{error}</PageNotice>}
 
       <ChallengePoster challenge={detail} nowSeconds={nowSeconds} onOpenCreator={onOpenCreator}>
         {isActive && !detail.myEntry && (

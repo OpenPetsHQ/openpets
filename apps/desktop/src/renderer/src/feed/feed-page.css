@@ -693,30 +693,6 @@ body.theme-dark .cc-vote-strip {
   outline-offset: -2px;
 }
 
-.cc-feed-toast {
-  position: fixed;
-  right: 24px;
-  bottom: 20px;
-  z-index: 60;
-  max-inline-size: min(440px, calc(100vw - 48px));
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 14px;
-  border-radius: var(--cc-radius);
-  border: 1px solid var(--cc-accent-line);
-  background: var(--cc-surface);
-  color: var(--cc-ink);
-  font-size: 13px;
-  font-weight: 500;
-}
-
-.cc-feed-toast > span {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
 
 .cc-feed-skeleton-list {
   display: flex;
@@ -753,14 +729,6 @@ body.theme-dark .cc-vote-strip {
   height: 168px;
   border-radius: var(--cc-radius-sm);
   background: var(--cc-stage);
-}
-
-.cc-feed-offline-notice {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
 }
 
 .cc-feed-muted {
@@ -1395,33 +1363,6 @@ dialog.cc-modal.cc-feed-lightbox-modal {
 
 .cc-feed-inline-user:hover {
   text-decoration: underline;
-}
-
-.cc-feed-welcome-banner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  padding: 12px 16px;
-  border-radius: var(--cc-radius);
-  border: 1px solid var(--cc-accent-line);
-  background: var(--cc-accent-soft);
-  color: var(--cc-ink);
-}
-
-.cc-feed-welcome-copy {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.cc-feed-welcome-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
 }
 
 /* Challenges Tab & Detail */

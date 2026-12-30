@@ -29,7 +29,6 @@ export type ConversationArchiveSectionProps = {
   readonly onOpenChatSettings?: () => void;
   readonly onSetupBrain?: () => void;
   readonly busy?: string;
-  readonly setMessage?: (msg: string) => void;
   readonly setError?: (err: string) => void;
   readonly api?: ConversationArchiveSectionApi;
 };

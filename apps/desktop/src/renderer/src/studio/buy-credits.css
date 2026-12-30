@@ -114,36 +114,6 @@ body.theme-dark .cc-studio-modal-hero.is-warm {
 
 /* Status & feedback callouts */
 
-.cc-studio-callout {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 11px 13px;
-  border-radius: var(--cc-radius-sm);
-  border: 1px solid var(--cc-line-strong);
-  background: var(--cc-surface-2);
-  color: var(--cc-ink);
-  font-size: 13px;
-}
-
-.cc-studio-callout > div {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  flex: 1;
-  min-width: 0;
-}
-
-.cc-studio-callout.is-success {
-  border-color: color-mix(in srgb, var(--cc-ok) 38%, transparent);
-  background: color-mix(in srgb, var(--cc-ok) 10%, var(--cc-surface));
-}
-
-.cc-studio-callout.is-error {
-  border-color: color-mix(in srgb, var(--cc-danger) 38%, transparent);
-  background: var(--cc-danger-soft);
-}
-
 /* Credit Packs Grid (Buy Credits Dialog) */
 
 .cc-credit-pack-grid {

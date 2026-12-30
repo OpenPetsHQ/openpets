@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { IconX } from "@tabler/icons-react";
 import type { ControlCenterApi } from "../../../ipc/control-center-ipc-contract.js";
 import type { UpdateStatus } from "../../../updates/update-contract.js";
 import { useI18n } from "../i18n.js";
@@ -186,7 +187,7 @@ export function UpdateHost({
       />
 
       {whatsNewSettled && !hideBanner && status.shouldShowBanner && (
-        <aside aria-label={t("cc.updates.eyebrow")} className="cc-promo-banner-wrap">
+        <aside aria-label={t("cc.updates.eyebrow")}>
           <div className="cc-promo-banner cc-promo-theme-update">
             <div className="cc-promo-banner-content">
               <span className="cc-promo-banner-badge">v{version}</span>
@@ -206,12 +207,12 @@ export function UpdateHost({
               </button>
               <button
                 type="button"
-                className="cc-promo-banner-dismiss"
+                className="cc-notice-close"
                 aria-label={t("cc.updates.remindLater")}
                 onClick={() => void runAction(() => handleActionAndClose(() => api.snoozeUpdate(version)))}
                 disabled={isBusy}
               >
-                ×
+                <IconX aria-hidden="true" />
               </button>
             </div>
           </div>

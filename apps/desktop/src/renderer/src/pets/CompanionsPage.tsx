@@ -8,7 +8,7 @@ import { Button } from "../components/ui/Button.js";
 import { PetCardSkeletons } from "../components/ui/Loading.js";
 import { useI18n } from "../i18n.js";
 import type { PetSpriteLayout } from "../pet-preview-state.js";
-import { IllustratedEmpty, PageHeader } from "../shell/page-kit.js";
+import { IllustratedEmpty, LoadFailed, PageHeader } from "../shell/page-kit.js";
 import {
   MotionPreviewPlaybackContext,
   PetAnimationPreview,
@@ -19,7 +19,7 @@ import { RarityBadge, rarityCardClass } from "./motion-rarity.js";
 import { plainScene, resolvePreviewScene } from "./preview-scene.js";
 import { ScenePicker, type CustomSceneControls } from "./ScenePicker.js";
 import { useIdleMotionPreview, usePrefersReducedMotion } from "./use-pet-animations.js";
-import { IconCrown, IconDeviceDesktop, IconEyeOff, IconHeart, IconHeartFilled, IconPlus, IconRefresh, IconTrash } from "@tabler/icons-react";
+import { IconCrown, IconDeviceDesktop, IconEye, IconEyeOff, IconHeart, IconHeartFilled, IconPlus, IconTrash } from "@tabler/icons-react";
 import { PetFormatBadge } from "./PetFormatBadge.js";
 import { petTone } from "./pet-tone.js";
 
@@ -57,10 +57,11 @@ export type CompanionCardPet = {
  * on the desktop before hidden ones, which are faded. Opening a card shows that
  * pet's page; details are never edited here.
  */
-export function CompanionsPage({ pets, status, onRetry, primaryCompanionId, busy, motionPlaybackApi, onOpen, onToggleVisible, onToggleFavorite, customScenes, onChooseScene, onRemove, onGetPets, onOpenStudio, onImportFile }: {
+export function CompanionsPage({ pets, status, loadError, onRetry, primaryCompanionId, busy, motionPlaybackApi, onOpen, onToggleVisible, onToggleFavorite, customScenes, onChooseScene, onRemove, onGetPets, onOpenStudio, onImportFile }: {
   readonly pets: readonly CompanionCardPet[];
   /** `pets` is only meaningful once ready; before that an empty list does not mean "no pets". */
   readonly status: "loading" | "ready" | "failed";
+  readonly loadError?: string;
   readonly onRetry: () => void;
   readonly primaryCompanionId: string | null;
   readonly busy: boolean;
@@ -118,15 +119,20 @@ export function CompanionsPage({ pets, status, onRetry, primaryCompanionId, busy
     />
   );
 
+  const allHidden = pets.length > 0 && onDesktop.length === 0;
   let description: React.ReactNode;
   if (status === "loading") {
     description = <span className="cc-skeleton cc-skeleton-line cc-hero-description-loading" />;
   } else if (status === "ready") {
-    description = pets.length === 0
-      ? t("cc.companions.descriptionEmpty")
-      : pets.length === 1
-        ? t("cc.companions.descriptionOne", { desktop: onDesktop.length })
-        : t("cc.companions.description", { pets: pets.length, desktop: onDesktop.length });
+    if (pets.length === 0) {
+      description = t("cc.companions.descriptionEmpty");
+    } else if (allHidden) {
+      description = t("cc.companions.allHidden");
+    } else if (pets.length === 1) {
+      description = t("cc.companions.descriptionOne", { desktop: onDesktop.length });
+    } else {
+      description = t("cc.companions.description", { pets: pets.length, desktop: onDesktop.length });
+    }
   }
 
   return (
@@ -137,24 +143,29 @@ export function CompanionsPage({ pets, status, onRetry, primaryCompanionId, busy
         description={description}
         art="companions"
         actions={(
-          <Button variant="primary" size="compact" icon={<IconPlus />} onClick={() => setAdding(true)}>
-            {t("cc.companions.add")}
-          </Button>
+          <>
+            {allHidden && primaryPet && primaryPetName && (
+              <Button
+                variant="secondary"
+                size="compact"
+                icon={<IconEye />}
+                disabled={busy}
+                onClick={() => onToggleVisible(primaryPet.id)}
+              >
+                {t("cc.companions.showPrimary", { name: primaryPetName })}
+              </Button>
+            )}
+            <Button variant="primary" size="compact" icon={<IconPlus />} onClick={() => setAdding(true)}>
+              {t("cc.companions.add")}
+            </Button>
+          </>
         )}
       />
 
       {status === "loading" ? (
         <PetCardSkeletons count={3} className="cc-card-grid" label={t("cc.companions.title")} />
       ) : status === "failed" ? (
-        <IllustratedEmpty
-          art="empty-offline"
-          title={t("cc.companions.loadFailed")}
-          actions={(
-            <Button variant="primary" size="compact" icon={<IconRefresh />} onClick={onRetry}>
-              {t("common.retry")}
-            </Button>
-          )}
-        />
+        <LoadFailed title={t("cc.companions.loadFailed")} message={loadError} onRetry={onRetry} />
       ) : pets.length === 0 ? (
         <IllustratedEmpty
           art="empty-companions"
@@ -163,25 +174,6 @@ export function CompanionsPage({ pets, status, onRetry, primaryCompanionId, busy
         />
       ) : (
         <>
-          {onDesktop.length === 0 && (
-            <div className="cc-notice is-info" role="status">
-              <IconEyeOff />
-              <span>{t("cc.companions.allHidden")}</span>
-              {primaryPet && primaryPetName && (
-                <>
-                  <span className="cc-spacer" />
-                  <Button
-                    variant="secondary"
-                    size="compact"
-                    disabled={busy}
-                    onClick={() => onToggleVisible(primaryPet.id)}
-                  >
-                    {t("cc.companions.showPrimary", { name: primaryPetName })}
-                  </Button>
-                </>
-              )}
-            </div>
-          )}
           <div className="cc-card-grid">
             {ordered.map(renderCard)}
             {pets.length <= 2 && (

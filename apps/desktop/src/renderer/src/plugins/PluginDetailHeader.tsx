@@ -20,7 +20,7 @@ import { MarketplaceHeroIcon, pluginSourceLabel } from "./PluginMarketplaceSecti
 import type { SafePluginRecord } from "./plugin-types.js";
 
 /**
- * Top identity header, toast/error notices, health warnings, and pending-update
+ * Top identity header, health warnings, and pending-update
  * permission escalation banner for PluginDetailPage.
  */
 export function PluginDetailHeader({
@@ -33,9 +33,6 @@ export function PluginDetailHeader({
   updateAvailable,
   teamManaged,
   isBusy,
-  error,
-  message,
-  onDismissError,
   onToggleEnabled,
   onInstall,
   onUpdate,
@@ -49,9 +46,6 @@ export function PluginDetailHeader({
   readonly updateAvailable: boolean;
   readonly teamManaged: boolean;
   readonly isBusy: boolean;
-  readonly error: string;
-  readonly message: string;
-  readonly onDismissError: () => void;
   readonly onToggleEnabled: (enabled: boolean) => void;
   readonly onInstall: (id: string) => Promise<void>;
   readonly onUpdate: (plugin: SafePluginRecord) => Promise<void>;
@@ -143,19 +137,12 @@ export function PluginDetailHeader({
         </div>
       </header>
 
-      {error && <PageNotice tone="error" onDismiss={onDismissError}>{error}</PageNotice>}
-      {message && <PageNotice tone="success">{message}</PageNotice>}
-
       {installedPlugin?.lastReloadError && (
-        <PageNotice tone="error">
-          <span>{installedPlugin.lastReloadError}</span>
-        </PageNotice>
+        <PageNotice tone="error" title={t("cc.plugins.detail.reloadFailed")}>{installedPlugin.lastReloadError}</PageNotice>
       )}
 
       {installedPlugin && health !== "on" && health !== "off" && statusReason && (
-        <PageNotice tone={health === "broken" ? "error" : "warning"}>
-          <span>{statusReason}</span>
-        </PageNotice>
+        <PageNotice tone={health === "broken" ? "error" : "warning"}>{statusReason}</PageNotice>
       )}
 
       {installedPlugin?.update?.pendingApproval && (

@@ -79,7 +79,7 @@ export function SettingsPetBehaviorSection({
   readonly busy: string;
   readonly locked: boolean;
   readonly run: (label: string, fn: () => Promise<void>) => Promise<void>;
-  readonly patchPreferences: (patch: PreferencePatch, successKey: string) => void;
+  readonly patchPreferences: (patch: PreferencePatch) => void;
   readonly onSaveShortcut: (accelerator: string) => void;
   readonly onResetPosition: () => void;
   readonly onUpdatePetPoolOrder: (order: string[]) => void;
@@ -124,7 +124,7 @@ export function SettingsPetBehaviorSection({
     bubbleStyle: look.style,
     bubbleAccent: look.accent,
     bubbleFont: look.font,
-  }, "settings.toast.bubbleLookSaved");
+  });
 
   return (
     <>
@@ -138,7 +138,7 @@ export function SettingsPetBehaviorSection({
               options={settings.petScaleOptions}
               value={preferences.petScale}
               disabled={locked}
-              onChange={(petScale) => patchPreferences({ petScale }, "settings.toast.petScaleSaved")}
+              onChange={(petScale) => patchPreferences({ petScale })}
             />
           )}
         />
@@ -151,7 +151,7 @@ export function SettingsPetBehaviorSection({
               options={motionSpeedOptions}
               value={preferences.motionPlaybackSpeed}
               disabled={locked}
-              onChange={(motionPlaybackSpeed) => patchPreferences({ motionPlaybackSpeed }, "settings.toast.motionSpeedSaved")}
+              onChange={(motionPlaybackSpeed) => patchPreferences({ motionPlaybackSpeed })}
             />
           )}
         />
@@ -164,7 +164,7 @@ export function SettingsPetBehaviorSection({
               options={settings.hudScaleOptions}
               value={preferences.hudScale}
               disabled={locked}
-              onChange={(hudScale) => patchPreferences({ hudScale }, "settings.toast.hudScaleSaved")}
+              onChange={(hudScale) => patchPreferences({ hudScale })}
             />
           )}
         />
@@ -180,7 +180,7 @@ export function SettingsPetBehaviorSection({
               options={livelinessOptions}
               value={preferences.petLiveliness}
               disabled={locked}
-              onChange={(petLiveliness) => patchPreferences({ petLiveliness }, "settings.toast.livelinessSaved")}
+              onChange={(petLiveliness) => patchPreferences({ petLiveliness })}
             />
           )}
         />
@@ -188,25 +188,25 @@ export function SettingsPetBehaviorSection({
           "settings.general.idleCursorGaze.title",
           t("settings.general.idleCursorGaze.description"),
           preferences.idleCursorGazeEnabled,
-          (checked) => patchPreferences({ idleCursorGazeEnabled: checked }, "settings.toast.idleCursorGazeSaved"),
+          (checked) => patchPreferences({ idleCursorGazeEnabled: checked }),
         )}
         {toggleRow(
           "settings.general.petFeelings.title",
           t("settings.general.petFeelings.description"),
           preferences.petFeelingsEnabled,
-          (checked) => patchPreferences({ petFeelingsEnabled: checked }, "settings.toast.petFeelingsSaved"),
+          (checked) => patchPreferences({ petFeelingsEnabled: checked }),
         )}
         {toggleRow(
           "settings.petConfinement.label",
           t("settings.petConfinement.description"),
           preferences.petConfinementEnabled,
-          (checked) => patchPreferences({ petConfinementEnabled: checked }, "settings.toast.confinementSaved"),
+          (checked) => patchPreferences({ petConfinementEnabled: checked }),
         )}
         {toggleRow(
           "settings.petCrossDisplay.label",
           moverActive ? t("settings.petCrossDisplay.description") : t("settings.petCrossDisplay.helperNoMover"),
           preferences.petCrossDisplayEnabled,
-          (checked) => patchPreferences({ petCrossDisplayEnabled: checked }, "settings.toast.crossDisplaySaved"),
+          (checked) => patchPreferences({ petCrossDisplayEnabled: checked }),
           locked || !moverActive,
         )}
         <SettingRow
@@ -230,7 +230,7 @@ export function SettingsPetBehaviorSection({
           "settings.petGravity.label",
           t("settings.petGravity.description"),
           preferences.petGravityEnabled,
-          (checked) => patchPreferences({ petGravityEnabled: checked }, "settings.toast.gravitySaved"),
+          (checked) => patchPreferences({ petGravityEnabled: checked }),
         )}
         <div className={gravityDisabled ? "cc-row-muted" : undefined}>
           <SettingRow
@@ -242,7 +242,7 @@ export function SettingsPetBehaviorSection({
                   label={t("settings.petBounciness.label")}
                   value={preferences.petBounciness}
                   disabled={locked || gravityDisabled}
-                  onCommit={(petBounciness) => patchPreferences({ petBounciness }, "settings.toast.physicsSaved")}
+                  onCommit={(petBounciness) => patchPreferences({ petBounciness })}
                 />
                 <span className="cc-range-micro" aria-hidden="true">
                   <span>{t("cc.settings.physics.still")}</span>
@@ -262,7 +262,7 @@ export function SettingsPetBehaviorSection({
                   label={t("settings.petFloorFriction.label")}
                   value={preferences.petFloorFriction}
                   disabled={locked || gravityDisabled}
-                  onCommit={(petFloorFriction) => patchPreferences({ petFloorFriction }, "settings.toast.physicsSaved")}
+                  onCommit={(petFloorFriction) => patchPreferences({ petFloorFriction })}
                 />
                 <span className="cc-range-micro" aria-hidden="true">
                   <span>{t("cc.settings.physics.slide")}</span>
@@ -279,7 +279,7 @@ export function SettingsPetBehaviorSection({
           "settings.general.speechBubbles.title",
           t("settings.general.speechBubbles.description"),
           preferences.speechBubblesEnabled,
-          (checked) => patchPreferences({ speechBubblesEnabled: checked }, "settings.toast.speechBubblesSaved"),
+          (checked) => patchPreferences({ speechBubblesEnabled: checked }),
         )}
         {/* Plugin bubbles and pinned HUDs use the look too, so it stays editable while speech is off. */}
         <BubbleLookRows
@@ -298,7 +298,7 @@ export function SettingsPetBehaviorSection({
               options={bubbleTextScaleOptions}
               value={preferences.bubbleTextScale}
               disabled={locked}
-              onChange={(bubbleTextScale) => patchPreferences({ bubbleTextScale }, "settings.toast.bubbleTextScaleSaved")}
+              onChange={(bubbleTextScale) => patchPreferences({ bubbleTextScale })}
             />
           )}
         />
@@ -312,7 +312,7 @@ export function SettingsPetBehaviorSection({
                 options={bubbleScaleOptions}
                 value={preferences.bubbleScale}
                 disabled={locked || bubblesDisabled}
-                onChange={(bubbleScale) => patchPreferences({ bubbleScale }, "settings.toast.bubbleScaleSaved")}
+                onChange={(bubbleScale) => patchPreferences({ bubbleScale })}
               />
             )}
           />
@@ -327,7 +327,7 @@ export function SettingsPetBehaviorSection({
                 options={bubbleDurationOptions}
                 value={preferences.bubbleDurationScale}
                 disabled={locked || bubblesDisabled}
-                onChange={(bubbleDurationScale) => patchPreferences({ bubbleDurationScale }, "settings.toast.bubbleDurationSaved")}
+                onChange={(bubbleDurationScale) => patchPreferences({ bubbleDurationScale })}
               />
             )}
           />
@@ -343,7 +343,7 @@ export function SettingsPetBehaviorSection({
                 value={preferences.bubbleTheme}
                 disabled={locked || bubblesDisabled}
                 small
-                onChange={(bubbleTheme) => patchPreferences({ bubbleTheme }, "settings.toast.bubbleThemeSaved")}
+                onChange={(bubbleTheme) => patchPreferences({ bubbleTheme })}
               />
             )}
           />
@@ -398,7 +398,7 @@ export function SettingsPetBehaviorSection({
           "settings.petPool.label",
           t("settings.petPool.description"),
           preferences.petPoolEnabled,
-          (checked) => patchPreferences({ petPoolEnabled: checked }, "settings.toast.petPoolSaved"),
+          (checked) => patchPreferences({ petPoolEnabled: checked }),
         )}
         {preferences.petPoolEnabled && (
           <PetPoolOrderList

@@ -21,6 +21,7 @@ import type {
 } from "../../../updates/announcements-contract.js";
 import { useLatestRequest } from "../hooks/useLatestRequest.js";
 import type { GetPetsCardPet } from "../pets/GetPetsPage.js";
+import { showToast } from "../shell/toasts.js";
 import { buildBundledV5Fallback } from "../whats-new/bundled-announcement.js";
 import {
   applyCommentThreadUpdateToItems,
@@ -44,7 +45,6 @@ export function useFeedTimeline({
   onAnnouncementAction,
   onInstallPlugin,
   onRefreshPetsState,
-  showToast,
   onOpenSignIn,
   onSelectAllTab,
 }: {
@@ -63,7 +63,6 @@ export function useFeedTimeline({
     pluginId: string,
   ) => Promise<{ readonly ok: true; readonly installed: boolean } | { readonly ok: false; readonly error?: string }>;
   readonly onRefreshPetsState: () => Promise<void>;
-  readonly showToast: (message: string, durationMs?: number, shareUrl?: string) => void;
   readonly onOpenSignIn: (reason: string, pending: PendingAuthAction | null) => void;
   readonly onSelectAllTab: (filter: ControlCenterFeedFilter) => void;
 }) {
@@ -76,6 +75,7 @@ export function useFeedTimeline({
   const [loadMoreFailed, setLoadMoreFailed] = useState(false);
   const [communityError, setCommunityError] = useState<string | null>(null);
   const [petChoiceError, setPetChoiceError] = useState<string | null>(null);
+  const [challengesError, setChallengesError] = useState<string | null>(null);
   const [announcementBusy, setAnnouncementBusy] = useState(false);
   const [installingId, setInstallingId] = useState<string | null>(null);
   const [heartBusyKey, setHeartBusyKey] = useState<string | null>(null);
@@ -108,6 +108,7 @@ export function useFeedTimeline({
     refreshStaleAfterMutationRef.current = false;
     setCommunityError(null);
     setPetChoiceError(null);
+    setChallengesError(null);
     let results: readonly [
       Awaited<ReturnType<NonNullable<typeof api.listFeed>>>,
       Awaited<ReturnType<NonNullable<typeof api.getPetChoice>>> | { readonly ok: false; readonly kind: "offline"; readonly message: "" },
@@ -150,6 +151,8 @@ export function useFeedTimeline({
     }
     if (challengesResult.ok) {
       setChallengesSnapshot(challengesResult.data);
+    } else if (challengesResult.message) {
+      setChallengesError(challengesResult.message);
     }
     setTimelineNowMs(Date.now());
     setLoading(false);
@@ -227,14 +230,14 @@ export function useFeedTimeline({
           onOpenSignIn(t("cc.feed.auth.reasonHeart"), { type: "heart", kind, id, on: nextOn });
           return;
         }
-        showToast(result.message);
+        showToast(result.message, { tone: "error" });
         return;
       }
       markMutationDuringRefresh();
       const { hearted, hearts } = result.data;
       setCommunityItems((prev) => applyHeartUpdateToItems(prev, kind, id, hearted, hearts));
     },
-    [api, communityRequests, markMutationDuringRefresh, onOpenSignIn, showToast, t],
+    [api, communityRequests, markMutationDuringRefresh, onOpenSignIn, t],
   );
 
   const applyVote = useCallback(
@@ -249,14 +252,14 @@ export function useFeedTimeline({
           onOpenSignIn(t("cc.feed.auth.reasonVote"), { type: "vote", roundId, candidateId });
           return;
         }
-        showToast(result.message);
+        showToast(result.message, { tone: "error" });
         return;
       }
       markMutationDuringRefresh();
       setPetChoiceRounds((prev) => prev.map((round) => (round.id === roundId ? result.data : round)));
       showToast(t("cc.feed.ballot.voteSaved"));
     },
-    [api, communityRequests, markMutationDuringRefresh, onOpenSignIn, showToast, t],
+    [api, communityRequests, markMutationDuringRefresh, onOpenSignIn, t],
   );
 
   const handleLoadMore = useCallback(async () => {
@@ -272,7 +275,7 @@ export function useFeedTimeline({
     setLoadingMore(false);
     if (!result.ok) {
       setLoadMoreFailed(true);
-      showToast(result.message);
+      showToast(result.message, { tone: "error" });
       return;
     }
     setCommunityItems((prev) => {
@@ -281,7 +284,7 @@ export function useFeedTimeline({
       return [...prev, ...appended];
     });
     setNextCursor(result.data.next);
-  }, [api, loadingMore, nextCursor, communityRequests, showToast]);
+  }, [api, loadingMore, nextCursor, communityRequests]);
 
   const handleHeartClick = useCallback((kind: StudioHeartTargetKind, id: string, nextOn: boolean) => {
     if (!signedIn) {
@@ -303,8 +306,12 @@ export function useFeedTimeline({
     if (!api.copyFeedShareLink) return;
     const result = await api.copyFeedShareLink(target);
     if (!communityRequests.isMounted()) return;
-    showToast(result.ok ? t("cc.feed.linkCopied") : result.message);
-  }, [api, communityRequests, showToast, t]);
+    if (result.ok) {
+      showToast(t("cc.feed.linkCopied"));
+    } else {
+      showToast(result.message, { tone: "error" });
+    }
+  }, [api, communityRequests, t]);
 
   const handleInstallCommunityPet = useCallback(async (projectId: string, name: string) => {
     if (!api.installFeedCommunityPet || installingId !== null) return;
@@ -313,13 +320,13 @@ export function useFeedTimeline({
     if (!communityRequests.isMounted()) return;
     setInstallingId(null);
     if (!result.ok) {
-      showToast(result.message);
+      showToast(result.message, { tone: "error" });
       return;
     }
     const displayName = result.data.displayName || name;
     await onRefreshPetsState();
     showToast(t("cc.feed.petInstalledToast", { name: displayName }));
-  }, [api, installingId, communityRequests, showToast, onRefreshPetsState, t]);
+  }, [api, installingId, communityRequests, onRefreshPetsState, t]);
 
   const handleInstallPluginClick = useCallback(async (pluginId: string) => {
     if (installingId !== null) return;
@@ -332,25 +339,25 @@ export function useFeedTimeline({
           showToast(t("cc.feed.pluginInstalledToast"));
         }
       } else {
-        showToast(result.error || t("cc.feed.auth.errorGeneric"));
+        showToast(result.error || t("cc.feed.auth.errorGeneric"), { tone: "error" });
       }
     } finally {
       if (communityRequests.isMounted()) setInstallingId(null);
     }
-  }, [installingId, onInstallPlugin, communityRequests, showToast, t]);
+  }, [installingId, onInstallPlugin, communityRequests, t]);
 
   const handleDeleteMoment = useCallback(async (momentId: string) => {
     if (!api.deleteFeedMoment) return;
     const result = await api.deleteFeedMoment(momentId);
     if (!communityRequests.isMounted()) return;
     if (!result.ok) {
-      showToast(result.message);
+      showToast(result.message, { tone: "error" });
       return;
     }
     markMutationDuringRefresh();
     setCommunityItems((prev) => prev.filter((item) => item.moment?.id !== momentId));
     showToast(t("cc.feed.momentDeleted"));
-  }, [api, communityRequests, showToast, markMutationDuringRefresh, t]);
+  }, [api, communityRequests, markMutationDuringRefresh, t]);
 
   const handleReport = useCallback(async (
     kind: StudioReportTargetKind,
@@ -364,8 +371,12 @@ export function useFeedTimeline({
     if (!api.reportFeedItem) return;
     const result = await api.reportFeedItem({ kind, id, reason });
     if (!communityRequests.isMounted()) return;
-    showToast(result.ok ? t("cc.feed.reportedToast") : result.message);
-  }, [signedIn, onOpenSignIn, t, api, communityRequests, showToast]);
+    if (result.ok) {
+      showToast(t("cc.feed.reportedToast"));
+    } else {
+      showToast(result.message, { tone: "error" });
+    }
+  }, [signedIn, onOpenSignIn, t, api, communityRequests]);
 
   const handleAnnouncementCardAction = useCallback(async (
     post: ResolvedAnnouncement,
@@ -395,23 +406,27 @@ export function useFeedTimeline({
       markMutationDuringRefresh();
       setCommunityItems((prev) => [momentToFeedItem(result.data.moment), ...prev]);
       onSelectAllTab("feed");
+      const copyLink = {
+        label: t("cc.feed.copyShareLink"),
+        onClick: () => void handleCopyShareLink({ kind: "moment", id: result.data.moment.id }),
+      };
       if (enterChallengeSlug && api.enterFeedChallenge) {
         const entered = await api.enterFeedChallenge(enterChallengeSlug, "moment", result.data.moment.id);
         if (!communityRequests.isMounted()) return result;
         if (entered.ok) {
-          showToast(t("cc.feed.challenges.postedAndEnteredToast"), 6_000, result.data.shareUrl);
+          showToast(t("cc.feed.challenges.postedAndEnteredToast"), { action: copyLink });
         } else if (entered.kind === "conflict") {
-          showToast(t("cc.feed.composer.postedChallengeClosedToast"), 6_500, result.data.shareUrl);
+          showToast(t("cc.feed.composer.postedChallengeClosedToast"), { action: copyLink });
         } else {
-          showToast(t("cc.feed.composer.postedEntryFailedToast"), 6_500, result.data.shareUrl);
+          showToast(t("cc.feed.composer.postedEntryFailedToast"), { action: copyLink });
         }
         void loadCommunityData();
       } else {
-        showToast(t("cc.feed.composer.postedToast"), 6_000, result.data.shareUrl);
+        showToast(t("cc.feed.composer.postedToast"), { action: copyLink });
       }
     }
     return result;
-  }, [api, t, communityRequests, markMutationDuringRefresh, onSelectAllTab, showToast, loadCommunityData]);
+  }, [api, t, communityRequests, markMutationDuringRefresh, onSelectAllTab, loadCommunityData, handleCopyShareLink]);
 
   const handleLoadCommentThread = useCallback(
     async (kind: StudioCommentTargetKind, id: string) =>
@@ -456,6 +471,7 @@ export function useFeedTimeline({
     loadMoreFailed,
     communityError,
     petChoiceError,
+    challengesError,
     announcementBusy,
     installingId,
     heartBusyKey,

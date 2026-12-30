@@ -439,12 +439,6 @@ export function ProviderModal({
           </div>
         )}
 
-        {formError && (
-          <PageNotice tone="error" onDismiss={() => setFormError(null)}>
-            {formError}
-          </PageNotice>
-        )}
-
         {isCustom && connectionFields}
 
         {showsKeyFirst && keyField}
@@ -504,6 +498,8 @@ export function ProviderModal({
           </div>
         )}
       </div>
+
+      {formError && <PageNotice tone="error" onDismiss={() => setFormError(null)}>{formError}</PageNotice>}
 
       <div className="cc-dialog-footer cc-provider-modal-footer">
         <div className="cc-provider-modal-footer-left">

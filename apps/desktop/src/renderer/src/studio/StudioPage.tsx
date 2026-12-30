@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { IconRefresh, IconSparkles } from "@tabler/icons-react";
+import { IconSparkles } from "@tabler/icons-react";
 
 import type { ControlCenterApi } from "../../../ipc/control-center-ipc-contract.js";
 import type {
@@ -11,7 +11,8 @@ import { ConfirmDialog } from "../components/ui/AccessibleDialog.js";
 import { Button } from "../components/ui/Button.js";
 import { TileSkeletons } from "../components/ui/Loading.js";
 import { useI18n } from "../i18n.js";
-import { PageHeader, PageNotice } from "../shell/page-kit.js";
+import { LoadFailed, PageHeader } from "../shell/page-kit.js";
+import { useErrorToast, useNewsToast } from "../shell/toasts.js";
 import { CreatePetDialog } from "./CreatePetDialog.js";
 import { FinishedPetCard, UnfinishedPetRow } from "./StudioPetCards.js";
 import { StudioProjectDetailView } from "./StudioProjectDetailView.js";
@@ -180,29 +181,17 @@ export function StudioPage({
     }
   };
 
-  const notices = (
-    <>
-      <BillingNotice event={lastBillingEvent} balance={balance} onDismiss={onDismissBillingEvent} />
-      {signedIn && creditsError && (
-        <RetryNotice message={creditsError} label={t("cc.credits.buy.refresh")} onRetry={onRetryCredits} />
-      )}
-      {projectsError && (
-        <RetryNotice
-          message={projectsError}
-          label={t("common.retry")}
-          onRetry={() => void onRefreshProjects()}
-        />
-      )}
-      {actionError && (
-        <PageNotice tone="error" onDismiss={() => setActionError(null)}>{actionError}</PageNotice>
-      )}
-    </>
-  );
+  const balanceError = signedIn && !projectsError ? creditsError : null;
+  useErrorToast(balanceError, { action: { label: t("cc.credits.buy.refresh"), onClick: onRetryCredits } });
+  useErrorToast(projects.length > 0 ? projectsError : null, {
+    action: { label: t("common.retry"), onClick: () => void onRefreshProjects() },
+  });
+  useErrorToast(actionError, { onDismiss: () => setActionError(null) });
+  useBillingToast(lastBillingEvent, balance, onDismissBillingEvent);
 
   if (openProject) {
     return (
       <div ref={pageRef} className="cc-page cc-studio">
-        {notices}
         <StudioProjectDetailView
           key={openProject.id}
           api={api}
@@ -239,8 +228,9 @@ export function StudioPage({
           )}
         />
       )}
-      {notices}
-
+      {projectsError && projects.length === 0 && (
+        <LoadFailed message={projectsError} onRetry={() => void onRefreshProjects()} />
+      )}
       {isWaiting && <TileSkeletons count={4} className="cc-studio-grid" label={t("cc.credits.buy.loading")} />}
       {showsWelcome && (
         <StudioWelcome
@@ -316,55 +306,24 @@ export function StudioPage({
   );
 }
 
-function RetryNotice({ message, label, onRetry }: {
-  readonly message: string;
-  readonly label: string;
-  readonly onRetry: () => void;
-}) {
-  return (
-    <PageNotice tone="error">
-      <span className="cc-studio-notice">
-        <span>{message}</span>
-        <Button variant="secondary" size="compact" icon={<IconRefresh size={14} />} onClick={onRetry}>
-          {label}
-        </Button>
-      </span>
-    </PageNotice>
-  );
-}
-
-const billingNoticeTones = {
-  paid: "success",
-  pending: "success",
-  cancelled: "warning",
-  error: "error",
-} as const;
-
 /** What happened to a checkout the user finished in their browser. */
-function BillingNotice({ event, balance, onDismiss }: {
-  readonly event: StudioBillingLinkEvent | null;
-  readonly balance: number | null;
-  readonly onDismiss: () => void;
-}) {
+function useBillingToast(event: StudioBillingLinkEvent | null, balance: number | null, onDismiss: () => void): void {
   const { t } = useI18n();
-  if (!event) return null;
-
-  let message: string;
-  switch (event.status) {
+  let news: string | null = null;
+  let failure: string | null = null;
+  switch (event?.status) {
     case "paid": {
       const added = t("cc.credits.buy.added", { count: event.purchased ?? 0 });
-      message = balance === null ? added : `${added} ${t("cc.credits.buy.newBalance", { balance })}`;
+      news = balance === null ? added : `${added} ${t("cc.credits.buy.newBalance", { balance })}`;
       break;
     }
     case "pending":
-      message = t("cc.credits.buy.pending");
-      break;
-    case "cancelled":
-      message = t("cc.credits.buy.cancelled");
+      news = t("cc.credits.buy.pending");
       break;
     case "error":
-      message = event.message ?? t("cc.credits.buy.unavailable");
+      failure = event.message ?? t("cc.credits.buy.unavailable");
       break;
   }
-  return <PageNotice tone={billingNoticeTones[event.status]} onDismiss={onDismiss}>{message}</PageNotice>;
+  useNewsToast(news, { onDismiss });
+  useErrorToast(failure, { onDismiss });
 }

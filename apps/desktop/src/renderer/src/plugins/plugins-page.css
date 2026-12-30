@@ -369,13 +369,6 @@ body.theme-dark .cc-plugin-pending-update {
   cursor: default;
 }
 
-/* Notices used inside the plugin views */
-
-.cc-plugin-config-error {
-  display: block;
-  font-weight: 400;
-}
-
 /* Unified Plugin Detail Page */
 
 .cc-plugin-detail-page {
@@ -522,94 +515,6 @@ body.theme-dark .cc-plugin-pending-update {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-}
-
-.cc-ov-notice {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px 14px;
-  border: 1px solid var(--cc-line);
-  border-radius: var(--cc-radius);
-  background: var(--cc-surface-2);
-}
-
-.cc-ov-notice.tone-info {
-  border-color: color-mix(in srgb, var(--cc-accent) 30%, var(--cc-line));
-  background: color-mix(in srgb, var(--cc-accent) 8%, var(--cc-surface));
-}
-
-.cc-ov-notice.tone-success {
-  border-color: rgba(22, 163, 74, 0.32);
-  background: rgba(22, 163, 74, 0.08);
-}
-
-.cc-ov-notice.tone-warning {
-  border-color: rgba(217, 119, 6, 0.34);
-  background: rgba(217, 119, 6, 0.08);
-}
-
-.cc-ov-notice.tone-danger {
-  border-color: color-mix(in srgb, var(--cc-danger) 35%, transparent);
-  background: var(--cc-danger-soft);
-}
-
-.cc-ov-notice-main {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  flex: 1 1 240px;
-  min-width: 0;
-}
-
-.cc-ov-notice-icon {
-  width: 18px;
-  height: 18px;
-  flex: none;
-  margin-top: 1px;
-  color: var(--cc-accent-ink);
-}
-
-.cc-ov-notice.tone-success .cc-ov-notice-icon {
-  color: #15803d;
-}
-
-body.theme-dark .cc-ov-notice.tone-success .cc-ov-notice-icon {
-  color: #4ade80;
-}
-
-.cc-ov-notice.tone-warning .cc-ov-notice-icon {
-  color: #b45309;
-}
-
-body.theme-dark .cc-ov-notice.tone-warning .cc-ov-notice-icon {
-  color: #fbbf24;
-}
-
-.cc-ov-notice.tone-danger .cc-ov-notice-icon {
-  color: var(--cc-danger);
-}
-
-.cc-ov-notice-copy {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.cc-ov-notice-copy strong {
-  color: var(--cc-ink);
-  font-size: 13px;
-  font-weight: 650;
-}
-
-.cc-ov-notice-copy p {
-  margin: 0;
-  color: var(--cc-ink-2);
-  font-size: 12.5px;
-  line-height: 1.45;
 }
 
 /* Metrics KPI grid */

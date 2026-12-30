@@ -4,9 +4,9 @@ import { IconAlertTriangle, IconChevronDown, IconRefresh, IconShieldCheck } from
 import { AccessibleDialog, ConfirmDialog } from "../components/ui/AccessibleDialog.js";
 import { Button } from "../components/ui/Button.js";
 import { controlCenterApi } from "../control-center-api.js";
-import { useTransientToast } from "../hooks/useTransientToast.js";
 import { useI18n } from "../i18n";
-import { PageNotice, SettingRow, SettingsGroup, Switch } from "../shell/page-kit.js";
+import { SettingRow, SettingsGroup, Switch } from "../shell/page-kit.js";
+import { showToast, useErrorToast } from "../shell/toasts.js";
 import {
   DEFAULT_REMOTE_BIND_ADDRESS,
   DEFAULT_REMOTE_PORT,
@@ -33,19 +33,13 @@ type Translate = (key: string, vars?: Record<string, string | number>) => string
 export function ConnectionsPanel({ onTokenHandoff }: {
   readonly onTokenHandoff: (result: RemotePairingResult, endpoint: string | null) => void;
 }) {
-  const { toast: message, showToast: showMessage, clearToast: clearMessage } = useTransientToast(2200);
   const [error, setError] = useState("");
 
-  const handleMessage = (next: string) => {
-    if (next) showMessage(next);
-    else clearMessage();
-  };
+  useErrorToast(error, { onDismiss: () => setError("") });
 
   return (
     <div className="cc-stack">
-      {error && <PageNotice tone="error" onDismiss={() => setError("")}>{error}</PageNotice>}
-      {message && <PageNotice tone="success">{message}</PageNotice>}
-      <RemoteControlPanel onMessage={handleMessage} onError={setError} onTokenHandoff={onTokenHandoff} />
+      <RemoteControlPanel onError={setError} onTokenHandoff={onTokenHandoff} />
       <LanPanel onError={setError} />
     </div>
   );
@@ -195,8 +189,7 @@ function LanPanel({ onError }: { readonly onError: (error: string) => void }) {
   );
 }
 
-function RemoteControlPanel({ onMessage, onError, onTokenHandoff }: {
-  readonly onMessage: (message: string) => void;
+function RemoteControlPanel({ onError, onTokenHandoff }: {
   readonly onError: (error: string) => void;
   readonly onTokenHandoff: (result: RemotePairingResult, endpoint: string | null) => void;
 }) {
@@ -267,7 +260,7 @@ function RemoteControlPanel({ onMessage, onError, onTokenHandoff }: {
       setSnapshot(next);
       setAddressDraft(next.config.address || "");
       setPortDraft(next.config.port ? String(next.config.port) : "");
-      onMessage(t("settings.toast.remoteConfigSaved"));
+      showToast(t("settings.toast.remoteConfigSaved"));
     }, "settings.remote.error.configInvalid");
   }
 
@@ -314,7 +307,7 @@ function RemoteControlPanel({ onMessage, onError, onTokenHandoff }: {
       setPairSayScope(false);
       onTokenHandoff(result, activeEndpoint);
       await loadSnapshot();
-      onMessage(t("settings.toast.remoteClientPaired"));
+      showToast(t("settings.toast.remoteClientPaired"));
     }, "settings.remote.error.pairFailed");
   }
 
@@ -326,7 +319,7 @@ function RemoteControlPanel({ onMessage, onError, onTokenHandoff }: {
       const result = await api.rotateRemoteClient(clientId);
       onTokenHandoff(result, activeEndpoint);
       await loadSnapshot();
-      onMessage(t("settings.toast.remoteClientRotated"));
+      showToast(t("settings.toast.remoteClientRotated"));
     }, "settings.remote.error.rotateFailed");
   }
 
@@ -337,7 +330,7 @@ function RemoteControlPanel({ onMessage, onError, onTokenHandoff }: {
     void runAction(async () => {
       await api.revokeRemoteClient(clientId);
       await loadSnapshot();
-      onMessage(t("settings.toast.remoteClientRevoked"));
+      showToast(t("settings.toast.remoteClientRevoked"));
     }, "settings.remote.error.revokeFailed");
   }
 

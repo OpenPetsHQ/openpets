@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
-import { IconBrain, IconEar, IconPlus, IconRefresh, IconVolume, IconWaveform } from "@tabler/icons-react";
+import { IconBrain, IconEar, IconPlus, IconVolume, IconWaveform } from "@tabler/icons-react";
 
 import { Button } from "../../components/ui/Button.js";
 import { RowSkeletons } from "../../components/ui/Loading.js";
 import { useI18n } from "../../i18n.js";
-import { PageNotice, Select, SettingsGroup } from "../../shell/page-kit.js";
+import { LoadFailed, Select, SettingsGroup } from "../../shell/page-kit.js";
 import { ProviderStatusBadge } from "./ProviderStatusBadge.js";
 import {
   getProfileCredentialPolicy,
@@ -79,16 +79,7 @@ export function ProviderRoleOverview({
 
   if (loadError) {
     return (
-      <PageNotice tone="error">
-        <span className="cc-banner-inline">
-          <span>{loadError}</span>
-          {onRetryLoad && (
-            <Button variant="secondary" size="compact" icon={<IconRefresh size={14} />} onClick={onRetryLoad}>
-              {t("common.retry")}
-            </Button>
-          )}
-        </span>
-      </PageNotice>
+      <LoadFailed message={loadError} onRetry={onRetryLoad} />
     );
   }
 

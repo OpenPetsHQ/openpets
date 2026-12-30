@@ -14,9 +14,9 @@ import { ConfirmDialog } from "../components/ui/AccessibleDialog.js";
 import { Button } from "../components/ui/Button.js";
 import { RowSkeletons } from "../components/ui/Loading.js";
 import { useLatestRequest } from "../hooks/useLatestRequest.js";
-import { useTransientToast } from "../hooks/useTransientToast.js";
 import { useI18n } from "../i18n.js";
-import { PageHeader, PageNotice, PageTabs, Select, SettingRow, SettingsGroup } from "../shell/page-kit.js";
+import { LoadFailed, PageHeader, PageTabs, Select, SettingRow, SettingsGroup } from "../shell/page-kit.js";
+import { showToast, useErrorToast } from "../shell/toasts.js";
 import {
   AgentRow,
   type AgentDetailProps,
@@ -120,8 +120,9 @@ function CodingAgentsPanel({ api }: { readonly api: IntegrationsApi }) {
   const [busy, setBusy] = useState("");
   const [busyAction, setBusyAction] = useState<AgentSetupAction | null>(null);
   const [error, setError] = useState("");
-  const { toast: message, showToast: showMessage, clearToast: clearMessage } = useTransientToast(3000);
   const lifecycle = useLatestRequest();
+  // Without a snapshot the error takes the place of the list instead.
+  useErrorToast(snapshot ? error : null, { onDismiss: () => setError("") });
   const devPanelId = useId();
 
   useEffect(() => {
@@ -186,14 +187,13 @@ function CodingAgentsPanel({ api }: { readonly api: IntegrationsApi }) {
       setBusy(label);
       setBusyAction(action);
       setError("");
-      clearMessage();
       const next = await api.runIntegrationAction(action, snapshot?.selectedPetId, snapshot?.commandMode);
       if (seq === agentSetupRequestSeq || !cachedAgentSetupSnapshot || cachedAgentSetupSnapshot.busy) {
         publishAgentSetupSnapshot(next);
       }
       if (!lifecycle.isMounted() || seq !== agentSetupRequestSeq) return;
       if (next.lastAction) {
-        if (next.lastAction.ok) showMessage(next.lastAction.message);
+        if (next.lastAction.ok) showToast(next.lastAction.message);
         else setError(next.lastAction.message);
       }
     } catch (err) {
@@ -212,7 +212,7 @@ function CodingAgentsPanel({ api }: { readonly api: IntegrationsApi }) {
       setBusy(t("integrations.busy.savingPath"));
       await api.updateIntegrationCommandPaths({ [key]: value });
       await load();
-      if (lifecycle.isMounted()) showMessage(t("integrations.toast.pathSaved"));
+      if (lifecycle.isMounted()) showToast(t("integrations.toast.pathSaved"));
     } catch (err) {
       if (lifecycle.isMounted()) setError(String((err as Error)?.message ?? err));
     } finally {
@@ -223,14 +223,7 @@ function CodingAgentsPanel({ api }: { readonly api: IntegrationsApi }) {
   if (!snapshot) {
     if (error) {
       return (
-        <PageNotice tone="error">
-          <span className="cc-banner-inline">
-            <span>{error}</span>
-            <Button variant="secondary" size="compact" icon={<IconRefresh size={14} />} onClick={() => void load()}>
-              {t("common.retry")}
-            </Button>
-          </span>
-        </PageNotice>
+        <LoadFailed message={error} busy={refreshing} onRetry={() => void load()} />
       );
     }
     return (
@@ -341,9 +334,6 @@ function CodingAgentsPanel({ api }: { readonly api: IntegrationsApi }) {
 
   return (
     <div className="cc-stack">
-      {error && <PageNotice tone="error" onDismiss={() => setError("")}>{error}</PageNotice>}
-      {message && <PageNotice tone="success">{message}</PageNotice>}
-
       <div className="cc-agents-toolbar">
         <div className="cc-agents-toolbar-pet">
           <span className="cc-agents-toolbar-label">{t("cc.agents.routing.pet")}</span>

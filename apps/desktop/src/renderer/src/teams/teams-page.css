@@ -11,62 +11,6 @@
   color: var(--cc-accent-ink);
 }
 
-.cc-team-callout {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 14px;
-  border-radius: var(--cc-radius);
-  font-size: 12.5px;
-}
-
-.cc-team-callout > svg {
-  width: 20px;
-  height: 20px;
-  flex: none;
-}
-
-.cc-team-callout > div {
-  flex: 1;
-  min-width: 180px;
-}
-
-.cc-team-callout strong {
-  display: block;
-  font-size: 13px;
-}
-
-.cc-team-callout p {
-  margin: 2px 0 0;
-  opacity: 0.9;
-  overflow-wrap: anywhere;
-}
-
-.cc-team-callout.warning {
-  background: color-mix(in srgb, #f59e0b 13%, transparent);
-  color: #92400e;
-}
-
-.cc-team-callout.error {
-  background: var(--cc-danger-soft);
-  color: var(--cc-danger);
-}
-
-.cc-team-callout.cc-checkin-info {
-  border: 1px solid var(--cc-accent-line);
-  background: var(--cc-accent-soft);
-  color: var(--cc-ink);
-}
-
-.cc-team-callout.cc-checkin-info > svg {
-  color: var(--cc-accent-ink);
-}
-
-body.theme-dark .cc-team-callout.warning {
-  color: #fbbf24;
-}
-
 /* Pending invitation */
 
 .cc-team-invite h2 {

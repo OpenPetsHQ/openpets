@@ -3,6 +3,7 @@ import { IconCheck, IconCopy, IconTool } from "@tabler/icons-react";
 
 import { Button } from "../../components/ui/Button.js";
 import { useCopyFeedback } from "../../hooks/useCopyFeedback.js";
+import { PageNotice } from "../../shell/page-kit.js";
 import { PathField } from "../PathField.js";
 import type { AgentSetupSnapshot } from "../types.js";
 import {
@@ -164,19 +165,19 @@ export function OpenClawDetails({ snapshot, isBusy, t, run, requestRemoveConfirm
       <p className="cc-agent-status-text">{t("integrations.openclaw.localDescription")}</p>
       <StatusText details={status.details} />
       {status.state === "management-disabled" && (
-        <p className="cc-agent-callout warning">
-          <strong>{t("integrations.openclaw.nixTitle")}</strong> {t("integrations.openclaw.nixDescription")}
-        </p>
+        <PageNotice tone="warning" title={t("integrations.openclaw.nixTitle")}>
+          {t("integrations.openclaw.nixDescription")}
+        </PageNotice>
       )}
       {status.state === "conflict" && (
-        <p className="cc-agent-callout error">
-          <strong>{t("integrations.openclaw.conflictTitle")}</strong> {t("integrations.openclaw.conflictDescription")}
-        </p>
+        <PageNotice tone="error" title={t("integrations.openclaw.conflictTitle")}>
+          {t("integrations.openclaw.conflictDescription")}
+        </PageNotice>
       )}
       {(status.state === "indeterminate" || status.state === "invalid") && (
-        <p className="cc-agent-callout warning">
-          <strong>{t("integrations.openclaw.unverifiedTitle")}</strong> {t("integrations.openclaw.unverifiedDescription")}
-        </p>
+        <PageNotice tone="warning" title={t("integrations.openclaw.unverifiedTitle")}>
+          {t("integrations.openclaw.unverifiedDescription")}
+        </PageNotice>
       )}
       <Facts
         items={[

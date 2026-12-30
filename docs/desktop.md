@@ -76,13 +76,13 @@ preview switches.
   release and display rich manifest details when the versions match. Snooze and
   skip apply to the offered version and are stored in
   `userData/update-preferences.json`. Control Center shows available updates
-  through the sidebar, banner, and update dialog.
+  through the sidebar, a card in the window corner, and the update dialog.
 - **Arbitration & safety:** Presentation is bundled native UI only (no remote
   HTML/JS). Network failures never block startup or Settings. Control Center
   enforces one shared auto-modal claim per open in the order
   **What's New > Update prompt > Announcement modal**. The modal decision
   waits for the opening update check while the rest of the window remains usable.
-  Control Center hides both promotional banners while an update or campaign
+  Control Center hides both promotional cards while an update or campaign
   dialog is open.
 
 Ownership: `announcements-contract.ts`, `announcements-core.ts`,
@@ -489,6 +489,26 @@ create/update/delete a profile; select a profile independently for each role;
    while the shared output owner retains the predecessor's drain barrier until
    its renderer actually settles. Plugin speech remains busy and later host
    speech waits behind that barrier even if intermediate requests are cancelled.
+
+#### Messages, notices and failed loads
+
+A message never pushes a page around. What it says decides where it goes:
+
+- **The outcome of an action** is a toast in the bottom-right corner
+  (`shell/toasts.ts`, drawn by `shell/CornerDock.tsx`), above the update or
+  announcement card. A success goes away by itself; errors and news stay until
+  the user closes them, the cause clears, or their page goes away. Controls that
+  already show their new value, such as switches and pickers, save silently.
+- **A condition that lasts**, such as an expired invitation or a plugin that
+  failed to reload, is a `PageNotice` in the page, with its one action beside it.
+- **Content that could not load at all** is replaced by `LoadFailed`, which offers
+  to try again. When older content is still on screen, it stays and the failure
+  is a toast.
+- **An error inside a dialog** is a `PageNotice` right above the buttons, because
+  the dialog covers the corner.
+
+The Control Center preload removes Electron's channel prefix from rejected calls,
+so an error's message can be shown as it is.
 
 #### Local app launchers
 

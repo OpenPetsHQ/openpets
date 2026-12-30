@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   IconArrowRight,
-  IconCheck,
   IconChevronDown,
   IconChevronUp,
   IconExternalLink,
@@ -20,6 +19,7 @@ import { AccessibleDialog } from "../components/ui/AccessibleDialog.js";
 import { Button } from "../components/ui/Button.js";
 import { PawTrail, TileSkeletons } from "../components/ui/Loading.js";
 import { useI18n } from "../i18n.js";
+import { PageNotice } from "../shell/page-kit.js";
 import {
   estimatePetsForPack,
   findBestValuePackId,
@@ -224,71 +224,6 @@ export function BuyCreditsDialog({
         </button>
       </div>
 
-      {lastBillingEvent?.status === "paid" && (
-        <div className="cc-studio-callout is-success" role="status">
-          <IconCheck size={16} aria-hidden="true" />
-          <div>
-            <strong>
-              {t("cc.credits.buy.added", { count: lastBillingEvent.purchased ?? 0 })}
-            </strong>
-            <span>{t("cc.credits.buy.newBalance", { balance })}</span>
-          </div>
-          {canResume && (
-            <Button
-              variant="primary"
-              size="compact"
-              onClick={() => {
-                onClose();
-                options.onResume?.(balance);
-              }}
-            >
-              {options.resumeLabel ?? t("cc.credits.buy.resume")}
-            </Button>
-          )}
-        </div>
-      )}
-
-      {lastBillingEvent?.status === "pending" && (
-        <div className="cc-studio-callout" role="status">
-          <IconRefresh size={16} aria-hidden="true" />
-          <span>{t("cc.credits.buy.pending")}</span>
-        </div>
-      )}
-
-      {lastBillingEvent?.status === "cancelled" && (
-        <div className="cc-studio-callout" role="status">
-          <span>{t("cc.credits.buy.cancelled")}</span>
-        </div>
-      )}
-
-      {lastBillingEvent?.status === "error" && lastBillingEvent.message && (
-        <div className="cc-studio-callout is-error" role="alert">
-          <span>{lastBillingEvent.message}</span>
-        </div>
-      )}
-
-      {checkoutPending && lastBillingEvent?.status !== "paid" && (
-        <div className="cc-studio-callout" role="status">
-          <IconExternalLink size={16} aria-hidden="true" />
-          <span>{t("cc.credits.buy.waiting")}</span>
-          <Button
-            variant="secondary"
-            size="compact"
-            icon={<IconRefresh size={14} />}
-            disabled={refreshing}
-            onClick={() => void handleManualRefresh()}
-          >
-            {t("cc.credits.buy.refresh")}
-          </Button>
-        </div>
-      )}
-
-      {error && (
-        <div className="cc-studio-callout is-error" role="alert">
-          <span>{error}</span>
-        </div>
-      )}
-
       {loading && packs.length === 0 ? (
         <TileSkeletons count={3} className="cc-credit-pack-grid" label={t("cc.credits.buy.loading")} />
       ) : !enabled ? (
@@ -376,6 +311,61 @@ export function BuyCreditsDialog({
         <span>{t("cc.credits.buy.earnFree")}</span>
         <IconArrowRight size={15} aria-hidden="true" />
       </button>
+
+      {lastBillingEvent?.status === "paid" && (
+        <PageNotice
+          tone="success"
+          title={t("cc.credits.buy.added", { count: lastBillingEvent.purchased ?? 0 })}
+          action={canResume && (
+            <Button
+              variant="primary"
+              size="compact"
+              onClick={() => {
+                onClose();
+                options.onResume?.(balance);
+              }}
+            >
+              {options.resumeLabel ?? t("cc.credits.buy.resume")}
+            </Button>
+          )}
+        >
+          {t("cc.credits.buy.newBalance", { balance })}
+        </PageNotice>
+      )}
+
+      {lastBillingEvent?.status === "pending" && (
+        <PageNotice tone="info">{t("cc.credits.buy.pending")}</PageNotice>
+      )}
+
+      {lastBillingEvent?.status === "cancelled" && (
+        <PageNotice tone="info">{t("cc.credits.buy.cancelled")}</PageNotice>
+      )}
+
+      {lastBillingEvent?.status === "error" && lastBillingEvent.message && (
+        <PageNotice tone="error">{lastBillingEvent.message}</PageNotice>
+      )}
+
+      {checkoutPending && lastBillingEvent?.status !== "paid" && (
+        <PageNotice
+          tone="info"
+          icon={<IconExternalLink />}
+          action={(
+            <Button
+              variant="secondary"
+              size="compact"
+              icon={<IconRefresh size={14} />}
+              disabled={refreshing}
+              onClick={() => void handleManualRefresh()}
+            >
+              {t("cc.credits.buy.refresh")}
+            </Button>
+          )}
+        >
+          {t("cc.credits.buy.waiting")}
+        </PageNotice>
+      )}
+
+      {error && <PageNotice tone="error">{error}</PageNotice>}
 
       <div className="cc-studio-modal-actions">
         <span className="cc-spacer" />

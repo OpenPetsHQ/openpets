@@ -213,8 +213,6 @@ export function ChallengeEnterDialog({
 
       {isPhoto ? (
         <form className="cc-feed-dialog-body cc-feed-composer-form" onSubmit={(event) => void handleSubmitPhoto(event)}>
-          {error && <PageNotice tone="error">{error}</PageNotice>}
-
           {photo ? (
             <div className="cc-photo-contest-preview">
               <img src={photo.previewDataUrl} alt={photo.name} />
@@ -241,6 +239,8 @@ export function ChallengeEnterDialog({
             onChange={(event) => setCaption(event.target.value)}
           />
 
+          {error && <PageNotice tone="error">{error}</PageNotice>}
+
           <footer className="cc-feed-composer-footer">
             <span className="cc-feed-muted">{t("cc.feed.challenges.photoPrizeNote")}</span>
             <div className="cc-feed-composer-submit-row">
@@ -261,8 +261,6 @@ export function ChallengeEnterDialog({
         </form>
       ) : (
         <form className="cc-feed-dialog-body cc-feed-composer-form" onSubmit={(event) => void handleEnterExisting(event)}>
-          {error && <PageNotice tone="error">{error}</PageNotice>}
-
           {loadingOptions ? (
             <p className="cc-feed-muted">{t("cc.feed.loading")}</p>
           ) : allowsMoment || existingOptions.length > 0 ? (
@@ -313,6 +311,8 @@ export function ChallengeEnterDialog({
               </Button>
             </div>
           ) : null}
+
+          {error && <PageNotice tone="error">{error}</PageNotice>}
 
           <footer className="cc-feed-composer-footer">
             <span />

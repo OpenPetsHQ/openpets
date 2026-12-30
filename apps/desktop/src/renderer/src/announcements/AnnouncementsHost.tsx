@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { IconX } from "@tabler/icons-react";
 import type { ControlCenterApi } from "../../../ipc/control-center-ipc-contract.js";
 import type {
   AnnouncementAction,
@@ -224,7 +225,7 @@ export function AnnouncementsHost({
       )}
 
       {whatsNewSettled && !dialog && !suppressBanner && banner && (
-        <aside aria-label={banner.eyebrow} className="cc-promo-banner-wrap">
+        <aside aria-label={banner.eyebrow}>
           <div className={`cc-promo-banner cc-promo-theme-${banner.theme}`}>
             <div className="cc-promo-banner-content">
               <span className="cc-promo-banner-badge">{banner.eyebrow}</span>
@@ -252,12 +253,12 @@ export function AnnouncementsHost({
               {banner.bannerDismissible && (
                 <button
                   type="button"
-                  className="cc-promo-banner-dismiss"
+                  className="cc-notice-close"
                   aria-label={t("cc.announcements.dismissBanner")}
                   onClick={() => void runAction(() => dismiss(banner.id, "banner"))}
                   disabled={isBusy}
                 >
-                  ×
+                  <IconX aria-hidden="true" />
                 </button>
               )}
             </div>

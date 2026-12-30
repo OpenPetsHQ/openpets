@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import {
   IconArrowLeft,
+  IconArrowMerge,
   IconArrowRight,
   IconChevronUp,
   IconEdit,
@@ -27,6 +28,7 @@ import { Button } from "../components/ui/Button.js";
 import { useEscapeBack } from "../hooks/useEscapeBack.js";
 import { useI18n } from "../i18n.js";
 import { PageNotice } from "../shell/page-kit.js";
+import { showToast, useErrorToast } from "../shell/toasts.js";
 
 function formatRelativeDate(unixSeconds: number, locale: string): string {
   const diffSeconds = Math.round(unixSeconds - Date.now() / 1000);
@@ -93,7 +95,8 @@ export function FeedbackDetailView({
   const [reportBusy, setReportBusy] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const [notice, setNotice] = useState<{ tone: "error" | "success" | "warning"; text: string } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useErrorToast(error, { onDismiss: () => setError(null) });
 
   useEscapeBack(onBack, { disabled: editing });
 
@@ -128,19 +131,19 @@ export function FeedbackDetailView({
     const trimmedTitle = editTitle.trim();
     const trimmedBody = editBody.trim();
     if (trimmedTitle.length < FEEDBACK_LIMITS.titleMin) {
-      setNotice({ tone: "error", text: t("cc.feedback.compose.errorTitleShort") });
+      setError(t("cc.feedback.compose.errorTitleShort"));
       return;
     }
     if (trimmedBody.length < FEEDBACK_LIMITS.bodyMin) {
-      setNotice({ tone: "error", text: t("cc.feedback.compose.errorBodyShort") });
+      setError(t("cc.feedback.compose.errorBodyShort"));
       return;
     }
     setEditBusy(true);
-    setNotice(null);
+    setError(null);
     const result = await onEdit(post.id, { title: trimmedTitle, body: trimmedBody });
     setEditBusy(false);
     if (!result.ok) {
-      setNotice({ tone: "error", text: result.message });
+      setError(result.message);
       return;
     }
     setEditing(false);
@@ -149,15 +152,15 @@ export function FeedbackDetailView({
   async function handleSubmitComment(event: React.FormEvent) {
     event.preventDefault();
     if (commentBody.trim().length < FEEDBACK_LIMITS.commentMin) {
-      setNotice({ tone: "error", text: t("cc.feedback.detail.commentTooShort") });
+      setError(t("cc.feedback.detail.commentTooShort"));
       return;
     }
     setCommentBusy(true);
-    setNotice(null);
+    setError(null);
     const result = await onAddComment(post.id, commentBody.trim(), commentAuthor.trim());
     setCommentBusy(false);
     if (!result.ok) {
-      setNotice({ tone: "error", text: result.message });
+      setError(result.message);
       return;
     }
     setCommentBody("");
@@ -170,7 +173,7 @@ export function FeedbackDetailView({
     setReportBusy(false);
     setReportingTarget(null);
     if (ok) {
-      setNotice({ tone: "success", text: t("cc.feedback.report.thanks") });
+      showToast(t("cc.feedback.report.thanks"));
     }
   }
 
@@ -199,20 +202,17 @@ export function FeedbackDetailView({
         </button>
       </div>
 
-      {notice && (
-        <PageNotice tone={notice.tone} onDismiss={() => setNotice(null)}>
-          {notice.text}
-        </PageNotice>
-      )}
-
       {mergedInto && (
-        <PageNotice tone="warning">
-          <span className="cc-banner-inline">
-            <span>{t("cc.feedback.detail.mergedNotice", { title: mergedInto.title })}</span>
+        <PageNotice
+          tone="info"
+          icon={<IconArrowMerge />}
+          action={(
             <Button variant="secondary" size="compact" icon={<IconArrowRight size={14} />} iconPosition="right" onClick={() => onOpenPost(mergedInto.id)}>
               {t("cc.feedback.detail.openMergedTarget")}
             </Button>
-          </span>
+          )}
+        >
+          {t("cc.feedback.detail.mergedNotice", { title: mergedInto.title })}
         </PageNotice>
       )}
 
@@ -513,7 +513,7 @@ export function FeedbackDetailView({
         )}
 
         {commentingDisabled ? (
-          <PageNotice tone="warning">{t("cc.feedback.detail.commentsLocked")}</PageNotice>
+          <PageNotice tone="info" icon={<IconLock />}>{t("cc.feedback.detail.commentsLocked")}</PageNotice>
         ) : (
           <form onSubmit={(event) => void handleSubmitComment(event)} className="fb-comment-form">
             <textarea

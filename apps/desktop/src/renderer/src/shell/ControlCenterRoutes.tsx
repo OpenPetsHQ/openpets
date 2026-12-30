@@ -133,6 +133,7 @@ export function ControlCenterRoutes(options: {
         <CompanionsPage
           pets={pets.myPets}
           status={pets.state && pets.companions ? "ready" : pets.error ? "failed" : "loading"}
+          loadError={pets.error}
           onRetry={pets.reloadPetsData}
           primaryCompanionId={pets.companions?.primaryCompanionId ?? null}
           busy={!!pets.busy}

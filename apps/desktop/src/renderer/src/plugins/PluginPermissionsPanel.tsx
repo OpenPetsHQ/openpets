@@ -2,17 +2,14 @@ import React, { useCallback, useEffect, useState } from "react";
 import {
   IconMicrophone,
   IconMoon,
-  IconRefresh,
   IconSpeakerphone,
   IconVolume,
 } from "@tabler/icons-react";
 
-import { Button } from "../components/ui/Button.js";
 import { RowSkeletons } from "../components/ui/Loading.js";
 import { controlCenterApi } from "../control-center-api.js";
-import { useTransientToast } from "../hooks/useTransientToast.js";
 import { useI18n } from "../i18n";
-import { PageNotice, SettingRow, SettingsGroup, Switch } from "../shell/page-kit.js";
+import { LoadFailed, SettingRow, SettingsGroup, Switch } from "../shell/page-kit.js";
 import type { ProviderControlCenterSnapshot, ProviderGates, ProviderGatesPatch } from "../settings/providers/index.js";
 import "./plugin-permissions.css";
 
@@ -22,7 +19,6 @@ type GateToggle = {
   readonly key: "allowPluginAudio" | "allowPluginVoice" | "allowMicrophone";
   readonly titleKey: string;
   readonly descriptionKey: string;
-  readonly toastKey: string;
   readonly icon: React.ReactNode;
 };
 
@@ -31,21 +27,18 @@ const gateToggles: readonly GateToggle[] = [
     key: "allowPluginAudio",
     titleKey: "settings.plugins.audio.title",
     descriptionKey: "settings.plugins.audio.description",
-    toastKey: "settings.toast.audioSaved",
     icon: <IconVolume size={18} />,
   },
   {
     key: "allowPluginVoice",
     titleKey: "settings.plugins.voice.title",
     descriptionKey: "settings.plugins.voice.description",
-    toastKey: "settings.toast.voiceSaved",
     icon: <IconSpeakerphone size={18} />,
   },
   {
     key: "allowMicrophone",
     titleKey: "settings.plugins.microphone.title",
     descriptionKey: "settings.plugins.microphone.description",
-    toastKey: "settings.toast.microphoneSaved",
     icon: <IconMicrophone size={18} />,
   },
 ];
@@ -56,43 +49,27 @@ const gateToggles: readonly GateToggle[] = [
  */
 export function PluginPermissionsPanel({
   microphonePluginCount = 0,
-  onStatusMessage,
-  onErrorMessage,
+  onError,
 }: {
   readonly microphonePluginCount?: number;
-  readonly onStatusMessage?: (message: string) => void;
-  readonly onErrorMessage?: (error: string) => void;
+  readonly onError: (error: string) => void;
 }) {
   const { t } = useI18n();
   const api = controlCenterApi();
   const [snapshot, setSnapshot] = useState<ProviderControlCenterSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const { toast: localMessage, showToast: showLocalMessage, clearToast: clearLocalMessage } = useTransientToast(2200);
-  const [localError, setLocalError] = useState("");
-
-  const reportMessage = (msg: string) => {
-    if (onStatusMessage) {
-      onStatusMessage(msg);
-    } else {
-      showLocalMessage(msg);
-    }
-  };
-
-  const reportError = (err: string) => {
-    setLocalError(err);
-    onErrorMessage?.(err);
-  };
+  const [loadError, setLoadError] = useState("");
 
   const load = useCallback(() => {
     setLoading(true);
-    setLocalError("");
+    setLoadError("");
     void api.getProviderProfiles()
       .then((next) => {
         setSnapshot(next);
       })
       .catch((err: unknown) => {
-        reportError(err instanceof Error ? err.message : String(err));
+        setLoadError(err instanceof Error ? err.message : String(err));
       })
       .finally(() => {
         setLoading(false);
@@ -107,15 +84,13 @@ export function PluginPermissionsPanel({
     };
   }, [api, load]);
 
-  async function patchGates(patch: ProviderGatesPatch, successKey: string) {
+  async function patchGates(patch: ProviderGatesPatch) {
     setSaving(true);
-    setLocalError("");
-    clearLocalMessage();
+    onError("");
     try {
       setSnapshot(await api.updateProviderGates(patch));
-      reportMessage(t(successKey));
     } catch (err) {
-      reportError(err instanceof Error ? err.message : String(err));
+      onError(err instanceof Error ? err.message : String(err));
     } finally {
       setSaving(false);
     }
@@ -126,7 +101,7 @@ export function PluginPermissionsPanel({
   const disabled = !gates || saving;
 
   function patchQuietHours(patch: Partial<ProviderGates["quietHours"]>) {
-    void patchGates({ quietHours: { ...quietHours, ...patch } }, "settings.toast.quietHoursSaved");
+    void patchGates({ quietHours: { ...quietHours, ...patch } });
   }
 
   if (loading && !snapshot) {
@@ -135,16 +110,8 @@ export function PluginPermissionsPanel({
     );
   }
 
-  if (!snapshot && localError) {
-    return (
-      <PageNotice tone="error">
-        <span>{localError}</span>
-        <span className="cc-spacer" />
-        <Button variant="secondary" size="compact" icon={<IconRefresh size={14} />} onClick={load}>
-          {t("common.retry")}
-        </Button>
-      </PageNotice>
-    );
+  if (!snapshot) {
+    return <LoadFailed message={loadError} onRetry={load} />;
   }
 
   const quietSummary = quietHours.enabled
@@ -153,13 +120,6 @@ export function PluginPermissionsPanel({
 
   return (
     <div className="cc-stack">
-      {!onErrorMessage && localError && (
-        <PageNotice tone="error" onDismiss={() => setLocalError("")}>{localError}</PageNotice>
-      )}
-      {!onStatusMessage && localMessage && (
-        <PageNotice tone="success">{localMessage}</PageNotice>
-      )}
-
       <SettingsGroup
         title={t("cc.settings.pluginPermissions.title")}
         description={t("settings.plugins.description")}
@@ -187,7 +147,7 @@ export function PluginPermissionsPanel({
                   label={title}
                   checked={gates?.[toggle.key] ?? false}
                   disabled={disabled}
-                  onChange={(checked) => void patchGates({ [toggle.key]: checked }, toggle.toastKey)}
+                  onChange={(checked) => void patchGates({ [toggle.key]: checked })}
                 />
               )}
             />

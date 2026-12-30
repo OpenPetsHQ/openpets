@@ -156,7 +156,6 @@ export function OutfitPanel({
           {t("cc.pet.outfit.getNew")}
         </button>
       )}
-      {state.error && <p className="cc-error" role="alert">{state.error}</p>}
     </div>
   );
 }

@@ -20,9 +20,8 @@ export type VoiceDevicesSectionProps = {
 const systemDefaultValue = "";
 
 /**
- * Microphone and speaker preferences for voice features. Matches the clean
- * text-led row weight of General and Pets on desktop, surfacing warnings in a
- * PageNotice rather than raw orange inline lines.
+ * Microphone and speaker preferences for voice features. Device
+ * problems show below the pickers, so they never push the controls around.
  */
 export function VoiceDevicesSection({
   snapshot,
@@ -119,33 +118,6 @@ export function VoiceDevicesSection({
 
   return (
     <div className="cc-stack">
-      {loadError && (
-        <PageNotice tone="error">
-          <span className="cc-banner-inline">
-            <span>{loadError}</span>
-            <Button variant="secondary" size="compact" icon={<IconRefresh size={14} />} disabled={isBusy} onClick={onRefresh}>
-              {t("common.retry")}
-            </Button>
-          </span>
-        </PageNotice>
-      )}
-
-      {warnings.length > 0 && (
-        <PageNotice tone="warning">
-          <div className="cc-voice-warning-box">
-            <div className="cc-voice-warning-lines">
-              {warnings.map((line) => (
-                <span key={line}>{line}</span>
-              ))}
-              <small className="cc-muted">{t("settings.voiceDevices.osGuidance")}</small>
-            </div>
-            <Button variant="secondary" size="compact" icon={<IconRefresh size={14} />} disabled={isBusy} onClick={onRefresh}>
-              {isRefreshing ? t("settings.voiceDevices.refreshing") : t("settings.voiceDevices.refresh")}
-            </Button>
-          </div>
-        </PageNotice>
-      )}
-
       <SettingsGroup
         title={t("settings.voiceDevices.title")}
         description={t("settings.voiceDevices.subtitle")}
@@ -166,6 +138,18 @@ export function VoiceDevicesSection({
           control={renderOutputControl()}
         />
       </SettingsGroup>
+
+      {loadError && <PageNotice tone="error">{loadError}</PageNotice>}
+      {warnings.length > 0 && (
+        <PageNotice tone="warning">
+          <ul>
+            {warnings.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+            <li>{t("settings.voiceDevices.osGuidance")}</li>
+          </ul>
+        </PageNotice>
+      )}
     </div>
   );
 }

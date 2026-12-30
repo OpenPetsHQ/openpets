@@ -11,7 +11,6 @@ import {
   IconCirclePlay,
   IconLayoutGrid,
   IconPaw,
-  IconRefresh,
   IconSparkles,
   IconStar,
   IconUsers,
@@ -32,13 +31,14 @@ import { useI18n } from "../i18n";
 import type { PetSpriteLayout } from "../pet-preview-state.js";
 import {
   IllustratedEmpty,
+  LoadFailed,
   PageHeader,
-  PageNotice,
+  type PageTab,
   PageTabs,
   SearchInput,
   Select,
-  type PageTab,
 } from "../shell/page-kit.js";
+import { useErrorToast } from "../shell/toasts.js";
 import { GalleryCard } from "./GetPetsGalleryCard.js";
 import { usePrefersReducedMotion } from "./use-pet-animations.js";
 import {
@@ -291,6 +291,11 @@ export function GetPetsPage({
       : classicPets;
   const displayedPets = matchingPets.slice(0, limit);
 
+  // An empty gallery explains the failure itself.
+  useErrorToast(displayedPets.length > 0 ? catalogError : null, {
+    action: onRetryCatalog && { label: t("common.retry"), onClick: onRetryCatalog },
+  });
+
   const handleFilterKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
     let nextIndex: number | null = null;
     if (event.key === "ArrowRight") {
@@ -386,20 +391,6 @@ export function GetPetsPage({
         </div>
       </div>
 
-      {catalogError && (
-        <PageNotice tone="warning">
-          <span>{catalogError || t("cc.getPets.error.loadFailed")}</span>
-          {onRetryCatalog && (
-            <>
-              <span className="cc-spacer" />
-              <Button variant="secondary" size="compact" icon={<IconRefresh />} onClick={onRetryCatalog}>
-                {t("common.retry")}
-              </Button>
-            </>
-          )}
-        </PageNotice>
-      )}
-
       {(hydratingRemotePages || remotePagesCapped) && !loading && (
         <p className="cc-gallery-scope-note" role="status">
           {hydratingRemotePages ? t("cc.getPets.hydrating") : t("cc.getPets.rankingScopeNote")}
@@ -422,18 +413,7 @@ export function GetPetsPage({
           <PetCardSkeletons count={showMotionTab ? 4 : 10} className="cc-gallery-grid" label={t("cc.getPets.title")} />
         ) : displayedPets.length === 0 ? (
           loadError ? (
-            <IllustratedEmpty
-              art="empty-offline"
-              title={t("cc.getPets.error.loadFailed")}
-              body={loadError}
-              actions={onRetryCatalog ? (
-                <div className="cc-actions">
-                  <Button variant="primary" size="compact" icon={<IconRefresh />} onClick={onRetryCatalog}>
-                    {t("common.retry")}
-                  </Button>
-                </div>
-              ) : undefined}
-            />
+            <LoadFailed title={t("cc.getPets.error.loadFailed")} message={loadError} onRetry={onRetryCatalog} />
           ) : (
             <IllustratedEmpty
               art={searching ? "empty-search" : activeFilter === "favorites" ? "empty-favorites" : "getpets"}

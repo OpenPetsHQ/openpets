@@ -73,7 +73,6 @@ export function ConversationArchiveSection({
   onOpenChatSettings,
   onSetupBrain,
   busy: externalBusy,
-  setMessage: externalSetMessage,
   setError: externalSetError,
   api: injectedApi,
 }: ConversationArchiveSectionProps) {
@@ -184,7 +183,6 @@ export function ConversationArchiveSection({
       }
       setConfirmDeleteId(null);
       setMessages(await getApi().getConversationHistory());
-      externalSetMessage?.(t("settings.archive.toast.deleted"));
     } catch (err) {
       reportError(err, "cc.assistant.history.deleteFailed");
     } finally {
@@ -199,7 +197,6 @@ export function ConversationArchiveSection({
       await getApi().clearConversationHistory();
       setMessages(await getApi().getConversationHistory());
       setShowClearConfirm(false);
-      externalSetMessage?.(t("settings.archive.toast.cleared"));
     } catch (err) {
       reportError(err, "cc.assistant.history.clearFailed");
     } finally {

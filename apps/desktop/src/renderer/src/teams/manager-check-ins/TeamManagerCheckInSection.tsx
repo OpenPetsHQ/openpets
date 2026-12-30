@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { IconAlertCircle, IconInfoCircle, IconRefresh } from "@tabler/icons-react";
+import { IconRefresh } from "@tabler/icons-react";
 
 import { Button } from "../../components/ui/Button.js";
 import { RowSkeletons } from "../../components/ui/Loading.js";
-import { useTransientToast } from "../../hooks/useTransientToast.js";
 import { useI18n } from "../../i18n.js";
-import { PageNotice } from "../../shell/page-kit.js";
+import { LoadFailed, PageNotice } from "../../shell/page-kit.js";
+import { showToast, useErrorToast } from "../../shell/toasts.js";
 import type {
   ManagerCheckInHistoryPage,
   ManagerCheckInSnapshot,
@@ -45,7 +45,8 @@ export function TeamManagerCheckInSection({ api, syncSeq = 0 }: TeamManagerCheck
   const [busy, setBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [historyError, setHistoryError] = useState("");
-  const { toast: successMessage, showToast: showSuccessMessage, clearToast: clearSuccessMessage } = useTransientToast(4000);
+  // Without a snapshot the error takes the place of the page instead.
+  useErrorToast(snapshot ? errorMessage : null, { onDismiss: () => setErrorMessage("") });
 
   const [historicalSubmissions, setHistoricalSubmissions] = useState<readonly ManagerCheckInSubmission[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
@@ -176,7 +177,7 @@ export function TeamManagerCheckInSection({ api, syncSeq = 0 }: TeamManagerCheck
     try {
       const next = await api.setManagerCheckInDevicePaused(paused);
       setSnapshot(next);
-      showSuccessMessage(
+      showToast(
         paused
           ? t("teams.checkIn.toast.paused")
           : t("teams.checkIn.toast.resumed"),
@@ -236,14 +237,7 @@ export function TeamManagerCheckInSection({ api, syncSeq = 0 }: TeamManagerCheck
 
   if (!snapshot) {
     return (
-      <PageNotice tone="error">
-        <span className="cc-banner-inline">
-          <span>{errorMessage || t("teams.checkIn.error.failedToLoad")}</span>
-          <Button variant="secondary" size="compact" icon={<IconRefresh size={14} />} disabled={busy} onClick={() => void loadSnapshot(true)}>
-            {t("teams.checkIn.action.retry")}
-          </Button>
-        </span>
-      </PageNotice>
+      <LoadFailed message={errorMessage || t("teams.checkIn.error.failedToLoad")} busy={busy} onRetry={() => void loadSnapshot(true)} />
     );
   }
 
@@ -260,13 +254,7 @@ export function TeamManagerCheckInSection({ api, syncSeq = 0 }: TeamManagerCheck
     }
 
     return (
-      <div className="cc-team-callout warning" role="status">
-        <IconAlertCircle aria-hidden="true" />
-        <div>
-          <strong>{t("teams.checkIn.unavailable.title")}</strong>
-          <p>{unavailableExplanation}</p>
-        </div>
-      </div>
+      <PageNotice tone="warning" title={t("teams.checkIn.unavailable.title")}>{unavailableExplanation}</PageNotice>
     );
   }
 
@@ -280,16 +268,17 @@ export function TeamManagerCheckInSection({ api, syncSeq = 0 }: TeamManagerCheck
   if (!isServerConfigReady) {
     return (
       <div className="cc-stack">
-        <div className="cc-team-callout cc-checkin-info" role="status">
-          <IconInfoCircle aria-hidden="true" />
-          <div>
-            <strong>{t("teams.checkIn.syncing.title")}</strong>
-            <p>{t("teams.checkIn.syncing.body")}</p>
-          </div>
-          <Button variant="primary" size="compact" icon={<IconRefresh size={14} />} disabled={busy} onClick={() => void loadSnapshot(true)}>
-            {t("teams.checkIn.action.retry")}
-          </Button>
-        </div>
+        <PageNotice
+          tone="info"
+          title={t("teams.checkIn.syncing.title")}
+          action={(
+            <Button variant="primary" size="compact" icon={<IconRefresh size={14} />} disabled={busy} onClick={() => void loadSnapshot(true)}>
+              {t("teams.checkIn.action.retry")}
+            </Button>
+          )}
+        >
+          {t("teams.checkIn.syncing.body")}
+        </PageNotice>
 
         {historicalSubmissions.length > 0 && (
           <section className="cc-group">
@@ -310,20 +299,10 @@ export function TeamManagerCheckInSection({ api, syncSeq = 0 }: TeamManagerCheck
     );
   }
 
-  const activeSyncError = errorMessage || snapshot.lastError;
-
   return (
     <div className="cc-stack">
-      {successMessage && (
-        <PageNotice tone="success" onDismiss={clearSuccessMessage}>
-          {successMessage}
-        </PageNotice>
-      )}
-
-      {activeSyncError && (
-        <PageNotice tone="error" onDismiss={() => setErrorMessage("")}>
-          <strong>{t("teams.checkIn.error.syncTitle")}:</strong> {activeSyncError}
-        </PageNotice>
+      {snapshot.lastError && (
+        <PageNotice tone="error" title={t("teams.checkIn.error.syncTitle")}>{snapshot.lastError}</PageNotice>
       )}
 
       <ManagerCheckInPauseControls
@@ -340,13 +319,16 @@ export function TeamManagerCheckInSection({ api, syncSeq = 0 }: TeamManagerCheck
         </div>
 
         {historyError && (
-          <PageNotice tone="error">
-            <span className="cc-banner-inline">
-              <span><strong>{t("teams.checkIn.timeline.errorTitle")}:</strong> {historyError}</span>
+          <PageNotice
+            tone="error"
+            title={t("teams.checkIn.timeline.errorTitle")}
+            action={(
               <Button variant="secondary" size="compact" icon={<IconRefresh size={14} />} onClick={() => void fetchPageZero(snapshot.submissions || [])}>
                 {t("teams.checkIn.timeline.retryHistory")}
               </Button>
-            </span>
+            )}
+          >
+            {historyError}
           </PageNotice>
         )}
 

@@ -9,11 +9,19 @@ import type {
   ControlCenterInvokeResult,
 } from "../ipc/control-center-ipc-contract.js";
 
+/** Electron wraps a handler's error in the channel name, which would otherwise reach the user. */
+function withoutChannelPrefix(error: unknown): unknown {
+  if (!(error instanceof Error)) return error;
+  return new Error(error.message.replace(/^Error invoking remote method '[^']+': (?:\w*Error: )?/, ""));
+}
+
 function invoke<C extends ControlCenterInvokeChannel>(
   channel: C,
   ...args: ControlCenterInvokeArgs<C>
 ): Promise<ControlCenterInvokeResult<C>> {
-  return ipcRenderer.invoke(channel, ...args) as Promise<ControlCenterInvokeResult<C>>;
+  return ipcRenderer.invoke(channel, ...args).catch((error: unknown) => {
+    throw withoutChannelPrefix(error);
+  }) as Promise<ControlCenterInvokeResult<C>>;
 }
 
 function subscribe<C extends ControlCenterEventChannel>(

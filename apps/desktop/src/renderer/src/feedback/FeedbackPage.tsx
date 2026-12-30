@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { IconPlus, IconRefresh } from "@tabler/icons-react";
+import { IconPlus } from "@tabler/icons-react";
 
 import {
   isFeedbackLocale,
@@ -21,7 +21,8 @@ import { Button } from "../components/ui/Button.js";
 import { PawMark, SkeletonGroup, SkeletonText } from "../components/ui/Loading.js";
 import { controlCenterApi } from "../control-center-api.js";
 import { useI18n } from "../i18n.js";
-import { illustrationUrl, PageHeader, PageNotice } from "../shell/page-kit.js";
+import { illustrationUrl, LoadFailed, PageHeader } from "../shell/page-kit.js";
+import { useErrorToast } from "../shell/toasts.js";
 import { FeedbackDetailView } from "./FeedbackDetailView.js";
 import { FeedbackPostCard } from "./FeedbackPostCard.js";
 import { FeedbackSubmitDialog, type FeedbackDraft } from "./FeedbackSubmitDialog.js";
@@ -109,6 +110,10 @@ export function FeedbackPage({
 
   const activeAppLocale: FeedbackLocale = isFeedbackLocale(locale) ? locale : "en";
   const resolvedLocale: FeedbackLanguageMode = languagePref === "auto" ? activeAppLocale : languagePref;
+
+  // An empty list explains the failure itself and offers to try again.
+  const listFailed = !selectedDetail && !loading && items.length === 0;
+  useErrorToast(listFailed ? null : error, { onDismiss: () => setError(null) });
 
   const closeDetail = useCallback(() => {
     detailGenRef.current += 1;
@@ -374,19 +379,6 @@ export function FeedbackPage({
           />
         )}
 
-        {error && (
-          <PageNotice tone="error" onDismiss={() => setError(null)}>
-            <span className="cc-banner-inline">
-              <span>{error}</span>
-              {!selectedDetail && (
-                <Button variant="secondary" size="compact" icon={<IconRefresh size={14} />} onClick={() => setReloadNonce((n) => n + 1)}>
-                  {t("cc.feedback.retry")}
-                </Button>
-              )}
-            </span>
-          </PageNotice>
-        )}
-
         {selectedDetail ? (
           <FeedbackDetailView
             key={selectedDetail.post.id}
@@ -432,26 +424,7 @@ export function FeedbackPage({
               </SkeletonGroup>
             ) : items.length === 0 ? (
               error ? (
-                <div className="fb-empty-card">
-                  <span className="fb-empty-spot-wrap" aria-hidden="true">
-                    <img
-                      className="fb-empty-spot"
-                      src={illustrationUrl("empty-offline")}
-                      alt=""
-                      draggable={false}
-                    />
-                  </span>
-                  <strong>{t("cc.feedback.empty.offlineTitle")}</strong>
-                  <p>{t("cc.feedback.empty.offlineBody")}</p>
-                  <Button
-                    variant="secondary"
-                    size="compact"
-                    icon={<IconRefresh size={14} />}
-                    onClick={() => setReloadNonce((n) => n + 1)}
-                  >
-                    {t("cc.feedback.retry")}
-                  </Button>
-                </div>
+                <LoadFailed message={error} onRetry={() => setReloadNonce((n) => n + 1)} />
               ) : hasActiveFilters ? (
                 <div className="fb-empty-card">
                   <span className="fb-empty-spot-wrap" aria-hidden="true">

@@ -155,8 +155,5 @@ export function usePetWardrobe(petId: string | null, api: PetWardrobeApi): PetWa
 }
 
 function errorMessage(error: unknown): string {
-  if (error instanceof Error) {
-    return error.message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, "");
-  }
-  return String(error);
+  return error instanceof Error ? error.message : String(error);
 }

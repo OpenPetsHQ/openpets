@@ -27,7 +27,8 @@ import { useLatestRequest } from "../hooks/useLatestRequest.js";
 import { useI18n } from "../i18n.js";
 import { formatCompactCount } from "../pets/pet-browser-helpers.js";
 import { RarityBadge } from "../pets/motion-rarity.js";
-import { PageNotice, Select } from "../shell/page-kit.js";
+import { LoadFailed, Select } from "../shell/page-kit.js";
+import { useErrorToast } from "../shell/toasts.js";
 import { resolveChallengeArt } from "./challenge-art.js";
 import { prizeText } from "./ChallengePoster.js";
 import { badgesStillToEarn, describeCreatorBadge, describeKeepsake, type EarnedArt } from "./creator-badges.js";
@@ -160,6 +161,10 @@ export function CreatorProfileView({
     }
   }, [api, profileRequests, onProfileLoaded]);
 
+  useErrorToast(active && profile ? error : null, {
+    action: { label: t("common.retry"), onClick: () => void loadProfile(username) },
+  });
+
   const loadMoments = useCallback(async (targetUsername: string, before?: number) => {
     if (!api.getCreatorMoments) return;
     const gen = momentsRequests.begin();
@@ -258,7 +263,7 @@ export function CreatorProfileView({
           <IconArrowLeft size={15} aria-hidden="true" />
           {backLabel ?? t("cc.feed.profile.back")}
         </button>
-        <PageNotice tone="warning">{error || t("cc.feed.profile.notFound")}</PageNotice>
+        <LoadFailed title={error ? undefined : t("cc.feed.profile.notFound")} message={error} onRetry={() => void loadProfile(username)} />
       </div>
     );
   }
@@ -279,8 +284,6 @@ export function CreatorProfileView({
           {backLabel ?? t("cc.feed.profile.back")}
         </button>
       </div>
-
-      {error && <PageNotice tone="warning">{error}</PageNotice>}
 
       <section className="cc-profile-hero">
         <ProfileCover imageUrl={coverUrl}>

@@ -6,6 +6,7 @@ import {
   IconExternalLink,
   IconFolderOpen,
   IconPlayerPlay,
+  IconPower,
   IconRefresh,
   IconRotateClockwise,
   IconTrash,
@@ -88,7 +89,6 @@ export function PluginDetailTabs({
   onStopLocalOverride,
   onUninstall,
   onReport,
-  onMessage,
   onError,
 }: {
   readonly tab: PluginDetailTab;
@@ -132,7 +132,6 @@ export function PluginDetailTabs({
   readonly onStopLocalOverride: () => void;
   readonly onUninstall: () => void;
   readonly onReport: () => void;
-  readonly onMessage: (message: string) => void;
   readonly onError: (message: string) => void;
 }): React.ReactElement | null {
   const { t } = useI18n();
@@ -141,14 +140,9 @@ export function PluginDetailTabs({
     return (
       <div className="cc-plugin-detail-stack" role="tabpanel" aria-label={t("cc.plugins.detail.tab.overview")}>
         {!installedPlugin.enabled && (
-          <div className="cc-ov-notice tone-neutral">
-            <div className="cc-ov-notice-main">
-              <div className="cc-ov-notice-copy">
-                <strong>{t("cc.plugins.detail.disabledTitle")}</strong>
-                <p>{t("cc.plugins.detail.disabledBody")}</p>
-              </div>
-            </div>
-          </div>
+          <PageNotice tone="info" icon={<IconPower />} title={t("cc.plugins.detail.disabledTitle")}>
+            {t("cc.plugins.detail.disabledBody")}
+          </PageNotice>
         )}
 
         {installedPlugin.enabled && health === "on" && overview && (
@@ -218,15 +212,12 @@ export function PluginDetailTabs({
     return (
       <div className="cc-plugin-detail-stack" role="tabpanel" aria-label={t("cc.plugins.detail.tab.settings")}>
         {!!installedPlugin.configErrors?.length && (
-          <PageNotice tone="error">
-            <span>
-              <strong>{t("plugins.inspector.needsAttention")}</strong>
+          <PageNotice tone="error" title={t("plugins.inspector.needsAttention")}>
+            <ul>
               {installedPlugin.configErrors.map((configError, index) => (
-                <span key={index} className="cc-plugin-config-error">
-                  {configError.message || configError.code || configError.path}
-                </span>
+                <li key={index}>{configError.message || configError.code || configError.path}</li>
               ))}
-            </span>
+            </ul>
           </PageNotice>
         )}
 
@@ -281,8 +272,7 @@ export function PluginDetailTabs({
             pluginId={installedPlugin.id}
             api={api}
             disabled={isBusy}
-            onStatusMessage={onMessage}
-            onErrorMessage={onError}
+            onError={onError}
           />
         </section>
       </div>

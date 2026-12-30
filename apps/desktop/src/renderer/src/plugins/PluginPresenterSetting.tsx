@@ -15,14 +15,12 @@ export function PluginPresenterSetting({
   pluginId,
   api,
   disabled,
-  onStatusMessage,
-  onErrorMessage,
+  onError,
 }: {
   pluginId: string;
   api: PresenterApi;
   disabled: boolean;
-  onStatusMessage: (message: string) => void;
-  onErrorMessage: (message: string) => void;
+  onError: (message: string) => void;
 }) {
   const { t } = useI18n();
   const [loaded, setLoaded] = useState<{ pluginId: string; snapshot: CompanionSnapshot; installed: readonly { id: string; broken?: boolean }[] } | null>(null);
@@ -33,8 +31,8 @@ export function PluginPresenterSetting({
   const refreshRef = useRef<() => void>(() => {});
   const pluginIdRef = useRef(pluginId);
   pluginIdRef.current = pluginId;
-  const callbacksRef = useRef({ onStatusMessage, onErrorMessage });
-  callbacksRef.current = { onStatusMessage, onErrorMessage };
+  const onErrorRef = useRef(onError);
+  onErrorRef.current = onError;
 
   useEffect(() => {
     const requests = new WardrobeRequests();
@@ -82,12 +80,11 @@ export function PluginPresenterSetting({
       .then((nextCompanions: CompanionSnapshot) => {
         if (requests.ownsMutation(token) && pluginIdRef.current === pluginId) {
           setLoaded({ ...current, snapshot: nextCompanions });
-          callbacksRef.current.onStatusMessage(t("plugins.toast.presenterUpdated"));
         }
       })
       .catch((err: unknown) => {
         if (requests.ownsMutation(token) && pluginIdRef.current === pluginId) {
-          callbacksRef.current.onErrorMessage(err instanceof Error ? err.message : String(err));
+          onErrorRef.current(err instanceof Error ? err.message : String(err));
         }
       })
       .finally(() => {

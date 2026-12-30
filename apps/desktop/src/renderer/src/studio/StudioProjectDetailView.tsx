@@ -19,7 +19,7 @@ import { useI18n } from "../i18n.js";
 import { catalogV2SpriteLayout } from "../pet-preview-state.js";
 import { petTone } from "../pets/pet-tone.js";
 import { PetFormatBadge } from "../pets/PetFormatBadge.js";
-import { PageNotice } from "../shell/page-kit.js";
+import { showToast, useErrorToast } from "../shell/toasts.js";
 import { AnimationStage } from "./AnimationStage.js";
 import { EditPetDetailsDialog } from "./EditPetDetailsDialog.js";
 import { LookStage } from "./LookStage.js";
@@ -65,7 +65,6 @@ export function StudioProjectDetailView({
 }) {
   const { t } = useI18n();
   const [installing, setInstalling] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
   const [editOpen, setEditOpen] = useState(false);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -77,6 +76,8 @@ export function StudioProjectDetailView({
     onProjectUpdated,
     onOpenBuyCredits,
   });
+  // The edit dialog shows its own error above its buttons.
+  useErrorToast(editOpen ? null : error, { onDismiss: () => setError(null) });
   const currentBusyId = installing ? "install" : deleting ? "delete" : busyId;
 
   useEscapeBack(onBack);
@@ -106,7 +107,7 @@ export function StudioProjectDetailView({
   const copyLink = async () => {
     const result = await api.copyFeedShareLink({ kind: "community-pet", id: project.id });
     if (result.ok) {
-      setNotice(t("cc.feed.linkCopied"));
+      showToast(t("cc.feed.linkCopied"));
     } else {
       setError(result.message);
     }
@@ -216,9 +217,6 @@ export function StudioProjectDetailView({
           <IconTrash />
         </button>
       </header>
-
-      {error && !editOpen && <PageNotice tone="error" onDismiss={() => setError(null)}>{error}</PageNotice>}
-      {notice && <PageNotice tone="success" onDismiss={() => setNotice(null)}>{notice}</PageNotice>}
 
       {step === 0 ? (
         <LookStage api={api} project={project} busyId={currentBusyId} onRun={run} />

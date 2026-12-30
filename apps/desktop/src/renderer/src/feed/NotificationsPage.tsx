@@ -11,7 +11,6 @@ import {
   IconMessageCircleFilled,
   IconPawFilled,
   IconPuzzle,
-  IconRefresh,
   IconTrophy,
   IconUserPlus,
   type Icon,
@@ -23,7 +22,8 @@ import { safeStudioMediaUrl } from "../components/PetSprite.js";
 import { Button } from "../components/ui/Button.js";
 import { PawTrail } from "../components/ui/Loading.js";
 import { useI18n } from "../i18n.js";
-import { IllustratedEmpty, PageHeader, PageNotice } from "../shell/page-kit.js";
+import { IllustratedEmpty, LoadFailed, PageHeader } from "../shell/page-kit.js";
+import { useErrorToast } from "../shell/toasts.js";
 import { resolveChallengeArt } from "./challenge-art.js";
 import { creatorBadgeArt } from "./creator-badges.js";
 import { FeedCommentsDialog } from "./FeedCommentsDialog.js";
@@ -93,6 +93,9 @@ export function NotificationsPage({
   const notifications = useNotifications({ api, enabled: active && signedIn, attention });
   const [commentsTarget, setCommentsTarget] = useState<CommentsTarget | null>(null);
   const { items, newIds, loaded, error, nextCursor } = notifications;
+  useErrorToast(active && items.length > 0 ? error : null, {
+    action: { label: t("common.retry"), onClick: notifications.reload },
+  });
   const newItems = items.filter((item) => newIds.has(item.id));
   const earlierItems = items.filter((item) => !newIds.has(item.id));
 
@@ -115,7 +118,10 @@ export function NotificationsPage({
         />
       );
     }
-    if (items.length === 0 && error === null) {
+    if (items.length === 0 && error !== null) {
+      return <LoadFailed message={error} onRetry={notifications.reload} />;
+    }
+    if (items.length === 0) {
       return loaded ? (
         <IllustratedEmpty
           art="empty-notifications"
@@ -165,15 +171,6 @@ export function NotificationsPage({
         onOpenPetVote={onOpenPetVote}
         onOpenChallenge={(slug) => onOpenTarget({ type: "challenge", slug })}
       />
-
-      {error !== null && (
-        <PageNotice tone="warning">
-          <span>{error}</span>
-          <Button variant="secondary" size="compact" icon={<IconRefresh size={14} />} onClick={notifications.reload}>
-            {t("common.retry")}
-          </Button>
-        </PageNotice>
-      )}
 
       {renderActivity()}
 

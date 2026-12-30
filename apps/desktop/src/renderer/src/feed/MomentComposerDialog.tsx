@@ -290,8 +290,6 @@ export function MomentComposerDialog({
         onDrop={(event) => void handleDrop(event)}
         onSubmit={(event) => void handleSubmit(event)}
       >
-        {error && <PageNotice tone="error">{error}</PageNotice>}
-
         <textarea
           className="cc-feed-composer-textarea"
           rows={4}
@@ -376,6 +374,8 @@ export function MomentComposerDialog({
             />
           )}
         </div>
+
+        {error && <PageNotice tone="error">{error}</PageNotice>}
 
         <footer className="cc-feed-composer-footer">
           <span />

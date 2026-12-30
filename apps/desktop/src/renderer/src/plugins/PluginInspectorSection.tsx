@@ -1,8 +1,9 @@
 import React from "react";
-import { IconAlertTriangle, IconChevronRight } from "@tabler/icons-react";
+import { IconChevronRight } from "@tabler/icons-react";
 
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n.js";
+import { PageNotice } from "../shell/page-kit.js";
 import type { PluginInspectorState } from "./plugin-types.js";
 
 function formatInspectorTime(timestamp: number): string {
@@ -84,13 +85,9 @@ export function PluginInspectorSection({
             </div>
           )}
           {inspectorState?.lastError && (
-            <div className="cc-notice is-error">
-              <IconAlertTriangle aria-hidden="true" />
-              <span>
-                <strong>{t("cc.plugins.detail.inspectorLastError")}: </strong>
-                {inspectorState.lastError}
-              </span>
-            </div>
+            <PageNotice tone="error" title={t("cc.plugins.detail.inspectorLastError")}>
+              {inspectorState.lastError}
+            </PageNotice>
           )}
           <div className="cc-plugin-logs" role="log" aria-live="polite">
             {inspectorState && inspectorState.logs.length > 0 ? (

@@ -43,8 +43,8 @@ export function SettingsGeneralSection({
   readonly runUpdates: (label: string, fn: () => Promise<void>) => Promise<void>;
   readonly onSetLaunchAtLogin: (checked: boolean) => void;
   readonly onChangeLocale: (locale: string) => void;
-  readonly patchAppPreferences: (patch: PreferencePatch, successKey: string) => void;
-  readonly patchUpdatePreferences: (patch: PreferencePatch, successKey: string) => void;
+  readonly patchAppPreferences: (patch: PreferencePatch) => void;
+  readonly patchUpdatePreferences: (patch: PreferencePatch) => void;
 }) {
   const { t, localePreference, availableLocales } = useI18n();
   const preferences = settings?.preferences;
@@ -88,7 +88,7 @@ export function SettingsGeneralSection({
               label={showTitle}
               checked={preferences?.openDefaultPetOnLaunch ?? false}
               disabled={appLocked}
-              onChange={(checked) => patchAppPreferences({ openDefaultPetOnLaunch: checked }, "settings.toast.startupSaved")}
+              onChange={(checked) => patchAppPreferences({ openDefaultPetOnLaunch: checked })}
             />
           )}
         />
@@ -115,7 +115,7 @@ export function SettingsGeneralSection({
               value={preferences?.appearanceTheme ?? "system"}
               disabled={appLocked}
               small
-              onChange={(theme) => patchAppPreferences({ appearanceTheme: theme }, "settings.toast.appearanceSaved")}
+              onChange={(theme) => patchAppPreferences({ appearanceTheme: theme })}
             />
           )}
         />

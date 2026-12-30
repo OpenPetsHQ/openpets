@@ -3,6 +3,7 @@ import { IconCheck, IconPhoto, IconPhotoPlus, IconX } from "@tabler/icons-react"
 
 import { customSceneLimits } from "../../../pets/custom-scene-contract.js";
 import { useAnchoredPopover } from "../hooks/useAnchoredPopover.js";
+import { showToast } from "../shell/toasts.js";
 import type { PetDetailTranslate } from "./pet-detail-types.js";
 import { customScene, plainScene, previewScenes, type PreviewScene } from "./preview-scene.js";
 
@@ -27,7 +28,6 @@ export function ScenePicker({ scene, petName, compact = false, customScenes, onC
 }) {
   const [open, setOpen] = useState(false);
   const [adding, setAdding] = useState(false);
-  const [error, setError] = useState("");
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const popoverRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -45,16 +45,14 @@ export function ScenePicker({ scene, petName, compact = false, customScenes, onC
   });
 
   function toggle(): void {
-    setError("");
     setOpen((current) => !current);
   }
 
   function pickImage(): void {
     if (customScenes.ids.length >= customSceneLimits.maxScenes) {
-      setError(t("cc.pet.scene.full", { count: customSceneLimits.maxScenes }));
+      showToast(t("cc.pet.scene.full", { count: customSceneLimits.maxScenes }), { tone: "error" });
       return;
     }
-    setError("");
     fileInputRef.current?.click();
   }
 
@@ -63,15 +61,14 @@ export function ScenePicker({ scene, petName, compact = false, customScenes, onC
     try {
       onChoose(await customScenes.add(file));
     } catch {
-      setError(t("cc.pet.scene.addFailed"));
+      showToast(t("cc.pet.scene.addFailed"), { tone: "error" });
     } finally {
       setAdding(false);
     }
   }
 
   function removeImage(sceneId: string): void {
-    setError("");
-    customScenes.remove(sceneId).catch(() => setError(t("cc.pet.scene.removeFailed")));
+    customScenes.remove(sceneId).catch(() => showToast(t("cc.pet.scene.removeFailed"), { tone: "error" }));
   }
 
   return (
@@ -124,7 +121,6 @@ export function ScenePicker({ scene, petName, compact = false, customScenes, onC
             </div>
 
             <div className="cc-scene-foot">
-              {error && <p className="cc-error" role="alert">{error}</p>}
               <button
                 type="button"
                 className={`cc-scene-action ${scene.id === plainScene.id ? "active" : ""}`}

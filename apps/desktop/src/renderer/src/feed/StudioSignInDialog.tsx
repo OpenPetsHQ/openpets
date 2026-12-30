@@ -172,10 +172,8 @@ export function StudioSignInDialog({
           <PageNotice tone="warning">{t("cc.feed.auth.encryptionUnavailable")}</PageNotice>
         )}
 
-        {error && <PageNotice tone="error">{error}</PageNotice>}
-
         {googlePending && (
-          <PageNotice tone="success">{t("cc.feed.auth.googlePending")}</PageNotice>
+          <PageNotice tone="info">{t("cc.feed.auth.googlePending")}</PageNotice>
         )}
 
         {googleAvailable && (
@@ -210,6 +208,7 @@ export function StudioSignInDialog({
                 onChange={(event) => setEmail(event.target.value)}
               />
             </label>
+            {error && <PageNotice tone="error">{error}</PageNotice>}
             <Button
               type="submit"
               variant={googleAvailable ? "secondary" : "primary"}
@@ -226,7 +225,7 @@ export function StudioSignInDialog({
               {t("cc.feed.auth.codeSentTo", { email })}
             </p>
             {devCodeHint && (
-              <PageNotice tone="warning">Dev code: {devCodeHint}</PageNotice>
+              <PageNotice tone="info">Dev code: {devCodeHint}</PageNotice>
             )}
             <label className="cc-dialog-field">
               <span>{t("cc.feed.auth.codeLabel")}</span>
@@ -242,6 +241,7 @@ export function StudioSignInDialog({
                 onChange={(event) => setCode(event.target.value)}
               />
             </label>
+            {error && <PageNotice tone="error">{error}</PageNotice>}
             <div className="cc-dialog-footer">
               <Button
                 type="button"

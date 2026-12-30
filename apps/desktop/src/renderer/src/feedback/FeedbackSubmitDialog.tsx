@@ -185,12 +185,6 @@ export function FeedbackSubmitDialog({
 
       <form onSubmit={(event) => void handleSubmit(event)} className="cc-feedback-dialog-form">
         <div className="cc-feedback-dialog-body">
-          {error && (
-            <PageNotice tone="error" onDismiss={() => setError(null)}>
-              {error}
-            </PageNotice>
-          )}
-
           <div className="fb-category-grid" role="radiogroup" aria-label={t("cc.feedback.compose.categoryLabel")}>
             {categoryOptions.map((option, index) => {
               const selected = category === option.id;
@@ -388,6 +382,8 @@ export function FeedbackSubmitDialog({
             </div>
           )}
         </div>
+
+        {error && <PageNotice tone="error">{error}</PageNotice>}
 
         <div className="cc-dialog-footer cc-feedback-dialog-footer">
           <Button variant="secondary" size="compact" type="button" disabled={submitting} onClick={onClose}>

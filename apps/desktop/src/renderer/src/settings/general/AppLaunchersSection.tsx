@@ -14,7 +14,8 @@ import type { AppLauncherSnapshotEntry } from "../../../../app-launcher/app-laun
 import type { ControlCenterApi } from "../../../../ipc/control-center-ipc-contract.js";
 import { Button } from "../../components/ui/Button.js";
 import { useI18n } from "../../i18n.js";
-import { PageNotice, SettingsGroup } from "../../shell/page-kit.js";
+import { SettingsGroup } from "../../shell/page-kit.js";
+import { useErrorToast } from "../../shell/toasts.js";
 
 export type AppLauncherControlCenterApi = Pick<
   ControlCenterApi,
@@ -41,6 +42,7 @@ export function AppLaunchersSection({ api }: { readonly api: AppLauncherControlC
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  useErrorToast(error, { onDismiss: () => setError("") });
 
   useEffect(() => {
     let active = true;
@@ -333,11 +335,6 @@ export function AppLaunchersSection({ api }: { readonly api: AppLauncherControlC
         })}
       </SettingsGroup>
 
-      {error && (
-        <PageNotice tone="error" onDismiss={() => setError("")}>
-          {error}
-        </PageNotice>
-      )}
     </div>
   );
 }

@@ -5,7 +5,8 @@ import type { CompanionRecord, CompanionSnapshot } from "../../../state/companio
 import { logPetsEvent } from "../components/PetSprite.js";
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n.js";
-import { Segmented } from "../shell/page-kit.js";
+import { PageNotice, Segmented } from "../shell/page-kit.js";
+import { useErrorToast } from "../shell/toasts.js";
 
 type Personality = CompanionRecord["personality"];
 type ResponseLength = Personality["responseLength"];
@@ -67,6 +68,7 @@ export function PersonalityForm({
   const [localDraft, setLocalDraft] = useState<Personality>(companion.personality);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  useErrorToast(error, { onDismiss: () => setError("") });
   const [saved, setSaved] = useState(false);
 
   const draft = controlledDraft ?? localDraft;
@@ -122,26 +124,30 @@ export function PersonalityForm({
   return (
     <div className="cc-stack">
       {aiReady === false && (
-        <div className="cc-notice is-info" role="status">
-          <IconSparkles />
-          <span>{t("cc.personality.needsAi", { name: companion.displayName })}</span>
-          {onOpenAssistantProviders && (
+        <PageNotice
+          tone="info"
+          icon={<IconSparkles />}
+          action={onOpenAssistantProviders && (
             <Button variant="primary" size="compact" onClick={onOpenAssistantProviders}>
               {t("cc.personality.setupAi")}
             </Button>
           )}
-        </div>
+        >
+          {t("cc.personality.needsAi", { name: companion.displayName })}
+        </PageNotice>
       )}
       {aiReady === true && !isPrimary && (
-        <div className="cc-notice is-info" role="status">
-          <IconCrown />
-          <span>{t("cc.personality.notPrimary", { name: companion.displayName })}</span>
-          {onMakePrimary && (
+        <PageNotice
+          tone="info"
+          icon={<IconCrown />}
+          action={onMakePrimary && (
             <Button variant="secondary" size="compact" disabled={busy} onClick={onMakePrimary}>
               {t("cc.pet.behavior.makePrimary")}
             </Button>
           )}
-        </div>
+        >
+          {t("cc.personality.notPrimary", { name: companion.displayName })}
+        </PageNotice>
       )}
       <section className="cc-group">
         <h3 className="cc-group-title">{t("cc.personality.title", { name: companion.displayName })}</h3>
@@ -226,7 +232,6 @@ export function PersonalityForm({
       </section>
 
       <div className="cc-actions">
-        {error && <p className="cc-error" role="alert">{error}</p>}
         {saved && !dirty && <span className="cc-muted">{t("cc.personality.saved")}</span>}
         <span className="cc-spacer" />
         <Button variant="secondary" disabled={!dirty || saving} onClick={() => setDraft(companion.personality)}>
