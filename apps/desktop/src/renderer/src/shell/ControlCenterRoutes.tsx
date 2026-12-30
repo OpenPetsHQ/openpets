@@ -22,6 +22,7 @@ import type { usePromoDialogs } from "./usePromoDialogs.js";
 const PetDetailPage = lazy(() => import("../pets/PetDetailPage.js").then((m) => ({ default: m.PetDetailPage })));
 const CompanionsPage = lazy(() => import("../pets/CompanionsPage.js").then((m) => ({ default: m.CompanionsPage })));
 const GetPetsPage = lazy(() => import("../pets/GetPetsPage.js").then((m) => ({ default: m.GetPetsPage })));
+const PetMakerPage = lazy(() => import("../pets/PetMakerPage.js").then((m) => ({ default: m.PetMakerPage })));
 const AssistantPage = lazy(() => import("../assistant/AssistantPage.js").then((m) => ({ default: m.AssistantPage })));
 const SettingsPage = lazy(() => import("../settings/SettingsPage.js").then((m) => ({ default: m.SettingsPage })));
 const PluginsPage = lazy(() => import("../plugins/PluginsPage.js").then((m) => ({ default: m.PluginsPage })));
@@ -96,6 +97,7 @@ export function ControlCenterRoutes(options: {
           wardrobeApi={pets.wardrobeApiFor(selected)}
           backLabel={
             router.detailReturnTarget?.backLabel
+            ?? router.openMaker?.name
             ?? (router.currentRoute === "get-pets" ? t("cc.nav.getPets") : t("cc.nav.companions"))
           }
           onBack={router.closeDetail}
@@ -112,12 +114,22 @@ export function ControlCenterRoutes(options: {
           onChooseScene={(sceneId) => void pets.handleChooseScene(selected.id, sceneId)}
           onBubbleLook={(look) => void pets.handleBubbleLook(selected, look)}
           onOpenAssistantProviders={router.openAssistantProviders}
-          onOpenCreator={(creatorId) => {
-            if (selected.communityId) {
-              router.openFeedDeepLink({ creatorUsername: creatorId });
+          onOpenCreator={(creator) => {
+            const returnTarget: DetailReturnTarget = {
+              route: router.currentRoute,
+              backLabel: pets.selectedCompanion?.displayName ?? selected.displayName,
+              petId: selected.id,
+            };
+            if (creator.kind === "profile") {
+              router.openFeedDeepLink({ creatorUsername: creator.username, returnTarget });
               return;
             }
-            void api.openCreatorPage(creatorId).catch((err) => pets.setError(String((err as Error)?.message ?? err)));
+            if (router.openMaker?.name === creator.name) {
+              // This pet was opened from its maker's page, so go back there.
+              router.closeDetail();
+              return;
+            }
+            router.openMakerPage({ name: creator.name, returnTarget });
           }}
           onToggleFavorite={(favorited) => void pets.handleToggleFavorite(selected.id, favorited)}
           onRatePet={(paws, tags) => void pets.handleRatePet(selected.id, paws, tags)}
@@ -153,6 +165,29 @@ export function ControlCenterRoutes(options: {
           onGetPets={() => router.navigateToRoute("get-pets")}
           onOpenStudio={pets.openStudio}
           onImportFile={() => void pets.act(t("pets.busy.importing"), () => api.installLocalPet())}
+        />
+      );
+    }
+
+    if (router.openMaker) {
+      return (
+        <PetMakerPage
+          name={router.openMaker.name}
+          pets={pets.makerPets}
+          loading={!pets.state || !pets.catalog || !pets.galleryReady || pets.hydratingRemotePages}
+          limit={pets.galleryLimit}
+          busy={!!pets.busy}
+          installingPetId={pets.installingPetId}
+          installProgress={pets.installProgress}
+          insightsAvailable={Boolean(pets.catalogInsights?.available)}
+          claimingTargetKey={unlocks.claimingTargetKey}
+          backLabel={router.openMaker.returnTarget.backLabel}
+          onBack={router.closeMakerPage}
+          onLoadMore={pets.showMoreGalleryPets}
+          onOpen={router.setSelectedId}
+          onInstall={(petId) => void pets.handleInstallGalleryPet(petId)}
+          onClaim={unlocks.handleClaimMotionUnlock}
+          onToggleFavorite={(petId, favorited) => void pets.handleToggleFavorite(petId, favorited)}
         />
       );
     }

@@ -32,6 +32,7 @@ import {
   buildAllPetsList,
   buildComposerPetOptions,
   buildGalleryPets,
+  buildMakerPets,
   buildMyPetsList,
   collectRemotePagesToHydrate,
   withPetOutfit,
@@ -69,6 +70,8 @@ export function usePetsCatalogStore(options: {
   readonly currentRoute: ShellRoute;
   readonly petsRouteActive: boolean;
   readonly selectedId: string;
+  /** Whose page is open, or null. All their pets are loaded while it is. */
+  readonly makerName: string | null;
   readonly setSelectedId: Dispatch<SetStateAction<string>>;
   readonly petDeepLinkGenRef: MutableRefObject<number>;
   readonly pendingDeepLinkPetIdRef: MutableRefObject<string | null>;
@@ -80,6 +83,7 @@ export function usePetsCatalogStore(options: {
     currentRoute,
     petsRouteActive,
     selectedId,
+    makerName,
     setSelectedId,
     petDeepLinkGenRef,
     pendingDeepLinkPetIdRef,
@@ -404,8 +408,13 @@ export function usePetsCatalogStore(options: {
     favoriteIds: favoritePetIds,
   }), [allPets, filter, query, sort, favoritePetIds]);
 
+  const makerPets = useMemo(
+    () => (makerName ? buildMakerPets(allPets, makerName) : []),
+    [allPets, makerName],
+  );
+
   // Any change to what the gallery lists starts it from the top again.
-  const galleryView = [formatTab, filter, sort, query.trim()].join("|");
+  const galleryView = makerName ? `maker|${makerName}` : [formatTab, filter, sort, query.trim()].join("|");
   const galleryLimit = shownGallery.view === galleryView ? shownGallery.count : galleryStep;
   const showMoreGalleryPets = useCallback(() => {
     setShownGallery({ view: galleryView, count: galleryLimit + galleryStep });
@@ -715,8 +724,8 @@ export function usePetsCatalogStore(options: {
       catalogPages,
       catalogInsights,
       favoriteSet,
-      filter,
-      query,
+      filter: makerName ? "all" : filter,
+      query: makerName ?? query,
       sort,
     });
     setRemotePagesCapped(capped);
@@ -752,7 +761,7 @@ export function usePetsCatalogStore(options: {
     return () => {
       cancelled = true;
     };
-  }, [api, catalogPages, catalogSearch, catalogInsights, favoriteSet, filter, query, sort, state, petsRouteActive]);
+  }, [api, catalogPages, catalogSearch, catalogInsights, favoriteSet, filter, query, makerName, sort, state, petsRouteActive]);
 
   // The first ranking needs numbers and pages that arrive separately. Waiting for them keeps cards from
   // jumping around, but never for long: offline, the gallery opens with what it has.
@@ -834,6 +843,7 @@ export function usePetsCatalogStore(options: {
     setSort,
     query,
     setQuery,
+    makerPets,
     busy,
     installingPetId,
     hydratingRemotePages,

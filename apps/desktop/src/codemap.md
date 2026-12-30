@@ -503,7 +503,7 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `catalog.ts`: Public catalog façade with V3 pagination/search composition, optional Motion catalog v1 loading (also included in `openFreshCatalogV3LookupSession()` for auto-updates), V3-only curated visibility, all-pet V2/fixture fallback, lookup (rejecting pets whose `minOpenPetsVersion` is newer than the app, and marking them `requiresOpenPetsVersion` for the UI), and V1/V2 sprite metadata conversion
 - `pet-rating-contract.ts`: Pure shared contract for 1–5 paw ratings, the curated 6-tag vibe allowlist (max 3), tag normalization, card visibility threshold, and Bayesian rating score
 - `pet-insights-snapshot.ts`: Types of the public pet numbers, the catalog-or-Studio rating target, and applying a new rating to a snapshot; shared with the renderer
-- `pet-catalog-insights.ts`: Cached public stats client (`/api/insights/summary?period=all`), deduplicated best-effort view recording (`/api/insights/views`), device-keyed hearts (`/device-heart`) and paw ratings for catalog and Studio pets (`/device-rating`), catalog slug extraction, and safe `openpets.dev/creators/` URL validation
+- `pet-catalog-insights.ts`: Cached public stats client (`/api/insights/summary?period=all`), deduplicated best-effort view recording (`/api/insights/views`), device-keyed hearts (`/device-heart`) and paw ratings for catalog and Studio pets (`/device-rating`), and catalog slug extraction
 - `@open-pets/pet-format/catalog-validation`: Shared catalog validation (v2, v3, and Motion v1) and compat adapters, imported directly by desktop catalog consumers
 - `@open-pets/pet-format/node/archive` and `/node/paths`: ZIP extraction and entry path validation for root or single-wrapper pet packages.
 

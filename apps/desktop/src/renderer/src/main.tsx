@@ -170,6 +170,7 @@ function ControlCenter() {
     currentRoute: router.currentRoute,
     petsRouteActive: router.petsRouteActive,
     selectedId: router.selectedId,
+    makerName: router.openMaker?.name ?? null,
     setSelectedId: router.setSelectedId,
     petDeepLinkGenRef: router.petDeepLinkGenRef,
     pendingDeepLinkPetIdRef: router.pendingDeepLinkPetIdRef,

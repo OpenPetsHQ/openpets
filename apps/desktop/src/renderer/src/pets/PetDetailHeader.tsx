@@ -24,6 +24,7 @@ import {
   getInstallProgressForPet,
   shouldShowPackageSize,
   petAuthorName,
+  type PetCreatorLink,
 } from "./pet-browser-helpers.js";
 import { PetCreatorCredit } from "./PetCreatorCredit.js";
 import type { PetDetailPet, PetDetailTranslate } from "./pet-detail-types.js";
@@ -85,7 +86,7 @@ export function PetDetailHeader({
   readonly onCancelRenaming: () => void;
   readonly onCommitRename: () => void;
   readonly onToggleFavorite?: (favorited: boolean) => void;
-  readonly onOpenCreator?: (creatorId: string) => void;
+  readonly onOpenCreator?: (creator: PetCreatorLink) => void;
   /** Only for pets that can be rated from here; gallery pets are rated in their About panel. */
   readonly onRate?: RatePet;
   readonly onToggleVisible: () => void;

@@ -88,14 +88,6 @@ export function extractCatalogInsightsSlug(pet: {
   return pet.id;
 }
 
-/** Build the safe `openpets.dev` creator profile URL for an insights creator id. */
-export function buildCreatorProfileUrl(creatorId: string): string {
-  if (!allowedCreatorIdPattern.test(creatorId)) {
-    throw new Error("Invalid creator id.");
-  }
-  return `https://openpets.dev/creators/${encodeURIComponent(creatorId)}`;
-}
-
 export function createPetCatalogInsightsClient(options: {
   readonly origin?: () => string;
   readonly fetchImpl?: typeof globalThis.fetch;

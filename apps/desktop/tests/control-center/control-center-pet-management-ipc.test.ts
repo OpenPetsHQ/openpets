@@ -32,7 +32,6 @@ const channels = [
   "openpets:install-local-pet",
   "openpets:open-gallery",
   "openpets:open-studio",
-  "openpets:open-creator-page",
   "openpets:open-marketplace-page",
   "openpets:remove-pet",
   "openpets:reset-default-pet-position",
@@ -324,9 +323,6 @@ assert.deepEqual([...createHarness().handlers.keys()], channels);
   assert.deepEqual(harness.calls.slice(-2).map(({ method }) => method), ["resetDefaultPetToInitialPosition", "getSettingsStateSnapshot"]);
   await getHandler(harness, "openpets:open-gallery")(event);
   assert.deepEqual(harness.calls.at(-1), { method: "openExternal", args: ["https://openpets.dev/gallery"] });
-  await getHandler(harness, "openpets:open-creator-page")(event, "x:openpets_dev");
-  assert.deepEqual(harness.calls.at(-1), { method: "openExternal", args: ["https://openpets.dev/creators/x%3Aopenpets_dev"] });
-  await assert.rejects(async () => getHandler(harness, "openpets:open-creator-page")(event, "../admin"), /Invalid creator id/);
   assert.deepEqual(await getHandler(harness, "openpets:get-catalog-insights")(event), { available: false, items: {} });
   assert.deepEqual(await getHandler(harness, "openpets:record-catalog-pet-view")(event, "winter-workshop-wick-openpets"), { counted: false });
   assert.deepEqual(await getHandler(harness, "openpets:set-pet-favorite")(event, { petId: "personal", favorited: true }), { favoritePetIds: [] });

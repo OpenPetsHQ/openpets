@@ -10,7 +10,7 @@ import {
 
 import type { PetRatingTagId } from "../../../pets/pet-rating-contract.js";
 import { UnlockRequirementCallout, type MotionUnlockActionHandlers } from "./motion-rarity.js";
-import { formatPackageSize, shouldShowPackageSize } from "./pet-browser-helpers.js";
+import { formatPackageSize, shouldShowPackageSize, type PetCreatorLink } from "./pet-browser-helpers.js";
 import { PetCreatorCredit } from "./PetCreatorCredit.js";
 import type { PetDetailPet, PetDetailTranslate } from "./pet-detail-types.js";
 import { PetRatingPanel } from "./PetRatingPanel.js";
@@ -29,7 +29,7 @@ export function AboutPanel({
   readonly claimingTargetKey?: string | null;
   readonly unlockHandlers?: MotionUnlockActionHandlers;
   readonly provenanceLine?: string | null;
-  readonly onOpenCreator?: (creatorId: string) => void;
+  readonly onOpenCreator?: (creator: PetCreatorLink) => void;
   readonly onRatePet?: (paws: number | null, tags: readonly PetRatingTagId[]) => void;
   readonly t: PetDetailTranslate;
 }) {
@@ -85,7 +85,7 @@ export function AboutPanel({
       <div className="cc-panel-head">
         <h2>{t("cc.pet.about.title")}</h2>
         <span className="cc-spacer" />
-        {sizeLabel && <span className="cc-size-pill">{sizeLabel}</span>}
+        {sizeLabel && <span className="cc-about-size">{sizeLabel}</span>}
       </div>
 
       <div className="cc-about-body">
@@ -103,28 +103,22 @@ export function AboutPanel({
         <p className="cc-body">{pet.description || t("cc.pet.about.empty")}</p>
 
         {stats && (
-          <div className="cc-stat-grid">
-            <div className="cc-stat-tile">
-              <span className="cc-stat-value">
-                <IconDownload aria-hidden="true" />
-                {stats.downloads.toLocaleString()}
-              </span>
-              <span className="cc-stat-label">{t("cc.pet.about.statsDownloads")}</span>
-            </div>
-            <div className="cc-stat-tile">
-              <span className="cc-stat-value">
-                <IconHeart aria-hidden="true" />
-                {stats.hearts.toLocaleString()}
-              </span>
-              <span className="cc-stat-label">{t("cc.pet.about.statsHearts")}</span>
-            </div>
-            <div className="cc-stat-tile">
-              <span className="cc-stat-value">
-                <IconEye aria-hidden="true" />
-                {stats.views.toLocaleString()}
-              </span>
-              <span className="cc-stat-label">{t("cc.pet.about.statsViews")}</span>
-            </div>
+          <div className="cc-about-stats">
+            <span>
+              <IconDownload aria-hidden="true" />
+              <strong>{stats.downloads.toLocaleString()}</strong>
+              {t("cc.pet.about.statsDownloads")}
+            </span>
+            <span>
+              <IconHeart aria-hidden="true" />
+              <strong>{stats.hearts.toLocaleString()}</strong>
+              {t("cc.pet.about.statsHearts")}
+            </span>
+            <span>
+              <IconEye aria-hidden="true" />
+              <strong>{stats.views.toLocaleString()}</strong>
+              {t("cc.pet.about.statsViews")}
+            </span>
           </div>
         )}
 
@@ -133,7 +127,7 @@ export function AboutPanel({
             <span className="cc-about-label">{t("cc.pet.about.features")}</span>
             <div className="cc-cap-row">
               {features.map((item) => (
-                <span key={item.key} className="cc-cap-pill">
+                <span key={item.key} className="cc-cap">
                   {item.icon}
                   {item.label}
                 </span>

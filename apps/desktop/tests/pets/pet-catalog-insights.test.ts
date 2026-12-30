@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
-  buildCreatorProfileUrl,
   createPetCatalogInsightsClient,
   extractCatalogInsightsSlug,
   parseInsightsSummary,
@@ -15,6 +14,7 @@ import {
   isMadeByOpenPets,
   lookupCatalogPetInsights,
   petAuthorName,
+  petCreatorLink,
   shouldShowPackageSize,
   sortCatalogPets,
 } from "../../src/renderer/src/pets/pet-browser-helpers.js";
@@ -122,7 +122,7 @@ test("insights client caches summary, degrades offline, and deduplicates view pi
   assert.equal(await offlineClient.recordView("fox-openpets"), false);
 });
 
-test("slug extraction, creator URLs, size visibility, sorting, and install progress behave as expected", () => {
+test("slug extraction, size visibility, sorting, and install progress behave as expected", () => {
   assert.equal(
     extractCatalogInsightsSlug({
       id: "winter-workshop-wick",
@@ -132,8 +132,6 @@ test("slug extraction, creator URLs, size visibility, sorting, and install progr
   );
   assert.equal(extractCatalogInsightsSlug({ id: "cloud-fox-motion" }), "cloud-fox-motion");
 
-  assert.equal(buildCreatorProfileUrl("github:alvin"), "https://openpets.dev/creators/github%3Aalvin");
-  assert.throws(() => buildCreatorProfileUrl("https://evil.example"), /Invalid creator id/);
 
   assert.equal(formatCompactCount(95), "95");
   assert.equal(formatCompactCount(1250), "1.3k");
@@ -383,4 +381,14 @@ test("only OpenPets' own account and pets are marked official, not someone using
   assert.equal(isMadeByOpenPets(by("merry-koala-5100")), false);
   assert.equal(isMadeByOpenPets({ author: "OpenPets" }), false);
   assert.equal(isMadeByOpenPets({ original: true }), true);
+});
+
+test("a pet's credit leads to its maker's profile, or to all their pets when they have none", () => {
+  const openPets = { kind: "profile", username: "openpets" };
+  const stats = { downloads: 0, views: 0, hearts: 0, creator: { id: "ada", name: "Ada", url: "" } };
+  assert.deepEqual(petCreatorLink({ original: true }), openPets);
+  assert.deepEqual(petCreatorLink({ stats: { ...stats, creator: { ...stats.creator, id: "openpets" } } }), openPets);
+  assert.deepEqual(petCreatorLink({ stats, communityId: "a1b2" }), { kind: "profile", username: "ada" });
+  assert.deepEqual(petCreatorLink({ author: "some-owner" }), { kind: "maker", name: "some-owner" });
+  assert.equal(petCreatorLink({}), null);
 });

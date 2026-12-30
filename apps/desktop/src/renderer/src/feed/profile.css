@@ -110,7 +110,8 @@
 }
 
 .cc-profile-avatar.is-initial {
-  background: var(--cc-accent-soft);
+  /* The soft accent is see-through in the dark theme, and the cover lies behind it. */
+  background: linear-gradient(var(--cc-accent-soft) 0 0) var(--cc-surface);
   color: var(--cc-accent-ink);
   font-size: 42px;
   font-weight: 700;

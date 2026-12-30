@@ -1878,45 +1878,32 @@ body.theme-dark .cc-segmented button.active {
 }
 
 
-.cc-size-pill {
-  display: inline-flex;
-  align-items: center;
-  height: 21px;
-  padding: 0 7px;
-  border: 1px solid var(--cc-line-strong);
-  border-radius: 999px;
-  background: var(--cc-surface);
+/* Facts about a pet are plain text: nothing here can be clicked. */
+.cc-about-size {
   color: var(--cc-muted);
-  font-size: 11px;
-  font-weight: 600;
-  white-space: nowrap;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
 }
 
 .cc-cap-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 5px;
+  gap: 6px 16px;
 }
 
-.cc-cap-pill {
+.cc-cap {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  height: 21px;
-  padding: 0 7px;
-  border: 1px solid var(--cc-line);
-  border-radius: 999px;
-  background: var(--cc-surface-2);
-  color: var(--cc-muted);
-  font-size: 11px;
-  font-weight: 500;
-  white-space: nowrap;
+  gap: 6px;
+  color: var(--cc-ink-2);
+  font-size: 13px;
 }
 
-.cc-cap-pill svg {
-  width: 11px;
-  height: 11px;
+.cc-cap svg {
+  width: 15px;
+  height: 15px;
   flex: none;
+  color: var(--cc-muted);
 }
 
 .cc-card-art {
@@ -2055,13 +2042,13 @@ body.theme-dark .cc-segmented button.active {
 
 .cc-panel.cc-about-panel {
   height: auto;
-  min-height: 348px;
+  min-height: var(--cc-showcase-height, 348px);
 }
 
 /* The preview grows with the About panel beside it. */
 .cc-showcase:not(.is-installed) .cc-panel.cc-preview-panel {
   height: 100%;
-  min-height: 348px;
+  min-height: var(--cc-showcase-height);
 }
 
 .cc-about-body {
@@ -2071,42 +2058,30 @@ body.theme-dark .cc-segmented button.active {
   flex: 1 1 auto;
 }
 
-.cc-stat-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.cc-stat-tile {
+.cc-about-stats {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 10px 10px;
-  border: 1px solid var(--cc-line);
-  border-radius: 10px;
-  background: var(--cc-surface-2);
+  flex-wrap: wrap;
+  gap: 6px 18px;
 }
 
-.cc-stat-value {
+.cc-about-stats > span {
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  color: var(--cc-muted);
+  font-size: 13px;
+}
+
+.cc-about-stats strong {
   color: var(--cc-ink);
-  font-size: 14px;
   font-weight: 650;
   font-variant-numeric: tabular-nums;
 }
 
-.cc-stat-value svg {
-  width: 14px;
-  height: 14px;
-  color: var(--cc-muted);
+.cc-about-stats svg {
+  width: 15px;
+  height: 15px;
   flex: none;
-}
-
-.cc-stat-label {
-  color: var(--cc-muted);
-  font-size: 11px;
 }
 
 .cc-about-section {
@@ -2368,6 +2343,7 @@ button.cc-creator.is-compact:hover {
 .cc-heart-btn.cc-heart-header-btn {
   height: 34px;
   padding: 0 12px;
+  border-radius: var(--cc-radius-sm);
   border-color: var(--cc-line);
   background: var(--cc-surface);
   color: var(--cc-ink);
@@ -3120,12 +3096,12 @@ body.theme-dark .cc-vibe-chip.is-selected {
 .cc-pet-remove-btn {
   display: grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
+  width: 34px;
+  height: 34px;
   padding: 0;
   border: 1px solid var(--cc-line);
-  border-radius: 8px;
-  background: transparent;
+  border-radius: var(--cc-radius-sm);
+  background: var(--cc-surface);
   color: var(--cc-muted);
   cursor: pointer;
   transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
@@ -3143,6 +3119,7 @@ body.theme-dark .cc-vibe-chip.is-selected {
 }
 
 .cc-showcase {
+  --cc-showcase-height: 392px;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
@@ -3168,7 +3145,7 @@ body.theme-dark .cc-vibe-chip.is-selected {
   flex-direction: column;
   gap: 12px;
   min-width: 0;
-  height: 348px;
+  height: var(--cc-showcase-height, 348px);
   padding: 14px;
   border: 1px solid var(--cc-card-line);
   border-radius: 16px;
@@ -3264,6 +3241,7 @@ body.theme-dark .cc-vibe-chip.is-selected {
 }
 
 .cc-preview-panel {
+  gap: 0;
   padding: 0;
   overflow: hidden;
 }
@@ -3335,7 +3313,7 @@ body.theme-dark .cc-vibe-chip.is-selected {
 }
 
 .cc-preview-panel > .cc-stage {
-  border-radius: inherit;
+  border-radius: 0;
 }
 
 /* Scenes: the pet's feet land on the scene's floor, which fills the bottom 28%. */
@@ -3441,25 +3419,42 @@ body.theme-dark .cc-stage-pill {
   flex: none;
 }
 
-.cc-stage-pill.cc-stage-heading {
-  flex: 0 1 auto;
+/* Below the picture, so the words never cover the pet. */
+.cc-stage-caption {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 2px;
+  padding: 11px 14px 12px;
 }
 
-.cc-stage-heading > span:last-child {
-  overflow: hidden;
-  text-overflow: ellipsis;
+.cc-stage-caption h2 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  color: var(--cc-ink);
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 20px;
 }
 
-.cc-stage-pill.cc-stage-note {
-  display: block;
-  /* The note gives way long before the heading does. */
-  flex: 0 100 auto;
+.cc-stage-caption h2 > span:first-child {
   overflow: hidden;
-  color: var(--cc-ink-2);
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 32px;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cc-stage-caption p {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  color: var(--cc-muted);
+  font-size: 12.5px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .cc-stage-pill-btn {
@@ -4859,6 +4854,11 @@ dialog.cc-modal.cc-confirm-dialog {
 
   .cc-showcase {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* On its own row the About panel ends where its text does. */
+  .cc-showcase .cc-panel.cc-about-panel {
+    min-height: 0;
   }
 
   /* On its own row the outfit panel is as tall as its outfits, not as the preview. */

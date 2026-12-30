@@ -32,6 +32,7 @@ import {
   lookupCatalogPetInsights,
   gallerySortScore,
   petAuthorName,
+  petCreatorLink,
   petOpinionId,
   sortCatalogPets,
 } from "./pet-browser-helpers.js";
@@ -281,6 +282,16 @@ export function buildGalleryPets(options: {
     motionFavoritesCount,
     classicFavoritesCount,
   };
+}
+
+/** Every pet by a maker without a Community profile, best loved first. */
+export function buildMakerPets(allPets: readonly PetEntry[], makerName: string): readonly PetEntry[] {
+  const made = allPets.filter((pet) => {
+    if (!pet.installed && isExpiredUnclaimedDrop(pet.unlockState)) return false;
+    const link = petCreatorLink(pet);
+    return link?.kind === "maker" && link.name === makerName;
+  });
+  return sortCatalogPets(made, "loved");
 }
 
 /** The same state with one pet's current outfit replaced; unchanged state keeps its identity. */

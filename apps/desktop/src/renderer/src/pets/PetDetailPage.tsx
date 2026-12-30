@@ -29,6 +29,7 @@ import { MotionPreviewPlaybackContext, type MotionPreviewPlayback } from "./PetA
 import {
   catalogClassicExploreAnimations,
   type ExploreClassicAnimation,
+  type PetCreatorLink,
 } from "./pet-browser-helpers.js";
 import type { MotionSpeedSettings, PetDetailApi, PetDetailPet, PetTab } from "./pet-detail-types.js";
 import { useMotionPlaybackSpeed, usePetAnimationCatalog } from "./use-pet-animations.js";
@@ -95,7 +96,7 @@ export function PetDetailPage({
   readonly onChooseScene: (sceneId: string) => void;
   readonly onBubbleLook: (look: BubbleLook | null) => void;
   readonly onOpenAssistantProviders?: () => void;
-  readonly onOpenCreator?: (creatorId: string) => void;
+  readonly onOpenCreator?: (creator: PetCreatorLink) => void;
   readonly onToggleFavorite?: (favorited: boolean) => void;
   readonly onRatePet?: (paws: number | null, tags: readonly PetRatingTagId[]) => void;
   readonly installProgress?: PetInstallProgress | null;

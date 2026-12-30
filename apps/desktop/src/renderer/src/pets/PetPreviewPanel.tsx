@@ -89,13 +89,13 @@ export function PreviewPanel({
     ? (pausedByUser && catalogMotionThumb ? catalogMotionThumb : catalogMotionClip)
     : (pet.spritesheet || pet.preview);
   const stageScene = usable ? scene : plainScene;
-  const stageNote = whenHint ?? pet.description;
+  // The About panel beside a pet that is not installed already has its description.
+  const stageNote = whenHint ?? (usable ? pet.description : undefined);
 
   return (
     <PetStage
       heading={heading}
-      headingHint={whenHint}
-      note={usable && trickId ? undefined : stageNote}
+      note={stageNote}
       isLive={usable && playing && !pausedByUser}
       isMotion={pet.format === "motion"}
       isOwnPet={Boolean(stillSrc)}
@@ -180,9 +180,7 @@ function TrickAutoToggle({ activityId, activities }: {
   const { t } = useI18n();
   const snapshot = activities.snapshot;
   const activity = snapshot?.activities.find((candidate) => candidate.id === activityId);
-  if (!snapshot || !activity) {
-    return <span className="cc-stage-pill cc-stage-note">{t("cc.pet.trick.autoHint")}</span>;
-  }
+  if (!snapshot || !activity) return null;
 
   const busy = activities.pendingId !== null;
 

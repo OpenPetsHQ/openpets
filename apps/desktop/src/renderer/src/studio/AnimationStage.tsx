@@ -242,8 +242,8 @@ function AboutStudioPet({ api, project, animations, busyId, onRun, onCopyLink }:
           <div className="cc-about-section">
             <span className="cc-about-label">{t("cc.pet.about.features")}</span>
             <div className="cc-cap-row">
-              {styleKey && <span className="cc-cap-pill"><IconPalette />{t(styleKey)}</span>}
-              {hasEyes && <span className="cc-cap-pill"><IconEye />{t("cc.pet.about.cursorGaze")}</span>}
+              {styleKey && <span className="cc-cap"><IconPalette />{t(styleKey)}</span>}
+              {hasEyes && <span className="cc-cap"><IconEye />{t("cc.pet.about.cursorGaze")}</span>}
             </div>
           </div>
         )}

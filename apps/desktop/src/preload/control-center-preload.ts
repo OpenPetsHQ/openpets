@@ -240,7 +240,6 @@ const api: ControlCenterApi = {
   installLocalPet: () => invoke("openpets:install-local-pet"),
   openGallery: () => invoke("openpets:open-gallery"),
   openStudio: () => invoke("openpets:open-studio"),
-  openCreatorPage: (creatorId) => invoke("openpets:open-creator-page", creatorId),
   openMarketplacePage: (pluginId) => invoke("openpets:open-marketplace-page", pluginId),
   requestTeamAccess: (request) => invoke("openpets:teams-request-access", request),
   sendCreatorRequest: (request) => invoke("openpets:creators-send-request", request),

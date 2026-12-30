@@ -96,6 +96,19 @@ export function isMadeByOpenPets(pet: CreditedPet): boolean {
   return Boolean(pet.original || pet.builtIn) && petAuthorName(pet) === openPetsAuthorName;
 }
 
+/** Where a pet's credit leads: its maker's Community profile, or the page with all their gallery pets. */
+export type PetCreatorLink =
+  | { readonly kind: "profile"; readonly username: string }
+  | { readonly kind: "maker"; readonly name: string };
+
+/** Only OpenPets and people who share pets in Community are known to have a profile. */
+export function petCreatorLink(pet: CreditedPet & { readonly communityId?: string }): PetCreatorLink | null {
+  if (isMadeByOpenPets(pet)) return { kind: "profile", username: openPetsCreatorId };
+  if (pet.communityId && pet.stats?.creator) return { kind: "profile", username: pet.stats.creator.id };
+  const name = petAuthorName(pet);
+  return name ? { kind: "maker", name } : null;
+}
+
 /** Look up public stats (downloads, views, hearts, creator) for a catalog pet. */
 export function lookupCatalogPetInsights(
   pet: {

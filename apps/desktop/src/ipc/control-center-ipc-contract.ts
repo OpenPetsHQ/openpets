@@ -1828,10 +1828,6 @@ export interface ControlCenterInvokeMap {
     readonly args: readonly [];
     readonly result: void;
   };
-  "openpets:open-creator-page": {
-    readonly args: readonly [creatorId: string];
-    readonly result: void;
-  };
   "openpets:open-marketplace-page": {
     readonly args: readonly [pluginId?: string];
     readonly result: void;
@@ -2196,7 +2192,6 @@ export interface ControlCenterApi {
   readonly installLocalPet: InvokeMethod<"openpets:install-local-pet">;
   readonly openGallery: InvokeMethod<"openpets:open-gallery">;
   readonly openStudio: InvokeMethod<"openpets:open-studio">;
-  readonly openCreatorPage: InvokeMethod<"openpets:open-creator-page">;
   readonly openMarketplacePage: InvokeMethod<"openpets:open-marketplace-page">;
   readonly requestTeamAccess: InvokeMethod<"openpets:teams-request-access">;
   readonly sendCreatorRequest: InvokeMethod<"openpets:creators-send-request">;

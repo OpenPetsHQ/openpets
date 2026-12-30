@@ -21,6 +21,14 @@ export interface DetailReturnTarget {
   readonly route: ShellRoute;
   readonly backLabel: string;
   readonly teamsTab?: "overview" | "pets" | "plugins" | "check-ins";
+  /** The pet page to go back to, when the other page was opened from one. */
+  readonly petId?: string;
+}
+
+/** The open page of someone who made gallery pets, and where it was opened from. */
+export interface OpenPetMaker {
+  readonly name: string;
+  readonly returnTarget: DetailReturnTarget;
 }
 
 function resolveShellRoute(target: ControlCenterRouteTarget): ShellRoute {
@@ -85,6 +93,7 @@ export function useControlCenterRouter(options: {
   const [assistantTab, setAssistantTab] = useState<"providers" | undefined>(initialTarget.assistantTab);
   const [selectedId, setSelectedId] = useState(initialTarget.route === "pets" ? initialTarget.petId ?? "" : "");
   const [detailReturnTarget, setDetailReturnTarget] = useState<DetailReturnTarget | null>(null);
+  const [openMaker, setOpenMaker] = useState<OpenPetMaker | null>(null);
   const [pluginsDeepLink, setPluginsDeepLink] = useState<PluginsDeepLink | null>(null);
   const [feedbackDeepLink, setFeedbackDeepLink] = useState<FeedbackDeepLink | null>(() => (
     initialTarget.route === "feedback"
@@ -129,6 +138,7 @@ export function useControlCenterRouter(options: {
     setCurrentRoute(route);
     setAssistantTab(undefined);
     setSelectedId("");
+    setOpenMaker(null);
   }, []);
 
   const openAgentsTab = useCallback((tab: AgentsTab): void => {
@@ -156,8 +166,8 @@ export function useControlCenterRouter(options: {
   const closeDetail = useCallback((): void => {
     petDeepLinkGenRef.current += 1;
     pendingDeepLinkPetIdRef.current = null;
-    setSelectedId("");
     const returnTarget = detailReturnTargetRef.current;
+    setSelectedId(returnTarget?.petId ?? "");
     setDetailReturnTarget(null);
     if (returnTarget) {
       if (returnTarget.route === "teams" && returnTarget.teamsTab) {
@@ -215,6 +225,7 @@ export function useControlCenterRouter(options: {
       pendingDeepLinkPetIdRef.current = petId;
       setPluginsDeepLink(null);
       setDetailReturnTarget(returnTarget);
+      setOpenMaker(null);
       setCurrentRoute(route);
       setAssistantTab(undefined);
       setSelectedId(petId);
@@ -236,6 +247,7 @@ export function useControlCenterRouter(options: {
       return;
     }
     setDetailReturnTarget(null);
+    setOpenMaker(null);
     if (normalized.route === "ai-setup") {
       setAgentsTab("ai-setup");
       setAgentsTabSeq((seq) => seq + 1);
@@ -286,6 +298,18 @@ export function useControlCenterRouter(options: {
     }
   }), [api, onRouteResetPetFilters]);
 
+  const openMakerPage = useCallback((maker: OpenPetMaker): void => {
+    navigateToRoute("get-pets");
+    setOpenMaker(maker);
+  }, [navigateToRoute]);
+
+  const closeMakerPage = useCallback((): void => {
+    if (!openMaker) return;
+    const { route, petId } = openMaker.returnTarget;
+    navigateToRoute(route);
+    setSelectedId(petId ?? "");
+  }, [navigateToRoute, openMaker]);
+
   const openCreators = useCallback((returnTarget: DetailReturnTarget): void => {
     navigateToRoute("creators");
     setDetailReturnTarget(returnTarget);
@@ -318,6 +342,9 @@ export function useControlCenterRouter(options: {
     selectedId,
     setSelectedId,
     detailReturnTarget,
+    openMaker,
+    openMakerPage,
+    closeMakerPage,
     pluginsDeepLink,
     setPluginsDeepLink,
     feedbackDeepLink,

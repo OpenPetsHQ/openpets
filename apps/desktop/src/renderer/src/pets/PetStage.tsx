@@ -14,7 +14,6 @@ export interface PetStagePlayer {
 /** The big picture of a pet's page, with its controls on top. Pet pages and Studio share it. */
 export function PetStage({
   heading,
-  headingHint,
   note,
   isLive = false,
   isMotion = false,
@@ -26,7 +25,7 @@ export function PetStage({
   children,
 }: {
   readonly heading: string;
-  readonly headingHint?: string;
+  /** What the shown animation is for, or who the pet is. */
   readonly note?: string;
   /** Marks an animation that is playing right now. */
   readonly isLive?: boolean;
@@ -55,15 +54,12 @@ export function PetStage({
         {sceneUrl && <img className="cc-stage-scene" src={sceneUrl} alt="" draggable={false} />}
         {children}
 
-        <div className="cc-stage-bar is-top">
-          <h2 title={headingHint} className="cc-stage-pill cc-stage-heading">
-            {isLive && <span className="cc-stage-live-dot" aria-hidden="true" />}
-            <span>{heading}</span>
-          </h2>
-          {note && <span className="cc-stage-pill cc-stage-note" title={note}>{note}</span>}
-          <span className="cc-spacer" />
-          {topActions}
-        </div>
+        {topActions && (
+          <div className="cc-stage-bar is-top">
+            <span className="cc-spacer" />
+            {topActions}
+          </div>
+        )}
 
         <div className="cc-stage-bar is-bottom">
           {player && showsPlayer && (
@@ -91,6 +87,14 @@ export function PetStage({
           <span className="cc-spacer" />
           {bottomActions}
         </div>
+      </div>
+
+      <div className="cc-stage-caption">
+        <h2>
+          <span>{heading}</span>
+          {isLive && <span className="cc-stage-live-dot" aria-hidden="true" />}
+        </h2>
+        {note && <p title={note}>{note}</p>}
       </div>
     </div>
   );

@@ -18,7 +18,6 @@ import type { OpenPetsStateV1 } from "../state/app-state-types.js";
 import type { InstalledPetPresentation } from "../pets/installed-pet-layout.js";
 import type { PetAnimationCatalog } from "../pets/pet-animation-catalog-types.js";
 import type { PetWardrobeSnapshot } from "../pets/pet-wardrobe-types.js";
-import { buildCreatorProfileUrl } from "../pets/pet-catalog-insights.js";
 import type { StudioResult } from "../studio/studio-contract.js";
 
 type AppStateSnapshot = ReturnType<typeof getAppStateSnapshot>;
@@ -406,15 +405,6 @@ export function installControlCenterPetManagementIpcHandlers({
   registerHandle("openpets:open-studio", async () => {
     logger.debug("pet studio opened from pets page");
     await openExternal("https://openpets.dev/studio?utm_source=openpets-desktop&utm_medium=app&utm_campaign=pets-page");
-  });
-
-  registerHandle("openpets:open-creator-page", async (_event, creatorId: unknown) => {
-    if (typeof creatorId !== "string") {
-      throw new Error("Invalid creator id.");
-    }
-    const url = buildCreatorProfileUrl(creatorId);
-    logger.debug("creator page opened from pets page", { creatorId });
-    await openExternal(url);
   });
 
   installMarketplacePageIpcHandler({ registerHandle, openExternal, logger });
