@@ -6,6 +6,7 @@ import {
   parseChallengeDetail,
   parseChallengesSnapshot,
   parseCreatorProfile,
+  parseMakersBoard,
   parseFeedPage,
   parseNotificationsPage,
   parsePetChoiceSnapshot,
@@ -388,6 +389,23 @@ assert.equal(profile.avatarPhoto, false);
 assert.deepEqual(profile.badgeProgress, { pets: 2 });
 assert.equal(profile.keepsakes.voteCount, 1);
 assert.equal(profile.challengeWins[0]?.slug, "v5-launch");
+
+const board = parseMakersBoard(
+  {
+    period: "all",
+    makers: [
+      { username: "mira", rank: 1, downloads: 9, pets: [{ id: "p1", name: "Pip", posePath: "/api/community/p1/pose.webp" }] },
+      { username: "", rank: 2 },
+    ],
+    me: { username: "tom", rank: 71, downloads: 1, toNext: 3 },
+  },
+  ORIGIN,
+);
+assert.deepEqual(board.makers.map((maker) => maker.username), ["mira"]);
+assert.equal(board.makers[0]?.pets[0]?.poseUrl, "https://studio-api.openpets.dev/api/community/p1/pose.webp");
+// The viewer keeps their place when it is further down than the list goes.
+assert.equal(board.me?.rank, 71);
+assert.equal(board.toNext, 3);
 
 const notes = parseNotificationsPage(
   {

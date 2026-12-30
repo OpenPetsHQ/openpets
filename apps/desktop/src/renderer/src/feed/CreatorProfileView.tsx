@@ -74,6 +74,7 @@ export function CreatorProfileView({
   onRemixPet,
   onOpenChallenge,
   onBadgeAction,
+  onOpenLeaderboard,
   onCopyShareLink,
   onToggleHeart,
   onOpenComments,
@@ -106,6 +107,7 @@ export function CreatorProfileView({
   readonly onRemixPet: () => void;
   readonly onOpenChallenge: (slug: string) => void;
   readonly onBadgeAction: (action: BadgeAction) => void;
+  readonly onOpenLeaderboard: () => void;
   readonly onCopyShareLink: (target: ShareLinkTarget) => void;
   readonly onToggleHeart: (kind: StudioHeartTargetKind, id: string, nextOn: boolean) => void;
   readonly onOpenComments: (kind: StudioCommentTargetKind, id: string, title: string) => void;
@@ -256,6 +258,7 @@ export function CreatorProfileView({
         onOpenPet={onOpenPet}
         onOpenChallenge={onOpenChallenge}
         onOpenTrophies={() => setActiveTab("trophies")}
+        onOpenLeaderboard={onOpenLeaderboard}
       />
 
       <PageTabs label={t("cc.feed.profile.tabsLabel")} tabs={tabs} value={activeTab} onChange={setActiveTab} />

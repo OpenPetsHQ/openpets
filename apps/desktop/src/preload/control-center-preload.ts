@@ -123,6 +123,7 @@ const api: ControlCenterApi = {
     invoke("openpets:feed-challenge-photo", slug, attachmentHandle, caption),
   getCreatorProfile: (username) => invoke("openpets:feed-creator-profile-get", username),
   getCreatorMoments: (username, options) => invoke("openpets:feed-creator-moments-get", username, options),
+  getMakersBoard: (period) => invoke("openpets:feed-makers-get", period),
   updateStudioProfile: (input) => invoke("openpets:studio-profile-update", input),
   uploadStudioCover: (attachmentHandle) => invoke("openpets:studio-cover-upload", attachmentHandle),
   applyStudioCoverTemplate: (templateId) => invoke("openpets:studio-cover-template", templateId),

@@ -1,6 +1,7 @@
 import React from "react";
 import {
   IconBrush,
+  IconChevronRight,
   IconCrownFilled,
   IconDownload,
   IconHeartFilled,
@@ -96,17 +97,26 @@ export interface ProfileStat {
   readonly news?: string;
   /** Says how the number comes about, when its name does not. */
   readonly hint?: string;
+  /** Opens where the number comes from. */
+  readonly onOpen?: () => void;
 }
 
 export function ProfileStats({ stats }: { readonly stats: readonly ProfileStat[] }) {
   return (
     <dl className="cc-profile-stats">
-      {stats.map(({ kind, label, value, news, hint }) => {
+      {stats.map(({ kind, label, value, news, hint, onOpen }) => {
         const Icon = STAT_ICONS[kind];
         return (
           <div key={kind} className={`cc-profile-stat is-${kind}`} title={hint}>
-            <span className="cc-profile-stat-icon" aria-hidden="true"><Icon size={18} /></span>
-            <dt>{label}</dt>
+            <dt>
+              <Icon size={14} aria-hidden="true" />
+              {onOpen ? (
+                <button type="button" onClick={onOpen}>
+                  {label}
+                  <IconChevronRight size={13} aria-hidden="true" />
+                </button>
+              ) : label}
+            </dt>
             <dd>
               {value}
               {news && <small>{news}</small>}

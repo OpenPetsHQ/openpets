@@ -495,6 +495,11 @@ export function installControlCenterFeedIpcHandlers({
     return logFailure("creator-moments-get", await client.getCreatorMoments(username, { token: sessionStore.getToken(), before }));
   });
 
+  registerHandle("openpets:feed-makers-get", async (_event, rawPeriod: unknown) => {
+    const period = rawPeriod === "all" ? "all" : "week";
+    return logFailure("makers-get", await client.getMakersBoard(period, sessionStore.getToken()));
+  });
+
   registerHandle("openpets:studio-profile-update", async (_event, rawInput: unknown) => {
     const auth = requireSignedInToken();
     if (!auth.ok) return auth;

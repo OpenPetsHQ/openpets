@@ -1,0 +1,329 @@
+/* The Leaderboard tab in Community: three makers' pets on one stage, then everyone in a list. */
+
+.cc-leaderboard {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  container-type: inline-size;
+}
+
+.cc-leaderboard-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+}
+
+.cc-leaderboard-head h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+.cc-leaderboard-head p {
+  margin: 3px 0 0;
+  color: var(--cc-muted);
+  font-size: 13.5px;
+}
+
+/* One picture runs behind all three; the names stand below it on the card. */
+.cc-leaders {
+  --stage-height: clamp(180px, 27cqi, 260px);
+
+  position: relative;
+  border: 1px solid var(--cc-card-line);
+  border-radius: var(--cc-radius);
+  background: var(--cc-card);
+  overflow: hidden;
+}
+
+.cc-leaders > img {
+  position: absolute;
+  inset-block-start: 0;
+  inline-size: 100%;
+  block-size: var(--stage-height);
+  object-fit: cover;
+  object-position: center 82%;
+}
+
+.cc-leaders > ol {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1.2fr 1fr;
+  margin: 0;
+  padding: 0 12px;
+  list-style: none;
+}
+
+.cc-leader {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+
+/* The winner stands in the middle; readers and the keyboard still meet them first. */
+.cc-leader.is-place-1 { grid-area: 1 / 2; }
+.cc-leader.is-place-2 { grid-area: 1 / 1; }
+.cc-leader.is-place-3 { grid-area: 1 / 3; }
+
+.cc-leader-stage {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  block-size: var(--stage-height);
+  padding-block-end: calc(var(--stage-height) * 0.07);
+}
+
+.cc-leader-pet {
+  display: block;
+  block-size: 62%;
+  aspect-ratio: 12 / 13;
+}
+
+.cc-leader.is-place-1 .cc-leader-pet {
+  block-size: 84%;
+}
+
+.cc-leader-pet > svg.sprite-frame,
+.cc-leader-pet > img {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+.cc-leader-maker {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  position: relative;
+  max-inline-size: 100%;
+  padding: 0 8px 16px;
+  border: 0;
+  background: transparent;
+  color: var(--cc-ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.cc-leader-maker strong {
+  max-inline-size: 100%;
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cc-leader-maker:hover strong,
+.cc-maker-open:hover strong {
+  color: var(--cc-accent-ink);
+}
+
+.cc-place {
+  flex: none;
+  inline-size: 28px;
+  color: var(--cc-muted);
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+/* The medal sits on the edge between picture and card. */
+.cc-leader .cc-place {
+  display: grid;
+  place-items: center;
+  inline-size: 36px;
+  block-size: 36px;
+  margin-block-start: -18px;
+  border: 3px solid var(--cc-card);
+  border-radius: 50%;
+}
+
+.cc-place.is-rank-1 { background: #ffc93c; color: #4a3204; }
+.cc-place.is-rank-2 { background: #ccd5e3; color: #26304a; }
+.cc-place.is-rank-3 { background: #e8a26c; color: #4c2408; }
+
+.cc-maker-numbers {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 14px;
+  color: var(--cc-muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cc-maker-numbers > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.cc-maker-numbers .cc-maker-downloads {
+  color: var(--cc-ink);
+  font-size: 14.5px;
+  font-weight: 700;
+}
+
+.cc-maker-downloads svg {
+  color: var(--cc-muted);
+}
+
+.cc-maker-climbed {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 1px;
+  color: var(--cc-ok);
+  font-size: 13px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Beside the medal, so all three names and numbers stay level. */
+.cc-leader .cc-maker-climbed {
+  position: absolute;
+  inset-block-start: 1px;
+  inset-inline-start: calc(50% + 24px);
+}
+
+.cc-your-place {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border: 1px solid var(--cc-accent-line);
+  border-radius: var(--cc-radius);
+  background: var(--cc-accent-soft);
+}
+
+.cc-your-place > svg {
+  flex: none;
+  color: #e0a100;
+}
+
+.cc-your-place p {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  margin: 0;
+  font-size: 14px;
+}
+
+.cc-your-place p span {
+  color: var(--cc-ink-2);
+}
+
+.cc-makers {
+  margin: 0;
+  padding: 4px 0;
+  border: 1px solid var(--cc-card-line);
+  border-radius: var(--cc-radius);
+  background: var(--cc-card);
+  list-style: none;
+  overflow: hidden;
+}
+
+.cc-maker-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 7px 18px 7px 12px;
+}
+
+.cc-maker-row + .cc-maker-row {
+  border-block-start: 1px solid var(--cc-line);
+}
+
+.cc-maker-row.is-viewer {
+  background: var(--cc-accent-soft);
+}
+
+.cc-maker-open {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  min-inline-size: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--cc-ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.cc-maker-avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 38px;
+  block-size: 38px;
+  border-radius: 50%;
+  background: var(--cc-art);
+  color: var(--cc-accent-ink);
+  font-size: 15px;
+  font-weight: 650;
+  object-fit: cover;
+}
+
+.cc-maker-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-inline-size: 0;
+}
+
+.cc-maker-name strong {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cc-maker-you {
+  flex: none;
+  color: var(--cc-accent-ink);
+  font-size: 12.5px;
+  font-weight: 650;
+}
+
+.cc-maker-pets {
+  display: flex;
+  flex: none;
+  gap: 4px;
+}
+
+.cc-maker-pets img {
+  display: block;
+  inline-size: 42px;
+  block-size: 42px;
+  object-fit: contain;
+}
+
+/* The numbers line up from row to row. */
+.cc-maker-row .cc-maker-numbers > span {
+  justify-content: flex-end;
+}
+
+.cc-maker-row .cc-maker-hearts {
+  min-inline-size: 38px;
+}
+
+.cc-maker-row .cc-maker-downloads {
+  min-inline-size: 54px;
+}
+
+@container (max-width: 560px) {
+  .cc-maker-pets,
+  .cc-maker-hearts {
+    display: none !important;
+  }
+}

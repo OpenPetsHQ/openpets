@@ -377,7 +377,7 @@ export interface StudioCreatorProfile {
   readonly views: number;
   /** How many of the downloads came in the last seven days. */
   readonly weekDownloads: number;
-  /** Their place among pet makers by hearts, from 1; null until a pet of theirs has one. */
+  /** Their place on the all-time leaderboard, from 1; null until someone downloaded a pet of theirs. */
   readonly makerRank: number | null;
   readonly badges: readonly StudioCreatorBadge[];
   /** How far each badge family is, by its id. Studio sends it on the viewer's own profile only. */
@@ -391,6 +391,38 @@ export interface StudioCreatorProfile {
     readonly moments: number;
   };
   readonly pets: readonly FeedCommunityPet[];
+}
+
+export type StudioMakerPeriod = "week" | "all";
+
+export interface StudioMakerPet {
+  readonly id: string;
+  readonly name: string;
+  readonly atlasUrl: string | null;
+  readonly poseUrl: string | null;
+}
+
+/** One pet maker on the leaderboard. Downloads count in the chosen period and decide the rank. */
+export interface StudioMaker {
+  readonly username: string;
+  readonly name: string;
+  readonly avatarUrl: string | null;
+  readonly rank: number;
+  /** Places won since the seven days before; 0 when there are none. */
+  readonly climbed: number;
+  readonly downloads: number;
+  readonly hearts: number;
+  /** Their most downloaded pets, the best first. */
+  readonly pets: readonly StudioMakerPet[];
+}
+
+export interface StudioMakersBoard {
+  readonly period: StudioMakerPeriod;
+  readonly makers: readonly StudioMaker[];
+  /** The viewer's own place, also when it is further down than `makers` goes. */
+  readonly me: StudioMaker | null;
+  /** Downloads that are missing to the place above; null without a place, or in the first. */
+  readonly toNext: number | null;
 }
 
 export interface StudioCreatorMomentsPage {

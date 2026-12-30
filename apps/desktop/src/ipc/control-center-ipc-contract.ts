@@ -102,6 +102,8 @@ import type {
   StudioEmailStartResult,
   StudioHeartResult,
   StudioHeartTargetKind,
+  StudioMakerPeriod,
+  StudioMakersBoard,
   StudioNotificationsPage,
   StudioProfilePreferencesInput,
   StudioReportTargetKind,
@@ -1345,6 +1347,10 @@ export interface ControlCenterInvokeMap {
     readonly args: readonly [username: string, options?: { readonly before?: number }];
     readonly result: StudioResult<StudioCreatorMomentsPage>;
   };
+  "openpets:feed-makers-get": {
+    readonly args: readonly [period: StudioMakerPeriod];
+    readonly result: StudioResult<StudioMakersBoard>;
+  };
   "openpets:studio-profile-update": {
     readonly args: readonly [input: StudioProfilePreferencesInput];
     readonly result: StudioResult<StudioSessionSnapshot>;
@@ -2101,6 +2107,7 @@ export interface ControlCenterApi {
   readonly postFeedChallengePhoto: InvokeMethod<"openpets:feed-challenge-photo">;
   readonly getCreatorProfile: InvokeMethod<"openpets:feed-creator-profile-get">;
   readonly getCreatorMoments: InvokeMethod<"openpets:feed-creator-moments-get">;
+  readonly getMakersBoard: InvokeMethod<"openpets:feed-makers-get">;
   readonly updateStudioProfile: InvokeMethod<"openpets:studio-profile-update">;
   readonly uploadStudioCover: InvokeMethod<"openpets:studio-cover-upload">;
   readonly applyStudioCoverTemplate: InvokeMethod<"openpets:studio-cover-template">;

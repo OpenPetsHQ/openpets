@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   IconCheckbox,
+  IconCrown,
   IconLayoutList,
   IconRefresh,
   IconTrophy,
@@ -12,6 +13,7 @@ import type {
   StudioChallengeSummary,
   StudioCommentTargetKind,
   StudioCreatorProfile,
+  StudioMakerPeriod,
   StudioSessionSnapshot,
 } from "../../../studio/studio-contract.js";
 import type { ResolvedAnnouncement } from "../../../updates/announcements-contract.js";
@@ -31,6 +33,7 @@ import { FeedChallengesTab } from "./FeedChallengesTab.js";
 import { FeedCommentsDialog } from "./FeedCommentsDialog.js";
 import { FeedPetVoteTab } from "./FeedPetVoteTab.js";
 import { FeedStreamTab } from "./FeedStreamTab.js";
+import { LeaderboardTab } from "./LeaderboardTab.js";
 import type { PetLinkTarget } from "./PetLink.js";
 import type { ComposerPetOption } from "./composer-pet-option.js";
 import { MomentComposerDialog } from "./MomentComposerDialog.js";
@@ -56,7 +59,7 @@ export interface FeedDeepLink {
   readonly seq: number;
 }
 
-type CommunityTabId = "feed" | "challenges" | "pet-vote";
+type CommunityTabId = "feed" | "challenges" | "pet-vote" | "leaderboard";
 
 function normalizeTabId(raw?: ControlCenterFeedFilter): CommunityTabId {
   if (raw === "challenges" || raw === "pet-vote" || raw === "feed") {
@@ -143,6 +146,7 @@ export function FeedPage({
   const [activeCreatorUsername, setActiveCreatorUsername] = useState<string | null>(null);
   /** The link that asked for one tab of a profile; its number opens that tab again when asked twice. */
   const [creatorTabLink, setCreatorTabLink] = useState<{ readonly tab: "trophies"; readonly seq: number } | null>(null);
+  const [leaderboardPeriod, setLeaderboardPeriod] = useState<StudioMakerPeriod>("week");
   const [refreshing, setRefreshing] = useState(false);
   const [composerOpen, setComposerOpen] = useState(false);
   const [composerPreTaggedPetId, setComposerPreTaggedPetId] = useState<string | null>(null);
@@ -309,10 +313,17 @@ export function FeedPage({
   }
 
   const handleSelectTab = useCallback((nextTab: CommunityTabId) => {
+    setLeaderboardPeriod("week");
     setTab(nextTab);
     setActiveChallengeSlug(null);
     setActiveCreatorUsername(null);
   }, []);
+
+  /** The rank on a profile is the all-time one, so the board opens on the same order. */
+  function openAllTimeLeaderboard(): void {
+    handleSelectTab("leaderboard");
+    setLeaderboardPeriod("all");
+  }
 
   const handleEnterChallenge = useCallback((challenge: StudioChallengeSummary) => {
     if (!studio.session?.signedIn) {
@@ -428,6 +439,7 @@ export function FeedPage({
     feed: feed.entries.length > 0 ? feed.communityError : null,
     challenges: feed.challengesSnapshot ? feed.challengesError : null,
     "pet-vote": feed.petChoiceRounds.length > 0 ? feed.petChoiceError : null,
+    leaderboard: null,
   };
   useErrorToast(active && !activeCreatorUsername && !activeChallengeSlug ? tabErrors[tab] : null, {
     action: { label: t("common.retry"), onClick: () => void feed.loadCommunityData() },
@@ -438,6 +450,7 @@ export function FeedPage({
     { id: "feed", label: t("cc.feed.tab.feed"), icon: <IconLayoutList /> },
     { id: "challenges", label: t("cc.feed.tab.challenges"), icon: <IconTrophy /> },
     { id: "pet-vote", label: t("cc.feed.tab.petVote"), icon: <IconCheckbox />, dot: hasUnvotedBallot },
+    { id: "leaderboard", label: t("cc.feed.tab.leaderboard"), icon: <IconCrown /> },
   ];
   const inDetailView = Boolean(activeCreatorUsername || activeChallengeSlug);
 
@@ -489,6 +502,7 @@ export function FeedPage({
           onPostMoment={() => handleOpenComposer()}
           onOpenChallenge={handleOpenChallenge}
           onBadgeAction={handleBadgeAction}
+          onOpenLeaderboard={openAllTimeLeaderboard}
           onCopyShareLink={(target) => void feed.handleCopyShareLink(target)}
           onToggleHeart={handleToggleHeartWithRefresh}
           onOpenComments={(kind, id, title) => setCommentsTarget({ kind, id, title })}
@@ -547,6 +561,17 @@ export function FeedPage({
           onInstallCommunityPet={(projectId, name) => void feed.handleInstallCommunityPet(projectId, name)}
           onOpenPet={onOpenPet}
           onOpenFeedbackPets={() => onOpenFeedbackPets?.()}
+        />
+      ) : tab === "leaderboard" ? (
+        <LeaderboardTab
+          api={api}
+          initialPeriod={leaderboardPeriod}
+          viewerUsername={studio.session?.user?.username ?? null}
+          refreshSignal={subviewRefreshSignal}
+          active={active}
+          onOpenCreator={handleOpenCreator}
+          onOpenPet={onOpenPet}
+          onSharePet={onOpenStudio}
         />
       ) : (
         <FeedStreamTab

@@ -36,6 +36,7 @@ import {
   parseChallengeEntry,
   parseChallengesSnapshot,
   parseCreatorMomentsPage,
+  parseMakersBoard,
   parseCreatorProfile,
   parseFeedMoment,
   parseFeedPage,
@@ -70,6 +71,8 @@ import {
   type StudioCommentThread,
   type StudioCommunityPetsPage,
   type StudioCreatorMomentsPage,
+  type StudioMakerPeriod,
+  type StudioMakersBoard,
   type StudioCreatorProfile,
   type StudioEmailStartResult,
   type StudioErrorKind,
@@ -189,6 +192,7 @@ export interface StudioClient {
     username: string,
     options?: { readonly token?: string | null; readonly before?: number },
   ): Promise<StudioResult<StudioCreatorMomentsPage>>;
+  getMakersBoard(period: StudioMakerPeriod, token?: string | null): Promise<StudioResult<StudioMakersBoard>>;
   updateProfilePreferences(
     token: string,
     input: StudioProfilePreferencesInput,
@@ -670,6 +674,15 @@ export function createStudioClient(options: {
         path: `/api/creators/${encodeURIComponent(username)}/moments${query ? `?${query}` : ""}`,
         token: options.token ?? null,
         parse: (raw, origin) => parseCreatorMomentsPage(raw, origin),
+      });
+    },
+
+    getMakersBoard(period, token = null) {
+      return executeRequest({
+        method: "GET",
+        path: `/api/makers?period=${period}`,
+        token,
+        parse: (raw, origin) => parseMakersBoard(raw, origin),
       });
     },
 

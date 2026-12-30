@@ -50,6 +50,9 @@ import {
   type StudioCreatorCompanion,
   type StudioCreatorKeepsakes,
   type StudioCreatorMomentsPage,
+  type StudioMaker,
+  type StudioMakerPet,
+  type StudioMakersBoard,
   type StudioCreatorProfile,
   type StudioEmailStartResult,
   type StudioHeartResult,
@@ -1026,6 +1029,55 @@ export function parseCreatorProfile(raw: unknown, origin: string): StudioCreator
       moments: Math.max(0, asInt(rawCounts.moments, 0)),
     },
     pets,
+  };
+}
+
+function parseMakerPet(raw: unknown, origin: string): StudioMakerPet | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const obj = raw as Record<string, unknown>;
+  const id = asOptionalString(obj.id, 128);
+  if (!id) return null;
+  return {
+    id,
+    name: asOptionalString(obj.name, 160) ?? "",
+    atlasUrl: resolveStudioMediaUrl(origin, obj.atlasPath),
+    poseUrl: resolveStudioMediaUrl(origin, obj.posePath),
+  };
+}
+
+function parseMaker(raw: unknown, origin: string): StudioMaker | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const obj = raw as Record<string, unknown>;
+  const username = asOptionalString(obj.username, 64);
+  const rank = asInt(obj.rank, 0);
+  if (!username || rank < 1) return null;
+  const rawPets = Array.isArray(obj.pets) ? obj.pets : [];
+  return {
+    username,
+    name: asOptionalString(obj.name, 120) ?? username,
+    avatarUrl: resolveStudioMediaUrl(origin, obj.avatarPath),
+    rank,
+    climbed: Math.max(0, asInt(obj.climbed, 0)),
+    downloads: Math.max(0, asInt(obj.downloads, 0)),
+    hearts: Math.max(0, asInt(obj.hearts, 0)),
+    pets: rawPets
+      .map((pet) => parseMakerPet(pet, origin))
+      .filter((pet): pet is StudioMakerPet => pet !== null),
+  };
+}
+
+export function parseMakersBoard(raw: unknown, origin: string): StudioMakersBoard {
+  const obj = asRecord(raw, "makers board");
+  const rawMakers = Array.isArray(obj.makers) ? obj.makers : [];
+  const me = parseMaker(obj.me, origin);
+  const toNext = me ? asInt((obj.me as Record<string, unknown>).toNext, 0) : 0;
+  return {
+    period: obj.period === "all" ? "all" : "week",
+    makers: rawMakers
+      .map((maker) => parseMaker(maker, origin))
+      .filter((maker): maker is StudioMaker => maker !== null),
+    me,
+    toNext: toNext > 0 ? toNext : null,
   };
 }
 

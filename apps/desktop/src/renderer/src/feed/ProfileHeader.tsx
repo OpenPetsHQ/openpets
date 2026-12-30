@@ -32,6 +32,7 @@ const HEADER_BADGE_COUNT = 6;
 function profileStats(
   profile: StudioCreatorProfile,
   t: (key: string, vars?: Record<string, string | number>) => string,
+  onOpenLeaderboard: () => void,
 ): readonly ProfileStat[] {
   const { pets, weekDownloads, makerRank } = profile;
   const outfits = pets.reduce((total, pet) => total + pet.outfits.length, 0);
@@ -66,6 +67,7 @@ function profileStats(
       label: t("cc.feed.profile.statRank"),
       value: `#${makerRank}`,
       hint: t("cc.feed.profile.statRankHint"),
+      onOpen: onOpenLeaderboard,
     });
   }
   return stats;
@@ -80,6 +82,7 @@ export function ProfileHeader({
   onOpenPet,
   onOpenChallenge,
   onOpenTrophies,
+  onOpenLeaderboard,
 }: {
   readonly profile: StudioCreatorProfile;
   readonly onEdit: () => void;
@@ -88,6 +91,7 @@ export function ProfileHeader({
   readonly onOpenPet: (pet: PetLinkTarget) => void;
   readonly onOpenChallenge: (slug: string) => void;
   readonly onOpenTrophies: () => void;
+  readonly onOpenLeaderboard: () => void;
 }) {
   const { t, locale } = useI18n();
   const [reportOpen, setReportOpen] = useState(false);
@@ -193,7 +197,7 @@ export function ProfileHeader({
           <ReportBar onReport={onReport} onClose={() => setReportOpen(false)} />
         )}
 
-        <ProfileStats stats={profileStats(profile, t)} />
+        <ProfileStats stats={profileStats(profile, t, onOpenLeaderboard)} />
       </div>
     </section>
   );

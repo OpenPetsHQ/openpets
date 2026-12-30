@@ -177,88 +177,90 @@
   margin-inline: auto;
 }
 
-/* One tinted tile per number, as wide as it needs and together as wide as the card. */
+/* Plain numbers that share the width, with a hairline between them. The line of the first one in each
+   row falls outside the box, where it is cut off. */
 .cc-profile-stats {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin: 0;
+  gap: 16px 40px;
+  margin: 2px 0 0;
+  padding-block-start: 16px;
+  border-block-start: 1px solid var(--cc-line);
+  overflow: hidden;
 }
 
 .cc-profile-stat {
-  --stat: var(--cc-accent-ink);
-
-  display: grid;
+  position: relative;
+  display: flex;
   flex: 1 1 auto;
-  grid-template-columns: auto 1fr;
-  align-items: center;
-  column-gap: 10px;
-  padding: 9px 14px 9px 10px;
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--stat) 9%, transparent);
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+  gap: 3px;
 }
 
-.cc-profile-stat.is-outfits {
-  --stat: #7a4fd0;
-}
-
-.cc-profile-stat.is-downloads {
-  --stat: var(--cc-ok);
-}
-
-.cc-profile-stat.is-hearts {
-  --stat: #db3f74;
-}
-
-.cc-profile-stat:is(.is-remixes, .is-wins, .is-rank) {
-  --stat: var(--cc-remix-ink);
-}
-
-body.theme-dark .cc-profile-stat.is-outfits {
-  --stat: #b79bff;
-}
-
-body.theme-dark .cc-profile-stat.is-hearts {
-  --stat: #ff86ac;
-}
-
-.cc-profile-stat-icon {
-  display: grid;
-  grid-row: 1 / span 2;
-  place-items: center;
-  inline-size: 34px;
-  block-size: 34px;
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--stat) 15%, transparent);
-  color: var(--stat);
+.cc-profile-stat::before {
+  position: absolute;
+  inset-block: 3px;
+  inset-inline-start: -21px;
+  border-inline-start: 1px solid var(--cc-line);
+  content: "";
 }
 
 .cc-profile-stat dt {
-  grid-row: 2;
-  grid-column: 2;
-  color: var(--cc-ink-2);
-  font-size: 12px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--cc-muted);
+  font-size: 12.5px;
   white-space: nowrap;
+}
+
+.cc-profile-stat dt > svg {
+  flex: none;
+}
+
+.cc-profile-stat.is-rank dt > svg {
+  color: #e0a100;
+}
+
+/* The whole column opens the leaderboard. */
+.cc-profile-stat dt button {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--cc-accent-ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cc-profile-stat dt button::after {
+  position: absolute;
+  inset: 0;
+  content: "";
 }
 
 .cc-profile-stat dd {
   display: flex;
-  grid-row: 1;
-  grid-column: 2;
   align-items: baseline;
-  gap: 7px;
+  gap: 8px;
   margin: 0;
-  font-size: 18px;
+  font-size: 24px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  line-height: 1.25;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
   white-space: nowrap;
 }
 
 .cc-profile-stat small {
-  color: var(--stat);
-  font-size: 12px;
+  color: var(--cc-ok);
+  font-size: 12.5px;
   font-weight: 600;
+  letter-spacing: 0;
 }
 
 .cc-profile-badges {
