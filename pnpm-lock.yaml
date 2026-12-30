@@ -56,9 +56,6 @@ importers:
       '@open-pets/zed':
         specifier: workspace:*
         version: link:../../packages/zed
-      '@tabler/icons-react':
-        specifier: ^3.56.0
-        version: 3.56.0(react@19.2.6)
       electron-updater:
         specifier: ^6.8.11
         version: 6.8.11
@@ -68,12 +65,6 @@ importers:
       install-pet:
         specifier: workspace:*
         version: link:../../packages/install-pet
-      react:
-        specifier: ^19.2.6
-        version: 19.2.6
-      react-dom:
-        specifier: ^19.2.6
-        version: 19.2.6(react@19.2.6)
       sharp:
         specifier: ^0.34.5
         version: 0.34.5
@@ -96,6 +87,9 @@ importers:
       '@open-pets/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/sdk
+      '@tabler/icons-react':
+        specifier: ^3.56.0
+        version: 3.56.0(react@19.2.6)
       '@types/node':
         specifier: ^25.6.2
         version: 25.6.2
@@ -135,6 +129,12 @@ importers:
       postcss:
         specifier: ^8.5.15
         version: 8.5.15
+      react:
+        specifier: ^19.2.6
+        version: 19.2.6
+      react-dom:
+        specifier: ^19.2.6
+        version: 19.2.6(react@19.2.6)
       tailwindcss:
         specifier: ^3.4.19
         version: 3.4.19(yaml@2.9.1)

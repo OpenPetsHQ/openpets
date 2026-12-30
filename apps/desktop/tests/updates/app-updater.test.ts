@@ -143,6 +143,45 @@ try {
     assert.deepEqual(callOrder, ["prepareForRestart", "quitAndInstall"]);
   }
 
+  // Windows NSIS restart-to-update runs silently so users get a one-click update + relaunch instead of a manual wizard.
+  {
+    const runPlatformRestart = async (platform: NodeJS.Platform): Promise<[boolean | undefined, boolean | undefined]> => {
+      const events = new EventEmitter();
+      let received: [boolean | undefined, boolean | undefined] = [undefined, undefined];
+      const fakeUpdater: ElectronAutoUpdaterLike = {
+        autoDownload: false,
+        autoInstallOnAppQuit: false,
+        allowPrerelease: false,
+        allowDowngrade: false,
+        setFeedURL: () => undefined,
+        on: (event, listener) => events.on(event, listener),
+        checkForUpdates: async () => {
+          events.emit("update-available", { version: "5.1.0" });
+        },
+        downloadUpdate: async () => {
+          events.emit("update-downloaded", { version: "5.1.0" });
+        },
+        quitAndInstall: (isSilent, isForceRunAfter) => {
+          received = [isSilent, isForceRunAfter];
+        },
+      };
+      const store = new UpdateStateStore({ domainRootPath: join(tempDir, `restart-${platform}`) });
+      const updater = new AppUpdaterService({
+        currentVersion: "5.0.0",
+        platform,
+        isPackaged: true,
+        probeCapability: async () => "in-place",
+        loadElectronUpdater: async () => fakeUpdater,
+      });
+      await updater.checkForUpdates(makeContext(store));
+      await updater.restartToInstallUpdate();
+      return received;
+    };
+
+    assert.deepEqual(await runPlatformRestart("win32"), [true, true]);
+    assert.deepEqual(await runPlatformRestart("linux"), [false, true]);
+  }
+
   // A native download error is saved once, delays the same automatic offer, and allows explicit retry.
   {
     const events = new EventEmitter();

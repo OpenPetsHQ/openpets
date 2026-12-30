@@ -195,15 +195,39 @@ notifications](/notifications):
   **Dark** themes; confirm readable contrast, unclipped controls, working
   artwork, and zero raw `$t:` translation keys.
 
-### 5. Offline resilience & corrupt-state recovery (Tier 2)
+### 5. Plugin & pet auto-updates and bad-scenario defenses (Tier 2)
 
-- **Offline cold boot:** Start with network traffic blackholed; confirm cold
-  startup completes, IPC starts, and Control Center renders cleanly without
-  hanging or showing raw `$t:` keys.
-- **Corrupt state self-healing:** Write malformed JSON into
-  `domain-v5/openpets-state.json`; launch and confirm the app quarantines the
-  corrupt directory (`domain-v5.corrupt-*`), rebuilds valid state, and boots a
-  working companion + IPC instead of crash-looping.
+Validates Lanes 2 & 3 (`plugin-catalog-updater.ts`, `plugin-install-transaction.ts`,
+`pet-auto-updater.ts`) and defense-in-depth behavior under adversarial or
+degraded conditions:
+
+- **Safe plugin auto-update:** Confirm a marketplace plugin with unchanged
+  permissions auto-updates in the background while preserving user config and
+  storage.
+- **Bundled official plugin overlay:** Confirm a newer approved official plugin
+  overlay updates in place while preserving `bundled: true`, and survives a
+  clean app restart without being downgraded by `seedBundledPlugins()`.
+- **Permission-escalation block:** Publish a plugin update requesting a new
+  permission or network host; confirm it never auto-applies and persists
+  `pendingApproval` across restart.
+- **Tampered update rejection (all 3 lanes):** Serve a mismatched SHA-512
+  manifest on the desktop app lane, tampered ZIP bytes on the plugin lane, and
+  a mismatched `zipSha256` on the pet lane; confirm every lane rejects the
+  payload without modifying the installed artifact, keeps the current version
+  healthy, and records failure backoff.
+- **Broken plugin automatic rollback:** Serve a valid, hash-matching plugin
+  update whose entry throws during activation; confirm
+  `plugin-install-transaction.ts` rolls back automatically to the previous
+  working version and records backoff.
+- **Catalog/marketplace outage & version gating:** Confirm HTTP 500 responses
+  do not crash the app or disrupt running plugins, and catalog pets requiring a
+  higher `minOpenPetsVersion` are skipped cleanly without recording failure
+  backoff.
+- **Offline cold boot & corrupt-state recovery:** Start with network traffic
+  blackholed and confirm cold startup + Control Center succeed cleanly; write
+  malformed JSON into `domain-v5/openpets-state.json` and confirm the app
+  quarantines the corrupt directory (`domain-v5.corrupt-*`), rebuilds valid
+  state, and boots a working companion + IPC instead of crash-looping.
 
 ## Required evidence bundle
 

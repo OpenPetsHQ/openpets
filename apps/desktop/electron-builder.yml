@@ -17,6 +17,13 @@ files:
   - "!dist/check-*.js"
   - assets/**
   - package.json
+  - "!node_modules/**/*.map"
+  - "!node_modules/**/*.d.ts"
+  - "!node_modules/**/*.d.mts"
+  - "!node_modules/**/*.d.cts"
+  - "!node_modules/**/*.ts"
+  - "!node_modules/**/*.{md,markdown,MD}"
+  - "!node_modules/**/tsconfig*.json"
 
 extraResources:
   - from: ../../plugins/official

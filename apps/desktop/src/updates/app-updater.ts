@@ -316,7 +316,8 @@ export class AppUpdaterService {
       latestVersion: this.#snapshot.latestVersion,
     });
     await this.#prepareForRestart?.();
-    updater.quitAndInstall(false, true);
+    const isSilent = this.#platform === "win32";
+    updater.quitAndInstall(isSilent, true);
   }
 
   async #checkInPlace(

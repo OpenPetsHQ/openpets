@@ -154,6 +154,13 @@ function checkPackageOutput(outputDir: string, target: PackagingTarget): void {
   assertBundledOfficialPlugins(appResourceDir, join(repoRoot, "plugins", "official"));
   const appContents = join(appResourceDir, "app.asar.unpacked");
   assert.ok(existsSync(appContents), "packaged app.asar.unpacked resources are missing.");
+  for (const rendererOnlyPkg of ["@tabler/icons-react", "@tabler/icons", "react", "react-dom"]) {
+    assert.equal(
+      existsSync(join(appContents, "node_modules", ...rendererOnlyPkg.split("/"))),
+      false,
+      `renderer-only build dependency must not be unpacked into packaged app: ${rendererOnlyPkg}`,
+    );
+  }
   assertUnpackedIntegrationRuntimes(appContents, getRequiredUnpackedRuntimePackageNames(packageJson), join(repoRoot, "packages"));
   assert.ok(existsSync(join(appContents, "node_modules", "@modelcontextprotocol", "sdk")), "packaged MCP SDK runtime dependency is missing.");
   assert.ok(existsSync(join(appContents, "node_modules", "zod", "index.cjs")), "packaged zod runtime dependency is missing.");
