@@ -7,7 +7,7 @@ const createStage = (doc: unknown, options?: Record<string, unknown>) =>
     doc as Parameters<typeof createPetContentStageController>[0],
     options as PetContentStageOptions | undefined,
   );
-type Stage = { motion?: boolean; name?: string; replaceWith(next: Stage): void };
+type Stage = { motion?: boolean; name?: string; querySelector(selector: string): unknown; replaceWith(next: Stage): void };
 function fixture(initialMotion = false) {
   const commits: Array<{ token: string; presentationId: string | null; outfitId: string | null }> = [];
   const errors: unknown[] = [];
@@ -16,7 +16,7 @@ function fixture(initialMotion = false) {
   const hostStyle = { textContent: "old-style", setAttribute() {} };
   let applied = 0;
   let motion = initialMotion;
-  let currentStage: Stage = { name: "old", replaceWith(next: Stage) { motion = next.motion ?? false; currentStage = next; } };
+  let currentStage: Stage = { name: "old", querySelector: () => null, replaceWith(next: Stage) { motion = next.motion ?? false; currentStage = next; } };
   const document = {
     documentElement: { dataset: { flipX: "false", paused: "false" } as Record<string, string>, lang: "en" },
     head: { querySelector: () => hostStyle },
@@ -226,4 +226,49 @@ test("pinned HUD height lifts pet feet above the card and tracks resize until di
 
   controller.dispose();
   assert.equal(disconnectCount, 1);
+});
+
+test("a bubble enters once and stays steady while its content updates", () => {
+  type Attributes = Record<string, string>;
+  const createBubble = (attributes: Attributes) => ({
+    getAttribute: (name: string) => attributes[name] ?? null,
+    setAttribute(name: string, value: string) { attributes[name] = value; },
+    isEntering: () => attributes["data-bubble-continued"] === undefined,
+  });
+  type Bubble = ReturnType<typeof createBubble>;
+  const createBubbleStage = (pinned: Bubble, speech: Bubble | null) => ({
+    querySelector(selector: string) {
+      if (selector === ".bubble.is-pinned") return pinned;
+      if (selector === ".bubble:not(.is-pinned)") return speech;
+      if (selector === ".pet-shell .sprite[data-motion-body]") return {};
+      return null;
+    },
+    replaceWith(next: unknown) { current = next; },
+  });
+  let current: unknown = null;
+  let incoming: unknown = null;
+  const document = {
+    documentElement: { dataset: {}, lang: "en" },
+    head: { querySelector: () => ({ textContent: "", setAttribute() {} }) },
+    body: { firstChild: null, insertBefore(next: unknown) { current = next; } },
+    querySelector: (selector: string) => selector === ".stage" ? current : null,
+    importNode: () => incoming,
+  };
+  const controller = createStage(document, {
+    parseDocument: () => ({ documentElement: { dataset: {}, lang: "en" }, head: { querySelectorAll: () => [] }, querySelector: () => ({}) }),
+  });
+  controller.motionPresented({ assets: { snapshotId: "pet" }, presentationId: "pet", outfitId: "default" });
+  const show = (pinnedToken: string, speechToken: string | null) => {
+    const pinned = createBubble({ "data-bubble-token": pinnedToken });
+    const speech = speechToken === null ? null : createBubble({ "data-dismiss-token": speechToken });
+    incoming = createBubbleStage(pinned, speech);
+    controller.replaceStage({ documentHtml: "motion", motionSnapshotId: "pet", motionPresentationId: "pet", motionOutfitId: "default" });
+    return { pinnedEnters: pinned.isEntering(), speechEnters: speech?.isEntering() };
+  };
+
+  assert.deepEqual(show("timer", null), { pinnedEnters: true, speechEnters: undefined });
+  assert.deepEqual(show("timer", "hello"), { pinnedEnters: false, speechEnters: true });
+  assert.deepEqual(show("timer", "hello"), { pinnedEnters: false, speechEnters: false });
+  assert.deepEqual(show("resources", "goodbye"), { pinnedEnters: true, speechEnters: true });
+  controller.dispose();
 });

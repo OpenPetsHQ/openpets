@@ -145,6 +145,26 @@ interface PinnedHudMetrics {
   readonly hudHeight: number;
 }
 
+const bubbleSlots = [".bubble.is-pinned", ".bubble:not(.is-pinned)"] as const;
+
+function bubbleToken(bubble: StageElement | null): string | null {
+  return bubble?.getAttribute?.("data-bubble-token") ?? bubble?.getAttribute?.("data-dismiss-token") ?? null;
+}
+
+/**
+ * A stage replacement recreates every bubble, which would replay its entrance.
+ * Bubbles that were already on screen are marked so they stay steady instead.
+ */
+function markContinuedBubbles(current: StageElement, next: StageElement): void {
+  for (const slot of bubbleSlots) {
+    const nextBubble = next.querySelector(slot);
+    const token = bubbleToken(nextBubble);
+    if (token !== null && token === bubbleToken(current.querySelector(slot))) {
+      nextBubble?.setAttribute?.("data-bubble-continued", "");
+    }
+  }
+}
+
 /** Commits only a candidate whose artwork is usable, preserving the current presentation until then. */
 export function createPetContentStageController(
   document: StageDocument,
@@ -290,6 +310,7 @@ export function createPetContentStageController(
   function applyDocument(candidate: StageCandidate): void {
     const { parsed, stage, state, onApplied } = candidate;
     const current = document.querySelector(".stage");
+    if (current) markContinuedBubbles(current, stage);
     if (current?.replaceWith) current.replaceWith(stage);
     else document.body.insertBefore(stage, document.body.firstChild);
 

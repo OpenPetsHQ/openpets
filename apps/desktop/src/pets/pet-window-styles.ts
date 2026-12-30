@@ -127,7 +127,6 @@ export function createPetWindowCss(
     `--pet-drag-region: ${petDragRegion}`,
     `--pet-bubble-bottom: ${bubbleBottom}px`,
     `--pet-hud-scale: ${hudScale}`,
-    `--pet-hud-scale-in: ${hudScale * 0.96}`,
     `--pet-compact-composer-bottom: ${compactComposerBottom}px`,
     `--pet-compact-composer-inset-x2: ${compactComposerGeometry.horizontalInset * 2}px`,
     `--pet-compact-composer-max-width: ${compactComposerGeometry.maxWidth}px`,

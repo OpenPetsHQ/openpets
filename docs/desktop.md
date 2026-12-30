@@ -948,6 +948,10 @@ the whole transient bubble from its arrow tip. `getEffectiveBubbleScale` in
 file and drive both the CSS and the Linux input shape. Bubbles with a media
 preview have a taller limit, so they get a tighter cap.
 
+**Entrance.** A bubble or pinned HUD animates in once, when it first appears.
+Later content updates (a timer tick, new system readings) keep the same bubble
+token, so `pet-content-stage.ts` marks the bubble as continued and it stays steady.
+
 **Duration.** `bubbleDurationScale` (Short 0.6, Normal 1, Long 1.75, Very long
 2.5) multiplies the reading time computed by `getTransientDisplayDurationMs` in
 the pure `pet-transient-duration.ts`. Explicit caller and media durations are
