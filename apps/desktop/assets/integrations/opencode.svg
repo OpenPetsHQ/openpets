@@ -1,1 +1,4 @@
-<svg fill="currentColor" fill-rule="evenodd" height="1em" style="flex:none;line-height:1" viewBox="0 0 24 24" width="1em" xmlns="http://www.w3.org/2000/svg"><title>opencode</title><path d="M16 6H8v12h8V6zm4 16H4V2h16v20z"></path></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 321" role="img" aria-label="OpenCode">
+  <path fill="#cfcecd" d="M191.985 256.287H63.983V128.144h128.002z"/>
+  <path fill="#211e1e" d="M192.001 64.072H63.999v192.214h128.002zM256 320.357H0V0h256z"/>
+</svg>

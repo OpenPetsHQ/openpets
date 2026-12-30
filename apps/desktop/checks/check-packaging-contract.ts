@@ -86,7 +86,7 @@ const bubbleFontNames = [
 for (const file of [...petStylesheetNames, ...bubbleFontNames.map((name) => join("fonts", name))]) {
   assertNonEmptyFile(join(appDir, "assets", file), `pet window asset must exist for packaging: ${file}`);
 }
-for (const icon of ["claude.svg", "opencode.svg", "pi.svg", "devin.svg", "zed.svg"]) {
+for (const icon of ["claude.svg", "opencode.svg", "pi.svg", "devin.svg", "zed.svg", "mcp.svg", "openclaw.svg"]) {
   assertSafeBundledSvg(join(appDir, "assets", "integrations", icon), `integration icon must be safe and packaged: ${icon}`);
 }
 for (const reaction of allowedReactions) {

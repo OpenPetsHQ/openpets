@@ -1,6 +1,8 @@
 import claudeLogoUrl from "../../../../assets/integrations/claude.svg";
 import opencodeLogoUrl from "../../../../assets/integrations/opencode.svg";
+import openclawLogoUrl from "../../../../assets/integrations/openclaw.svg";
 import devinLogoUrl from "../../../../assets/integrations/devin.svg";
+import mcpLogoUrl from "../../../../assets/integrations/mcp.svg";
 import piLogoUrl from "../../../../assets/integrations/pi.svg";
 import zedLogoUrl from "../../../../assets/integrations/zed.svg";
 import type { IntegrationIconProps } from "./types.js";
@@ -18,7 +20,9 @@ export function PluginGlyph({ className = "plugin-glyph" }: { readonly className
 const INTEGRATION_LOGOS: Record<string, string> = {
   claude: claudeLogoUrl,
   opencode: opencodeLogoUrl,
+  openclaw: openclawLogoUrl,
   devin: devinLogoUrl,
+  mcp: mcpLogoUrl,
   pi: piLogoUrl,
   zed: zedLogoUrl,
 };
