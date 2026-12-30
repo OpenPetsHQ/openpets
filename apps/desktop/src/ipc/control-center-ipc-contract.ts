@@ -1,5 +1,6 @@
 import type {
   CatalogMotionOutfitMeta,
+  CatalogMotionCapabilities,
   CatalogPetRarity,
   CatalogPetV2,
   CatalogV3SearchPet,
@@ -203,6 +204,7 @@ export type ControlCenterInstalledPet = InstalledPetState & {
     readonly activities: boolean;
     readonly gaze: boolean;
   };
+  readonly motionCapabilities?: CatalogMotionCapabilities;
   readonly spriteLayout?: CodexPetSpriteLayout;
   /** The outfit the pet is set to wear now; absent for pets without a wardrobe. */
   readonly outfitId?: string;

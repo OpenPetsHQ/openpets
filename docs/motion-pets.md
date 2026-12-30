@@ -345,6 +345,7 @@ evidence does not establish Windows or Linux behavior.
 Motion packages must not enter `catalog.v3.json` because pre-v5 clients reject
 them; instead, v5+ desktop clients read the versioned Motion catalog boundary at
 `https://openpets.dev/pets/motion/catalog.v1.json` (see [Catalogs](/catalog#motion-pet-catalog-v1-contract) and [Motion Rarity & Unlocks](/motion-rarity)).
+After publishing one, run `bun run insights:sync` in `web/`, so that Studio accepts its hearts and ratings.
 
 ## Authoring Motion v2 pets
 

@@ -20,7 +20,7 @@ import { RarityBadge, rarityCardClass } from "./motion-rarity.js";
 import { plainScene, resolvePreviewScene } from "./preview-scene.js";
 import { ScenePicker, type CustomSceneControls } from "./ScenePicker.js";
 import { useIdleMotionPreview, usePrefersReducedMotion } from "./use-pet-animations.js";
-import { IconCrown, IconDeviceDesktop, IconEye, IconEyeOff, IconHeart, IconHeartFilled, IconPlus, IconTrash } from "@tabler/icons-react";
+import { IconCrown, IconDeviceDesktop, IconEye, IconEyeOff, IconPlus, IconTrash } from "@tabler/icons-react";
 import { PetFormatBadge } from "./PetFormatBadge.js";
 import { petTone } from "./pet-tone.js";
 
@@ -49,7 +49,6 @@ export type CompanionCardPet = {
   readonly previewHeight?: number;
   readonly broken?: boolean;
   readonly canRemove?: boolean;
-  readonly favorited?: boolean;
   readonly companion: CompanionRecord | null;
 };
 
@@ -58,7 +57,7 @@ export type CompanionCardPet = {
  * on the desktop before hidden ones, which are faded. Opening a card shows that
  * pet's page; details are never edited here.
  */
-export function CompanionsPage({ pets, status, loadError, onRetry, primaryCompanionId, busy, motionPlaybackApi, onOpen, onToggleVisible, onToggleFavorite, customScenes, onChooseScene, onRemove, onGetPets, onOpenStudio, onRemix, onImportFile }: {
+export function CompanionsPage({ pets, status, loadError, onRetry, primaryCompanionId, busy, motionPlaybackApi, onOpen, onToggleVisible, customScenes, onChooseScene, onRemove, onGetPets, onOpenStudio, onRemix, onImportFile }: {
   readonly pets: readonly CompanionCardPet[];
   /** `pets` is only meaningful once ready; before that an empty list does not mean "no pets". */
   readonly status: "loading" | "ready" | "failed";
@@ -69,7 +68,6 @@ export function CompanionsPage({ pets, status, loadError, onRetry, primaryCompan
   readonly motionPlaybackApi?: CompanionMotionPlaybackApi;
   readonly onOpen: (petId: string) => void;
   readonly onToggleVisible: (petId: string) => void;
-  readonly onToggleFavorite?: (petId: string, favorited: boolean) => void;
   readonly customScenes: CustomSceneControls;
   readonly onChooseScene: (petId: string, sceneId: string) => void;
   readonly onRemove: (petId: string) => void;
@@ -117,7 +115,6 @@ export function CompanionsPage({ pets, status, loadError, onRetry, primaryCompan
       customScenes={customScenes}
       onChooseScene={(sceneId) => onChooseScene(pet.id, sceneId)}
       onToggleVisible={() => onToggleVisible(pet.id)}
-      onToggleFavorite={onToggleFavorite ? () => onToggleFavorite(pet.id, !pet.favorited) : undefined}
       onRemove={() => onRemove(pet.id)}
     />
   );
@@ -206,7 +203,7 @@ function useHiddenWhenFirstShown(pets: readonly CompanionCardPet[]): (pet: Compa
   return (pet) => hiddenById.get(pet.id) ?? false;
 }
 
-function CompanionCard({ pet, primary, busy, reducedMotion = false, getPetAnimations, onOpen, onToggleVisible, onToggleFavorite, customScenes, onChooseScene, onRemove }: {
+function CompanionCard({ pet, primary, busy, reducedMotion = false, getPetAnimations, onOpen, onToggleVisible, customScenes, onChooseScene, onRemove }: {
   readonly pet: CompanionCardPet;
   readonly primary: boolean;
   readonly busy: boolean;
@@ -214,7 +211,6 @@ function CompanionCard({ pet, primary, busy, reducedMotion = false, getPetAnimat
   readonly getPetAnimations?: (petId: string, outfitId: string) => Promise<PetAnimationCatalog>;
   readonly onOpen: () => void;
   readonly onToggleVisible: () => void;
-  readonly onToggleFavorite?: () => void;
   readonly customScenes: CustomSceneControls;
   readonly onChooseScene: (sceneId: string) => void;
   readonly onRemove: () => void;
@@ -264,18 +260,6 @@ function CompanionCard({ pet, primary, busy, reducedMotion = false, getPetAnimat
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
     >
-      {onToggleFavorite && (
-        <button
-          type="button"
-          className={`cc-heart-btn cc-heart-icon-only cc-card-corner-heart ${pet.favorited ? "is-hearted" : ""}`}
-          aria-pressed={Boolean(pet.favorited)}
-          aria-label={t(pet.favorited ? "cc.getPets.heart.remove" : "cc.getPets.heart.add", { name })}
-          title={t(pet.favorited ? "cc.getPets.heart.remove" : "cc.getPets.heart.add", { name })}
-          onClick={onToggleFavorite}
-        >
-          {pet.favorited ? <IconHeartFilled aria-hidden="true" /> : <IconHeart aria-hidden="true" />}
-        </button>
-      )}
       <button
         type="button"
         className="cc-card-open"
@@ -310,9 +294,18 @@ function CompanionCard({ pet, primary, busy, reducedMotion = false, getPetAnimat
             />
           )}
         </span>
-        <span className="cc-card-name">{name}</span>
-        <span className="cc-badges">
-          {primary && <span className="cc-badge cc-badge-accent"><IconCrown />{t("pets.badge.primary")}</span>}
+        <span className="cc-card-title">
+          <span className="cc-card-name" title={name}>{name}</span>
+          {primary && (
+            <span
+              className="cc-card-crown"
+              role="img"
+              aria-label={t("pets.badge.primary")}
+              title={t("pets.badge.primary")}
+            >
+              <IconCrown />
+            </span>
+          )}
           {isMotion && <RarityBadge rarity={pet.rarity} compact />}
           {pet.broken && <span className="cc-badge cc-badge-danger">{t("pets.badge.broken")}</span>}
         </span>

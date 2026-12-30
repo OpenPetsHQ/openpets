@@ -110,29 +110,28 @@ export function AboutPanel({
         )}
         <p className="cc-body">{pet.description || t("cc.pet.about.empty")}</p>
 
-        {stats && (
-          <div className="cc-about-stats">
-            <CommunityScore stats={stats} t={t} />
-            <CountStat
-              kind="downloads"
-              icon={<IconDownload aria-hidden="true" />}
-              count={stats.downloads}
-              label={t("cc.pet.about.statsDownloads")}
-            />
-            <CountStat
-              kind="hearts"
-              icon={<IconHeartFilled aria-hidden="true" />}
-              count={stats.hearts}
-              label={t("cc.pet.about.statsHearts")}
-            />
-            <CountStat
-              kind="views"
-              icon={<IconEye aria-hidden="true" />}
-              count={stats.views}
-              label={t("cc.pet.about.statsViews")}
-            />
-          </div>
-        )}
+        <div className="cc-about-stats">
+          <CommunityScore stats={stats} ownPaws={pet.userRating?.paws ?? null} t={t} />
+          <CountStat
+            kind="downloads"
+            icon={<IconDownload aria-hidden="true" />}
+            // The pet that comes with the app is never downloaded, so a zero would only look sad.
+            count={pet.builtIn ? undefined : stats?.downloads}
+            label={t("cc.pet.about.statsDownloads")}
+          />
+          <CountStat
+            kind="hearts"
+            icon={<IconHeartFilled aria-hidden="true" />}
+            count={stats?.hearts}
+            label={t("cc.pet.about.statsHearts")}
+          />
+          <CountStat
+            kind="views"
+            icon={<IconEye aria-hidden="true" />}
+            count={stats?.views}
+            label={t("cc.pet.about.statsViews")}
+          />
+        </div>
 
         {features.length > 0 && (
           <div className="cc-about-section">
@@ -184,9 +183,13 @@ function AboutStat({ kind, icon, value, label, title, isEmpty = false }: {
 function CountStat({ kind, icon, count, label }: {
   readonly kind: "downloads" | "hearts" | "views";
   readonly icon: React.ReactNode;
-  readonly count: number;
+  /** Undefined when the pet has no public numbers, or they could not be loaded. */
+  readonly count: number | undefined;
   readonly label: string;
 }) {
+  if (count === undefined) {
+    return <AboutStat kind={kind} icon={icon} value="–" label={label} title={label} isEmpty />;
+  }
   return (
     <AboutStat
       kind={kind}
@@ -199,14 +202,19 @@ function CountStat({ kind, icon, count, label }: {
   );
 }
 
-/** What everyone gave, as one number, so it never looks like the paws people click to rate. */
-function CommunityScore({ stats, t }: {
-  readonly stats: CatalogPetInsights;
+/**
+ * What everyone gave, as one number, so it never looks like the paws people click to rate.
+ * The user's own rating counts from the first moment, before Studio has added it up.
+ */
+function CommunityScore({ stats, ownPaws, t }: {
+  readonly stats: CatalogPetInsights | null;
+  readonly ownPaws: number | null;
   readonly t: PetDetailTranslate;
 }) {
   const icon = <IconPawFilled aria-hidden="true" />;
-  const average = stats.ratingAverage ?? null;
-  const count = stats.ratingCount ?? 0;
+  const isOnlyRating = ownPaws !== null && !stats?.ratingCount;
+  const average = isOnlyRating ? ownPaws : stats?.ratingAverage ?? null;
+  const count = isOnlyRating ? 1 : stats?.ratingCount ?? 0;
   if (average === null || count === 0) {
     const label = t("cc.pet.rating.noRatings");
     return <AboutStat kind="score" icon={icon} value="–" label={label} title={label} isEmpty />;

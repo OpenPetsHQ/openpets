@@ -172,7 +172,9 @@ and syncs via `PUT /api/insights/pets/{source}/{id}/device-rating` (`source` is
 (`PUT/DELETE /api/insights/pets/{source}/{slug}/rating`). Every gallery card
 shows five paws: the public average with its number of ratings, else the user's
 own rating, else empty paws and "No ratings yet" (left out while insights are
-unavailable). If the insights API is unreachable,
+unavailable). The Motion Hoodie Cat that comes with the app is hearted and rated like
+any catalog pet, under its id `hoodie-cat-motion`, and listed in **Get pets**; it shows no download count.
+The user's own heart and rating count at once, also while Studio has not received them. If the insights API is unreachable,
 browsing still loads immediately without stats.
 
 ## Pet generated artifacts

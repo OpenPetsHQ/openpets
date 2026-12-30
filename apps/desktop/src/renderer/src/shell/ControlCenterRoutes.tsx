@@ -229,7 +229,6 @@ export function ControlCenterRoutes(options: {
             const entry = pets.allPets.find((pet) => pet.id === petId);
             if (entry) void pets.handleDesktopVisibility(entry);
           }}
-          onToggleFavorite={(petId, favorited) => void pets.handleToggleFavorite(petId, favorited)}
           customScenes={pets.customScenes}
           onChooseScene={(petId, sceneId) => void pets.handleChooseScene(petId, sceneId)}
           onRemove={(petId) => void pets.act(t("pets.busy.removing"), () => api.removePet(petId))}

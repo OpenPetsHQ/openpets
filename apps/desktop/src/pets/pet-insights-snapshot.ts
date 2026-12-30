@@ -45,7 +45,8 @@ export function parsePetInsightsTarget(value: unknown): PetInsightsTarget | unde
   return { source, petId };
 }
 
-const noInsights: CatalogPetInsights = { downloads: 0, views: 0, hearts: 0, creator: null };
+/** A published pet nobody has opened, downloaded or hearted yet. */
+export const emptyPetInsights: CatalogPetInsights = { downloads: 0, views: 0, hearts: 0, creator: null };
 
 /** The snapshot after someone rated a pet, so the new average shows without another download. */
 export function withPetRatingSummary(
@@ -60,7 +61,7 @@ export function withPetRatingSummary(
     [key]: {
       ...pets,
       [target.petId]: {
-        ...(pets[target.petId] ?? noInsights),
+        ...(pets[target.petId] ?? emptyPetInsights),
         ratingAverage: summary.average,
         ratingCount: summary.count,
         ratingDistribution: summary.distribution,

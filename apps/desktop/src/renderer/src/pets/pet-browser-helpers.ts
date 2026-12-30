@@ -6,7 +6,7 @@
 import type { CatalogPetRarity } from "@open-pets/pet-format/catalog-validation";
 import { rarityRank } from "@open-pets/pet-format/motion-unlocks";
 import type { ClassicSpriteState } from "../../../pets/pet-animation-catalog-types.js";
-import type { CatalogInsightsSnapshot, CatalogPetInsights } from "../../../pets/pet-insights-snapshot.js";
+import { emptyPetInsights, type CatalogInsightsSnapshot, type CatalogPetInsights } from "../../../pets/pet-insights-snapshot.js";
 import type { PetInstallProgress } from "../../../pets/pet-installation.js";
 import { bayesianPawRatingScore } from "../../../pets/pet-rating-contract.js";
 
@@ -113,7 +113,23 @@ export function lookupCatalogPetInsights(
     return null;
   }
   const slug = resolveCatalogSlug(pet);
-  return insights.items[slug] ?? insights.items[pet.id] ?? null;
+  return insights.items[slug] ?? insights.items[pet.id] ?? emptyPetInsights;
+}
+
+/**
+ * Public hearts with the user's own one in them. It counts from the first click, and also
+ * while Studio has not received it, so a hearted pet never says zero.
+ */
+export function countOwnHeart(
+  stats: CatalogPetInsights | null,
+  own: { readonly delta: number; readonly favorited: boolean },
+): CatalogPetInsights | null {
+  if (!stats) {
+    return own.delta > 0 ? { ...emptyPetInsights, hearts: own.delta } : null;
+  }
+  const leastHearts = own.favorited ? 1 : 0;
+  const hearts = Math.max(leastHearts, stats.hearts + own.delta);
+  return { ...stats, hearts };
 }
 
 /** Compact count formatter for cards (`84`, `1.2k`, `14k`, `1.2M`). */

@@ -368,8 +368,8 @@ export function PetDetailPage({
   // Someone's own Studio pet has no public numbers until it is shared, so there is nothing to rate yet.
   const isPublished = pet.communityId
     ? pet.stats
-    : pet.sourceKind === "catalog" || pet.zip || pet.installedZip || pet.stats;
-  const supportsRating = Boolean(onRatePet && !pet.builtIn && isPublished);
+    : pet.builtIn || pet.sourceKind === "catalog" || pet.zip || pet.installedZip || pet.stats;
+  const supportsRating = Boolean(onRatePet && isPublished);
 
   return (
     <MotionPreviewPlaybackContext.Provider value={motionPlayback}>

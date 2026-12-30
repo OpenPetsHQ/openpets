@@ -8,6 +8,7 @@ import {
 } from "../../src/pets/pet-catalog-insights.js";
 import {
   catalogClassicExploreAnimations,
+  countOwnHeart,
   formatCompactCount,
   formatPackageSize,
   getInstallProgressForPet,
@@ -381,4 +382,21 @@ test("a pet's credit leads to its maker's profile, or to all their pets when the
   assert.deepEqual(petCreatorLink({ stats, communityId: "a1b2" }), { kind: "profile", username: "ada" });
   assert.deepEqual(petCreatorLink({ author: "some-owner" }), { kind: "maker", name: "some-owner" });
   assert.equal(petCreatorLink({}), null);
+});
+
+test("a published pet nobody has opened yet counts zero, and unknown numbers stay unknown", () => {
+  const pet = { id: "brand-new-pet" };
+  const loaded = lookupCatalogPetInsights(pet, { available: true, items: {} });
+  assert.equal(loaded?.downloads, 0);
+  assert.equal(loaded?.hearts, 0);
+  assert.equal(loaded?.views, 0);
+  assert.equal(lookupCatalogPetInsights(pet, { available: false, items: {} }), null);
+});
+
+test("a hearted pet never says zero hearts, and taking the heart back removes only that one", () => {
+  const stats = { downloads: 0, views: 0, hearts: 0, creator: null };
+  assert.equal(countOwnHeart(stats, { delta: 0, favorited: true })?.hearts, 1);
+  assert.equal(countOwnHeart({ ...stats, hearts: 5 }, { delta: 0, favorited: true })?.hearts, 5);
+  assert.equal(countOwnHeart({ ...stats, hearts: 5 }, { delta: -1, favorited: false })?.hearts, 4);
+  assert.equal(countOwnHeart(stats, { delta: -1, favorited: false })?.hearts, 0);
 });

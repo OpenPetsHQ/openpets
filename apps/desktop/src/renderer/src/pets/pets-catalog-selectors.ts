@@ -29,6 +29,7 @@ import { defaultOutfitId } from "./wardrobe-state.js";
 import { type CompanionCardPet } from "./CompanionsPage.js";
 import type { GetPetsFilter, GetPetsSort } from "./GetPetsPage.js";
 import {
+  countOwnHeart,
   lookupCatalogPetInsights,
   gallerySortScore,
   petAuthorName,
@@ -111,14 +112,9 @@ export function buildAllPetsList(options: {
     ...cardStats,
   });
 
-  const withLocalHeartDelta = (petId: string, baseStats: CatalogPetInsights | null): CatalogPetInsights | null => {
-    const delta = localHeartDeltas[petId] ?? 0;
-    if (!baseStats) {
-      return delta > 0 ? { downloads: 0, views: 0, hearts: delta, creator: null } : null;
-    }
-    if (delta === 0) return baseStats;
-    return { ...baseStats, hearts: Math.max(0, baseStats.hearts + delta) };
-  };
+  const withOwnHeart = (petId: string, stats: CatalogPetInsights | null): CatalogPetInsights | null => (
+    countOwnHeart(stats, { delta: localHeartDeltas[petId] ?? 0, favorited: favoriteSet.has(petId) })
+  );
 
   const rows: PetEntry[] = (state?.pets.installed ?? []).map((p) => {
     const communityId = p.source?.kind === "studio" ? p.source.projectId : undefined;
@@ -137,7 +133,7 @@ export function buildAllPetsList(options: {
       || defaultThumbUrl;
     const format = p.format ?? catalogPet?.format;
     const zip = catalogPet?.zip ?? (p.source && "zip" in p.source ? p.source.zip : undefined);
-    const baseStats = catalogPet
+    const baseStats = catalogPet || p.builtIn
       ? lookupCatalogPetInsights({ id: p.id, zip, preview, spritesheet }, catalogInsights)
       : sharedDetails ? communityStats(sharedDetails.communityId, sharedDetails.stats) : null;
     const isCatalogBacked = p.builtIn || (p.source && (p.source.kind === undefined || p.source.kind === "catalog"));
@@ -169,8 +165,8 @@ export function buildAllPetsList(options: {
       previewWidth: p.previewWidth ?? catalogPet?.previewWidth,
       previewHeight: p.previewHeight ?? catalogPet?.previewHeight,
       capabilities: p.capabilities ?? catalogPet?.capabilities,
-      motionCapabilities: catalogPet?.motionCapabilities,
-      stats: withLocalHeartDelta(opinionId, baseStats),
+      motionCapabilities: catalogPet?.motionCapabilities ?? p.motionCapabilities,
+      stats: withOwnHeart(opinionId, baseStats),
       favorited: favoriteSet.has(opinionId),
       userRating: petRatings[opinionId] ?? null,
       spriteVersionNumber: catalogPet?.spriteVersionNumber ?? (p.spriteLayout?.version === 2 ? 2 : undefined),
@@ -194,7 +190,7 @@ export function buildAllPetsList(options: {
       spritesheet,
       spriteLayout: getCatalogPetSpriteLayout(p.spriteVersionNumber),
       unlockState: p.format === "motion" ? motionUnlocks?.targets[motionPetUnlockKey(p.id)] : undefined,
-      stats: withLocalHeartDelta(p.id, baseStats),
+      stats: withOwnHeart(p.id, baseStats),
       favorited: favoriteSet.has(p.id),
       userRating: petRatings[p.id] ?? null,
       sourceKind: "catalog",
@@ -214,7 +210,7 @@ export function buildAllPetsList(options: {
       ...details,
       ...artwork,
       preview: artwork.preview ?? defaultThumbUrl,
-      stats: withLocalHeartDelta(pet.id, communityStats(pet.id, details.stats)),
+      stats: withOwnHeart(pet.id, communityStats(pet.id, details.stats)),
       favorited: favoriteSet.has(pet.id),
       userRating: petRatings[pet.id] ?? null,
       sourceKind: "community",
@@ -248,7 +244,7 @@ export function buildGalleryPets(options: {
   };
 
   const visibleMotionPets = allPets.filter((pet) => {
-    if (pet.format !== "motion" || pet.builtIn) return false;
+    if (pet.format !== "motion") return false;
     if (!pet.installed && isExpiredUnclaimedDrop(pet.unlockState)) return false;
     return true;
   });
@@ -310,10 +306,9 @@ export function withPetOutfit(state: StateSnapshot | null, petId: string, outfit
 export function buildMyPetsList(options: {
   readonly state: StateSnapshot | null;
   readonly allPets: readonly PetEntry[];
-  readonly favoriteSet: ReadonlySet<string>;
   readonly companionForPet: (petId: string) => CompanionRecord | null;
 }): CompanionCardPet[] {
-  const { state, allPets, favoriteSet, companionForPet } = options;
+  const { state, allPets, companionForPet } = options;
   return (state?.pets.installed ?? []).map((installed) => {
     const entry = allPets.find((pet) => pet.id === installed.id && pet.installed);
     const outfitId = installed.outfitId ?? defaultOutfitId;
@@ -331,7 +326,6 @@ export function buildMyPetsList(options: {
       previewHeight: entry?.previewHeight,
       broken: installed.broken,
       canRemove: !installed.builtIn && !installed.protected,
-      favorited: entry?.favorited ?? favoriteSet.has(installed.id),
       companion: companionForPet(installed.id),
     };
   });

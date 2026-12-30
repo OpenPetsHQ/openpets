@@ -3,7 +3,8 @@ import { join } from "node:path";
 import { getCodexPetSpriteLayout, type CodexPetSpriteLayout } from "@open-pets/pet-format/sprite-layout";
 import { maxCodexPetJsonBytes, maxCodexSpritesheetBytes, type CodexPetMetadata } from "@open-pets/pet-format/metadata";
 import { validatePetPackageMetadata } from "@open-pets/pet-format/package";
-import { getMotionOutfitBindings, motionMaxClipBytes } from "@open-pets/pet-format/motion";
+import type { CatalogMotionCapabilities } from "@open-pets/pet-format/catalog-validation";
+import { getMotionOutfitBindings, motionMaxClipBytes, type MotionPetMetadata } from "@open-pets/pet-format/motion";
 import type { PetPackage } from "@open-pets/pet-format/package-types";
 import { decodeMotionPreviewFrame, validateCodexPetSpritesheet } from "./pet-atlas-validation.js";
 import { withAtlasFormat } from "@open-pets/pet-format/node/atlas-validation";
@@ -26,6 +27,8 @@ export type InstalledPetPresentation =
       readonly previewWidth: number;
       readonly previewHeight: number;
       readonly capabilities: { readonly outfits: boolean; readonly activities: boolean; readonly gaze: false };
+      /** What the pet's own package can do, so pets outside the catalog list it too. */
+      readonly motionCapabilities: CatalogMotionCapabilities;
     };
 
 /** Clone-safe artwork facts for installed-pet UI snapshots. */
@@ -41,6 +44,7 @@ export async function readInstalledPetPresentation(
       previewWidth: petPackage.metadata.geometry.width,
       previewHeight: petPackage.metadata.geometry.height,
       capabilities: { outfits: Boolean(petPackage.metadata.wardrobe?.outfits.length), activities: Boolean(petPackage.metadata.activities?.length), gaze: false },
+      motionCapabilities: describeMotionCapabilities(petPackage.metadata),
     };
   }
   const { metadata } = petPackage;
@@ -54,6 +58,16 @@ export async function readInstalledPetPresentation(
       activities: Boolean(metadata.activities?.length),
       gaze: spriteLayout.version === 2,
     },
+  };
+}
+
+function describeMotionCapabilities(metadata: MotionPetMetadata): CatalogMotionCapabilities {
+  const { bindings } = metadata;
+  return {
+    outfitsCount: 1 + (metadata.wardrobe?.outfits.length ?? 0),
+    fetch: Boolean(bindings.fetch),
+    tricksCount: metadata.activities?.length ?? 0,
+    care: Boolean(bindings.actions?.eat || bindings.actions?.petted),
   };
 }
 

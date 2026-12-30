@@ -6,6 +6,7 @@
 export const builtInPet = {
   id: "hoodie-cat-motion",
   displayName: "Hoodie Cat",
+  description: "A hoodie-wearing cat ready to greet, roam and play fetch.",
   builtIn: true,
   protected: true,
   installed: true,

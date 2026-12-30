@@ -1138,7 +1138,8 @@ are no duplicate copies of a catalog pet. The Control Center **Companions** page
 shows one card per companion in a single grid, each with an **On desktop** switch
 and the pet drawn in the outfit it is set to wear now. Hidden pets are faded and
 come last when the page opens; flipping the switch fades a card in place, so it
-never jumps away. **Add pet** opens one dialog with three picture cards that
+never jumps away. The primary pet has a small crown beside its name. Favorites are for finding
+pets again, so they belong to **Get pets** (its Favorites filter) and the pet page, not to these cards. **Add pet** opens one dialog with three picture cards that
 lead straight to the pet gallery, Pet Studio or the pet-file picker
 (`pets/AddPetDialog.tsx`). Opening a card shows the pet
 page: a header (name, Primary/Motion badges, a small Rate button for catalog
@@ -1149,7 +1150,9 @@ animations in list order) and **Outfit** (pick what the pet wears, or open the
 **Outfit schedule** dialog) - and tabs for **Animations** (every animation, filterable by
 group; tricks can be played on the desktop), **Personality** (how this
 companion talks; moved here from Assistant) and **Behavior** (name, primary,
-wander, remove). **Get pets** (`pets/GetPetsPage.tsx`)
+wander, remove). **About this pet** always shows rating, downloads,
+hearts and views: zeros for a published pet nobody has opened yet, dashes when a pet has no public numbers or they
+could not be loaded. **Get pets** (`pets/GetPetsPage.tsx`)
 is the pet gallery: the catalog together with pets shared in the Studio Community,
 the ones people are into right now first (**Hot**), with search, sorting, All/Favorites/Community/Featured/Originals
 filters, **Load more** and pet-file import; a Motion tab appears only once the

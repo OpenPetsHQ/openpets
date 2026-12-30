@@ -581,7 +581,7 @@ export function usePetsCatalogStore(options: {
   async function handleToggleFavorite(petId: string, favorited: boolean): Promise<void> {
     const entry = allPets.find((candidate) => candidate.id === petId);
     const favoriteId = entry ? petOpinionId(entry) : petId;
-    const insightsSlug = entry && (entry.sourceKind === "catalog" || entry.zip) ? resolveCatalogSlug(entry) : undefined;
+    const insightsSlug = entry && (entry.sourceKind === "catalog" || entry.zip || entry.builtIn) ? resolveCatalogSlug(entry) : undefined;
     const requestSeq = ++favoriteRequestSeqRef.current;
 
     setFavoritePetIds((current) => (
@@ -776,8 +776,8 @@ export function usePetsCatalogStore(options: {
   }, [petsRouteActive, galleryReady, catalog, pagesSettled, activitySettled]);
 
   const myPets = useMemo(
-    () => buildMyPetsList({ state, allPets, favoriteSet, companionForPet }),
-    [state, allPets, favoriteSet, companionForPet],
+    () => buildMyPetsList({ state, allPets, companionForPet }),
+    [state, allPets, companionForPet],
   );
 
   // Studio pets count under their project id too, which is how the Community and Studio pages know them.

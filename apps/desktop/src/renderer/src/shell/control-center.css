@@ -304,18 +304,37 @@ body.theme-dark [data-pet-tone="rose"] {
   align-items: center;
   gap: 6px;
   min-width: 0;
-  max-width: 100%;
+  width: 100%;
+  min-height: 24px;
 }
 
 .cc-card-title > .cc-card-name {
-  flex: 1;
+  flex: 0 1 auto;
   min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-/* Cards with and without badges keep their footers level. */
-.cc-card-open > .cc-badges {
-  align-items: center;
-  min-height: 24px;
+/* Badges share the name's line, so a badge on one pet never adds an empty row to the others. */
+.cc-card-title > :not(.cc-card-name) {
+  flex: none;
+}
+
+.cc-card-crown {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--cc-accent-soft);
+  color: var(--cc-accent);
+}
+
+.cc-card-crown svg {
+  width: 13px;
+  height: 13px;
+  stroke-width: 2.2;
 }
 
 /* Keyboard focus is one crisp blue ring everywhere; components only adjust its shape. */
@@ -1751,10 +1770,6 @@ body.theme-dark .cc-segmented button.active {
   color: var(--cc-ink);
   font-size: 15px;
   font-weight: 650;
-}
-
-.cc-card-open .cc-badges {
-  padding: 0 4px;
 }
 
 .cc-card-foot {
