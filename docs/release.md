@@ -680,13 +680,18 @@ The checkpoint skips the finished stages and resumes at the failed one. Inspect
 what will run first with `--status`, and use `--from <stage>` when a completed
 stage must be redone.
 
-### 10. Smoke test after publishing
+### 10. Smoke test and release confirmation
 
-After publishing the release, manually test at least:
+Before or immediately after promoting a release (and **mandatory** for major
+upgrades such as v4 → v5), run the full cross-platform confirmation protocol in
+[Release confirmation testing](/release-confirmation) using the actual shipped
+artifacts:
 
-- macOS DMG on the current Mac.
-- Windows installer on a Windows machine or VM.
-- Linux AppImage on a Linux machine or VM.
+- macOS DMG on a macOS test host/VM (fresh install + N-1 → N upgrade).
+- Signed Windows x64 NSIS installer on a native x64 Windows VM (fresh install +
+  N-1 → N upgrade from a clean snapshot).
+- Linux x64 AppImage and DEB on a native x64 Linux VM (fresh install + N-1 → N
+  upgrade from a clean snapshot).
 
 Warnings behavior to expect:
 
@@ -1105,7 +1110,7 @@ npx -y <cli-package>@<version> --help
 - Do not upload the entire `dist-electron` directory manually. Upload only final top-level artifacts and `SHA256SUMS`.
 - Do not upload `SHA256SUMS.windows.txt` or a locally built unsigned Windows installer, including the optional ARM64 installer.
 - Keep the tag format as `v<version>`.
-- Keep `publish: null` in `electron-builder.yml`; GitHub release upload is handled by the local script.
+- Keep `publish` configured in `electron-builder.yml` (GitHub `OpenPetsHQ/openpets`) so packaged builds embed `app-update.yml`, and always pass `--publish never` for local/PR builds (GitHub release upload is handled by `release-local.mjs`).
 - Windows icon is `apps/desktop/assets/app-icon.ico`.
 - macOS icon is `apps/desktop/assets/app-icon.icns`.
 - Windows artifacts are signed in the release handoff, but Windows SmartScreen reputation warnings may still appear on first run.

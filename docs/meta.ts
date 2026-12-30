@@ -27,6 +27,7 @@ export default defineMeta({
     "architecture",
     "development",
     "testing-and-validation",
+    "release-confirmation",
     "release",
   ],
 });

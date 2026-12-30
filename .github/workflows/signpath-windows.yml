@@ -57,6 +57,7 @@ jobs:
         shell: bash
         run: |
           pnpm --dir apps/desktop exec tsc
+          pnpm --dir apps/desktop build:checks
           pnpm --dir apps/desktop build:preload
           pnpm --dir apps/desktop exec vite build
 
@@ -67,7 +68,7 @@ jobs:
         run: pnpm --dir apps/desktop exec electron-builder --win dir --x64 --publish never
 
       - name: Validate unpacked Windows package
-        run: pnpm --dir apps/desktop exec node dist/check-packaging-contract.js --output --platform win32 --arch x64
+        run: pnpm --dir apps/desktop exec node .checks-dist/checks/check-packaging-contract.js --output --platform win32 --arch x64
 
       - name: Upload unsigned app executable
         id: upload-unsigned-app-exe
@@ -155,7 +156,7 @@ jobs:
           if (-not $appArchive) { throw "Signed Windows installer does not contain app-64.7z." }
           & 7z x $appArchive.FullName "-ovalidated-installer\app" -y | Out-Host
           if ($LASTEXITCODE -ne 0) { throw "Could not extract the app archive from the signed Windows installer." }
-          pnpm --dir apps/desktop exec node dist/check-packaging-contract.js --output --output-dir "$pwd\validated-installer\app" --platform win32 --arch x64
+          pnpm --dir apps/desktop exec node .checks-dist/checks/check-packaging-contract.js --output --output-dir "$pwd\validated-installer\app" --platform win32 --arch x64
 
       - name: Upload signed Windows release artifact
         uses: actions/upload-artifact@v4

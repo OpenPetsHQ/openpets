@@ -290,8 +290,12 @@ Before shipping, the relevant gate must be green:
   verify the reviewed API release and downloaded artifact after authorized publication.
 - **A pet catalog change** → `verify:catalog:remote` before, `verify:catalog:prod`
   after; both validate the relevant v3 ZIP archive contracts.
-- **Linux-specific behavior** → validated on the Ubuntu VM
-  ([Development](/development)).
+- **Linux-specific behavior** → validated on a native Linux test environment
+  ([Development](/development), [Release confirmation testing](/release-confirmation)).
+- **Desktop release promotion (especially major/minor upgrades like v4 → v5)** →
+  fresh install and upgrade confirmation across Windows x64, macOS, and Linux
+  x64 using the actual shipped artifacts
+  ([Release confirmation testing](/release-confirmation)).
 
 The local desktop release pipeline runs the packaged-output contract against a
 fresh unpacked build for every platform/architecture target and against the

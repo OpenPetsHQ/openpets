@@ -43,6 +43,9 @@ at `docs/README.md`, then read the doc for the area you're touching:
 - **`docs/development.md`** — DX: layout, command surface, dev modes, releases.
 - **`docs/testing-and-validation.md`** — tests, contracts, release validators,
   catalog verification, and what "production-valid" means before shipping.
+- **`docs/release-confirmation.md`** — cross-platform E2E release confirmation
+  testing (fresh install, N-1 → N upgrade, and in-place auto-update) with VM
+  snapshots and required evidence bundles.
 
 When you change behavior, update the matching `docs/*.md` in the same change.
 Ongoing improvement ideas / known issues are tracked in the root `improvements.md`.
