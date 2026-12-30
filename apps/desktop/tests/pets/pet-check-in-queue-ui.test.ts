@@ -236,6 +236,7 @@ function assertPetWindowCssGeometry(): void {
     windowHeight: defaultPetWindowSize.height,
     hitboxBottomInset: 0,
     hitPadding: 8,
+    groundInset: 28,
     flipped: false,
   };
   const render = createInstalledMotionRender({

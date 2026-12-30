@@ -178,6 +178,7 @@ export async function createInstalledPetRender(
       windowHeight: defaultPetWindowSize.height,
       hitboxBottomInset: Math.max(0, petBottom - petWindowHitPadding) + getPetWindowPinnedLift(hasPinned, hudScale),
       hitPadding: motionPetHitPadding,
+      groundInset: petWindowHitPadding,
       flipped,
     };
     const bodyHtml = createPetBodyMarkup(escapeHtml(displayName), createBubbleMarkup(display, paused, badge, dismissToken, pluginBubbles, preferences.speechBubblesEnabled, bubbleLook), `<div class="sprite" data-motion-body data-motion-layout="${escapeHtml(JSON.stringify(layoutInput))}" role="img" aria-label="${escapeHtml(displayName)}"></div>`, createPinnedBubbleMarkup(pluginBubbles, bubbleLook), hasPinned, petRole, voiceActive, voiceActive && display?.canSubmitRecording === true);

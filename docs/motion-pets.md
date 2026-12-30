@@ -126,7 +126,9 @@ Motion presentation fits the complete foot-anchored canvas and nominal hitbox
 inside the existing carrier with symmetric hit padding, accounting for HUD lift
 and horizontal flipping. The canvas is fitted to the carrier envelope first and
 the foot anchor is then positioned within that fitted canvas, so transparent
-canvas space below the anchor does not shrink the character. Initial
+canvas space below the anchor does not shrink the character. The feet then rise
+to the line where a Classic pet's feet stand, so both kinds rest level under
+gravity; a pet that fills the carrier rises only as far as there is room. Initial
 presentation and later scale overrides share one pure layout calculation; native
 input geometry follows the same committed result. Fitting changes logical
 display scale, not source pixels or authored clip timing. Requested scales that

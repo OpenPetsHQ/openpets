@@ -4,7 +4,7 @@ import { calculateMotionLayout, type MotionLayoutInput } from "../../src/pets/pe
 import { calculatePetInteractiveShape } from "../../src/pets/pet-window-shape.js";
 
 function input(width: number, height: number, x: number, y: number, requestedScale = 0.75): MotionLayoutInput {
-  return { geometry: { width, height, pixelsPerUnit: 1, footAnchor: { x, y } }, requestedScale, windowWidth: 340, windowHeight: 420, hitboxBottomInset: 0, hitPadding: 8, flipped: false };
+  return { geometry: { width, height, pixelsPerUnit: 1, footAnchor: { x, y } }, requestedScale, windowWidth: 340, windowHeight: 420, hitboxBottomInset: 0, hitPadding: 8, groundInset: 28, flipped: false };
 }
 function close(actual: number, expected: number): void {
   assert.ok(Math.abs(actual - expected) < 1e-9, `${actual} != ${expected}`);
@@ -44,6 +44,16 @@ test("reference geometry retains fitting requested scales and caps larger scales
   assert.ok(capped.bodyBounds.y + capped.bodyBounds.height <= 412 + 1e-9);
 });
 
+test("Motion feet stand level with a Classic pet's, so gravity rests both on one line", () => {
+  const base = input(600, 641, 320, 617);
+  const geometry = { ...base.geometry, pixelsPerUnit: 2.4639 };
+  for (const scale of [0.35, 0.5, 0.75, 1, 1.25]) {
+    const { foot } = calculateMotionLayout({ ...base, geometry, requestedScale: scale });
+    const classicFeet = 420 - 28 - 6 * scale;
+    assert.ok(Math.abs(foot.y - classicFeet) <= 2, `scale ${scale}: ${foot.y} is not level with ${classicFeet}`);
+  }
+});
+
 test("STARK geometry with transparent space below the foot honors Large scale and stays contained", () => {
   const layout = calculateMotionLayout({
     geometry: { width: 627, height: 627, pixelsPerUnit: 2.5, footAnchor: { x: 311, y: 510 } },
@@ -52,6 +62,7 @@ test("STARK geometry with transparent space below the foot honors Large scale an
     windowHeight: 420,
     hitboxBottomInset: 0,
     hitPadding: 8,
+    groundInset: 28,
     flipped: false,
   });
   close(layout.effectiveScale, 1);

@@ -103,7 +103,7 @@ test("different outfits sharing one snapshot commit only their matching presenta
 });
 
 test("a remembered scale is fitted to candidate geometry before presentation", () => {
-  const layoutInput = { geometry: { width: 4096, height: 4096, pixelsPerUnit: 1, footAnchor: { x: 512, y: 4096 } }, requestedScale: 0.75, windowWidth: 340, windowHeight: 420, hitboxBottomInset: 0, hitPadding: 8, flipped: false };
+  const layoutInput = { geometry: { width: 4096, height: 4096, pixelsPerUnit: 1, footAnchor: { x: 512, y: 4096 } }, requestedScale: 0.75, windowWidth: 340, windowHeight: 420, hitboxBottomInset: 0, hitPadding: 8, groundInset: 28, flipped: false };
   const variables: Record<string, string> = {};
   const stage = { style: { setProperty(name: string, value: string) { variables[name] = value; } }, querySelector: () => sprite, replaceWith() {} };
   const sprite = { style: { transform: "" }, hasAttribute: () => true, getAttribute: () => JSON.stringify(layoutInput), closest: () => stage };
@@ -137,6 +137,7 @@ test("pinned HUD height lifts pet feet above the card and tracks resize until di
     windowHeight: 420,
     hitboxBottomInset: 0,
     hitPadding: 8,
+    groundInset: 28,
     flipped: false,
   };
   let pinnedHeight = 68;
@@ -202,24 +203,24 @@ test("pinned HUD height lifts pet feet above the card and tracks resize until di
 
   controller.syncCurrentStage();
 
-  // hudTop = 6 + 68 = 74, lift = 74 + 8 - 8 (motion base foot) = 74
-  assert.equal(variables["--pinned-hud-lift"], "74px");
-  assert.equal(rootVariables["--pinned-hud-lift"], "74px");
-  assert.deepEqual(reportedHudLayouts, [{ lift: 74, hudHeight: 68 }]);
+  // hudTop = 6 + 68 = 74, lift = 74 + 8 - 28 (ground line) = 54
+  assert.equal(variables["--pinned-hud-lift"], "54px");
+  assert.equal(rootVariables["--pinned-hud-lift"], "54px");
+  assert.deepEqual(reportedHudLayouts, [{ lift: 54, hudHeight: 68 }]);
   assert.equal(observedTarget, pinnedBubble);
   const expectedInitial = motionLayoutCssVariables(
-    calculateMotionLayout({ ...layoutInput, hitboxBottomInset: 74 }),
+    calculateMotionLayout({ ...layoutInput, hitboxBottomInset: 54 }),
   );
   assert.equal(variables["--motion-hitbox-bottom"], expectedInitial["--motion-hitbox-bottom"]);
 
   // Grow the pinned HUD (e.g. a 4-stat card) and fire ResizeObserver
   pinnedHeight = 104;
   observerCallbacks[0]!();
-  assert.equal(variables["--pinned-hud-lift"], "110px");
-  assert.equal(rootVariables["--pinned-hud-lift"], "110px");
-  assert.deepEqual(reportedHudLayouts, [{ lift: 74, hudHeight: 68 }, { lift: 110, hudHeight: 104 }]);
+  assert.equal(variables["--pinned-hud-lift"], "90px");
+  assert.equal(rootVariables["--pinned-hud-lift"], "90px");
+  assert.deepEqual(reportedHudLayouts, [{ lift: 54, hudHeight: 68 }, { lift: 90, hudHeight: 104 }]);
   const expectedGrown = motionLayoutCssVariables(
-    calculateMotionLayout({ ...layoutInput, hitboxBottomInset: 110 }),
+    calculateMotionLayout({ ...layoutInput, hitboxBottomInset: 90 }),
   );
   assert.equal(variables["--motion-hitbox-bottom"], expectedGrown["--motion-hitbox-bottom"]);
 

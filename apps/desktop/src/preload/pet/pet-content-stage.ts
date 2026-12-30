@@ -179,11 +179,11 @@ export function createPetContentStageController(
 
   const pinnedHudBottomOffset = 6;
   const pinnedHudGap = 8;
-  const classicBaseFootBottom = 28;
-  const motionBaseFootBottom = 8;
+  /** Classic and Motion pets share this ground line. */
+  const baseFootBottom = 28;
   const maxMeasuredPinnedLift = 164;
 
-  function computePinnedHudMetrics(stage: StageElement, isMotion: boolean): PinnedHudMetrics | null {
+  function computePinnedHudMetrics(stage: StageElement): PinnedHudMetrics | null {
     if (!stage.classList?.contains("has-pinned")) return null;
     const pinned = stage.querySelector(".bubble.is-pinned");
     if (!pinned || typeof pinned.getBoundingClientRect !== "function") return null;
@@ -191,7 +191,6 @@ export function createPetContentStageController(
     if (!rect || !Number.isFinite(rect.height) || rect.height <= 0) return null;
     const hudHeight = Math.ceil(rect.height);
     const hudTop = pinnedHudBottomOffset + hudHeight;
-    const baseFootBottom = isMotion ? motionBaseFootBottom : classicBaseFootBottom;
     return {
       lift: Math.min(maxMeasuredPinnedLift, Math.max(0, hudTop + pinnedHudGap - baseFootBottom)),
       hudHeight,
@@ -238,7 +237,7 @@ export function createPetContentStageController(
     if (!sprite) return;
     const stage = sprite.closest?.(".stage") ?? null;
     const isMotion = Boolean(sprite.hasAttribute?.("data-motion-body"));
-    const measured = stage ? computePinnedHudMetrics(stage, isMotion) : null;
+    const measured = stage ? computePinnedHudMetrics(stage) : null;
     const measuredLift = measured ? measured.lift : null;
     const rootStyle = document.documentElement?.style;
     if (measuredLift !== null) {
