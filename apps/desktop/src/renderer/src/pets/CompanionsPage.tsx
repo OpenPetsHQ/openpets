@@ -333,13 +333,6 @@ function CompanionCard({ pet, primary, busy, reducedMotion = false, getPetAnimat
             </>
           ) : (
             <>
-              {usable && (
-                <span className="cc-foot-note">
-                  {visible ? <IconDeviceDesktop /> : <IconEyeOff />}
-                  <span>{visible ? t("cc.pet.onDesktop") : t("cc.companions.hidden")}</span>
-                </span>
-              )}
-              <span className="cc-spacer" />
               {canRemove && (
                 <button
                   type="button"
@@ -352,6 +345,16 @@ function CompanionCard({ pet, primary, busy, reducedMotion = false, getPetAnimat
                   <IconTrash />
                 </button>
               )}
+              <span className="cc-spacer" />
+              {usable && (
+                <span
+                  className="cc-card-visibility"
+                  aria-hidden="true"
+                  title={visible ? t("cc.pet.onDesktop") : t("cc.companions.hidden")}
+                >
+                  {visible ? <IconDeviceDesktop /> : <IconEyeOff />}
+                </span>
+              )}
               {usable && (
                 <button
                   type="button"
@@ -359,6 +362,7 @@ function CompanionCard({ pet, primary, busy, reducedMotion = false, getPetAnimat
                   role="switch"
                   aria-checked={visible}
                   aria-label={visible ? t("cc.companions.hide", { name }) : t("cc.companions.show", { name })}
+                  title={visible ? t("cc.companions.hide", { name }) : t("cc.companions.show", { name })}
                   disabled={busy}
                   onClick={onToggleVisible}
                 />

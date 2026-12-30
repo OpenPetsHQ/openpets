@@ -1806,6 +1806,18 @@ body.theme-dark .cc-segmented button.active {
   height: 15px;
 }
 
+/* Says what the switch beside it does; a word here would be cut off on a narrow card. */
+.cc-card-visibility {
+  display: grid;
+  place-items: center;
+  color: var(--cc-muted);
+}
+
+.cc-card-visibility svg {
+  width: 16px;
+  height: 16px;
+}
+
 /* Get pets page */
 
 .cc-browser-bar {
