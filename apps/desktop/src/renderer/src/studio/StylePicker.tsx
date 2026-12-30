@@ -1,14 +1,18 @@
 import React, { useRef } from "react";
-import { IconCheck } from "@tabler/icons-react";
+import { IconCheck, IconSparkles } from "@tabler/icons-react";
 
 import { STUDIO_STYLE_IDS, type StudioStyleId } from "../../../studio/studio-billing-contract.js";
 import { useI18n } from "../i18n.js";
 import { studioStyleArtUrl } from "./studio-art.js";
 import { studioStyleLabelKeys } from "./studio-labels.js";
 
-const columns = 4;
+/** The styles fill one row or two, depending on the space there is. */
+function countColumns(buttons: ReadonlyArray<HTMLButtonElement | null>): number {
+  const firstRowTop = buttons[0]?.offsetTop;
+  return Math.max(1, buttons.filter((button) => button?.offsetTop === firstRowTop).length);
+}
 
-function nextStyleIndex(key: string, index: number): number | null {
+function nextStyleIndex(key: string, index: number, columns: number): number | null {
   const count = STUDIO_STYLE_IDS.length;
   switch (key) {
     case "ArrowRight":
@@ -28,7 +32,7 @@ function nextStyleIndex(key: string, index: number): number | null {
   }
 }
 
-/** The art styles, each shown on the same cat. */
+/** The art styles, each shown on the same cat. Auto is no style of its own, so it has an icon instead. */
 export function StylePicker({ value, disabled, onChange }: {
   readonly value: StudioStyleId;
   readonly disabled: boolean;
@@ -38,7 +42,7 @@ export function StylePicker({ value, disabled, onChange }: {
   const buttonsRef = useRef<Array<HTMLButtonElement | null>>([]);
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
-    const nextIndex = nextStyleIndex(event.key, index);
+    const nextIndex = nextStyleIndex(event.key, index, countColumns(buttonsRef.current));
     const next = nextIndex === null ? undefined : STUDIO_STYLE_IDS[nextIndex];
     if (nextIndex === null || !next) return;
     event.preventDefault();
@@ -65,7 +69,13 @@ export function StylePicker({ value, disabled, onChange }: {
             onClick={() => onChange(styleId)}
             onKeyDown={(event) => handleKeyDown(event, index)}
           >
-            <img src={studioStyleArtUrl(styleId)} alt="" width={52} height={52} loading="lazy" draggable={false} />
+            {styleId === "auto" ? (
+              <span className="cc-studio-style-auto" aria-hidden="true">
+                <IconSparkles size={30} stroke={1.6} />
+              </span>
+            ) : (
+              <img src={studioStyleArtUrl(styleId)} alt="" width={52} height={52} loading="lazy" draggable={false} />
+            )}
             <span>{t(studioStyleLabelKeys[styleId])}</span>
             {selected && (
               <span className="cc-studio-pick-mark" aria-hidden="true">

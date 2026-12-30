@@ -584,6 +584,8 @@ export const ptBR: Messages = {
   "cc.studio.price.refund": "Desenhos que falham são reembolsados",
   "cc.studio.welcome.styles": "Escolha um estilo que você ame",
   "cc.studio.inTheWorks": "Em andamento",
+  "cc.studio.create.intro": "Descreva seu pet com suas palavras. Uma foto ajuda, mas não é necessária.",
+  "cc.studio.create.optional": "Opcional",
   "cc.studio.create.either": "Adicione uma foto, uma descrição ou as duas.",
   "cc.studio.create.tooManyPhotos": "Só cabem {max} fotos. As outras ficaram de fora.",
   "cc.studio.create.thenAnimate": "Animar o visual escolhido custa mais {cost} créditos. Desenhos que falham são reembolsados.",

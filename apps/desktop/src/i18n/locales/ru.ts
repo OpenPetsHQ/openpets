@@ -584,6 +584,8 @@ export const ru: Messages = {
   "cc.studio.price.refund": "Неудачные рисунки не оплачиваются",
   "cc.studio.welcome.styles": "Выберите стиль по душе",
   "cc.studio.inTheWorks": "В работе",
+  "cc.studio.create.intro": "Опишите питомца своими словами. Фото поможет, но оно не обязательно.",
+  "cc.studio.create.optional": "Необязательно",
   "cc.studio.create.either": "Добавьте фото, описание или и то и другое.",
   "cc.studio.create.tooManyPhotos": "Помещается не больше {max} фото. Остальные не добавлены.",
   "cc.studio.create.thenAnimate": "Анимация выбранного эскиза стоит ещё {cost} кр. Неудачные рисунки не оплачиваются.",

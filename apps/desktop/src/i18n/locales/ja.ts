@@ -584,6 +584,8 @@ export const ja: Messages = {
   "cc.studio.price.refund": "失敗した分は返金されます",
   "cc.studio.welcome.styles": "好きなスタイルを選ぼう",
   "cc.studio.inTheWorks": "制作中",
+  "cc.studio.create.intro": "ペットを自分の言葉で説明してください。写真があると役立ちますが、なくてもかまいません。",
+  "cc.studio.create.optional": "任意",
   "cc.studio.create.either": "写真か説明、または両方を追加してください。",
   "cc.studio.create.tooManyPhotos": "写真は {max} 枚までです。残りは追加されませんでした。",
   "cc.studio.create.thenAnimate": "選んだ見た目のアニメーションには、さらに {cost} クレジットかかります。失敗した分は返金されます。",

@@ -584,6 +584,8 @@ export const zhHant: Messages = {
   "cc.studio.price.refund": "失敗的繪製會退款",
   "cc.studio.welcome.styles": "選一種喜歡的風格",
   "cc.studio.inTheWorks": "製作中",
+  "cc.studio.create.intro": "用自己的話描述你的寵物。有照片更好，沒有也可以。",
+  "cc.studio.create.optional": "選填",
   "cc.studio.create.either": "加入照片或描述，也可以兩者都加。",
   "cc.studio.create.tooManyPhotos": "最多放 {max} 張照片，其餘未加入。",
   "cc.studio.create.thenAnimate": "替選中的外觀製作動畫還需 {cost} 點。失敗的繪製會退款。",

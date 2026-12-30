@@ -26,8 +26,8 @@ export function studioArtUrl(file: StudioArtFile): string {
 }
 
 /**
- * Returns the bundled orange-cat style sample artwork for a Studio style id.
+ * The bundled orange-cat sample of a style. Auto has none: Studio picks the style.
  */
-export function studioStyleArtUrl(styleId: StudioStyleId): string {
+export function studioStyleArtUrl(styleId: Exclude<StudioStyleId, "auto">): string {
   return `studio/style-${styleId}.webp`;
 }

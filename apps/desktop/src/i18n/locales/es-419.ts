@@ -584,6 +584,8 @@ export const es419: Messages = {
   "cc.studio.price.refund": "Los dibujos fallidos se reembolsan",
   "cc.studio.welcome.styles": "Elige un estilo que te encante",
   "cc.studio.inTheWorks": "En proceso",
+  "cc.studio.create.intro": "Describe a tu mascota con tus palabras. Una foto ayuda, pero no es necesaria.",
+  "cc.studio.create.optional": "Opcional",
   "cc.studio.create.either": "Añade una foto, una descripción o ambas.",
   "cc.studio.create.tooManyPhotos": "Solo caben {max} fotos. Las demás no se añadieron.",
   "cc.studio.create.thenAnimate": "Animar el diseño que elijas cuesta {cost} créditos más. Los dibujos fallidos se reembolsan.",

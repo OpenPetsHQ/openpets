@@ -584,6 +584,8 @@ export const ko: Messages = {
   "cc.studio.price.refund": "실패한 그림은 환불됩니다",
   "cc.studio.welcome.styles": "마음에 드는 스타일을 고르세요",
   "cc.studio.inTheWorks": "만드는 중",
+  "cc.studio.create.intro": "펫을 자유롭게 설명해 주세요. 사진이 있으면 도움이 되지만 없어도 괜찮아요.",
+  "cc.studio.create.optional": "선택 사항",
   "cc.studio.create.either": "사진이나 설명, 또는 둘 다 추가하세요.",
   "cc.studio.create.tooManyPhotos": "사진은 {max}장까지만 넣을 수 있어요. 나머지는 추가되지 않았습니다.",
   "cc.studio.create.thenAnimate": "고른 시안을 애니메이션으로 만들려면 {cost} 크레딧이 더 듭니다. 실패한 그림은 환불됩니다.",

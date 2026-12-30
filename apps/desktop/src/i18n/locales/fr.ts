@@ -584,6 +584,8 @@ export const fr: Messages = {
   "cc.studio.price.refund": "Les dessins ratés sont remboursés",
   "cc.studio.welcome.styles": "Choisissez un style qui vous plaît",
   "cc.studio.inTheWorks": "En cours",
+  "cc.studio.create.intro": "Décrivez votre mascotte avec vos mots. Une photo aide, mais n'est pas nécessaire.",
+  "cc.studio.create.optional": "Facultatif",
   "cc.studio.create.either": "Ajoutez une photo, une description ou les deux.",
   "cc.studio.create.tooManyPhotos": "Seules {max} photos sont acceptées. Les autres ont été ignorées.",
   "cc.studio.create.thenAnimate": "Animer l'aperçu choisi coûte {cost} crédits de plus. Les dessins ratés sont remboursés.",

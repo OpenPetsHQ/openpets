@@ -9,11 +9,8 @@ import {
   type StudioStyleId,
 } from "../../../studio/studio-billing-contract.js";
 import { AccessibleDialog, ConfirmDialog } from "../components/ui/AccessibleDialog.js";
-import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n.js";
-import { PageNotice } from "../shell/page-kit.js";
-import { CreditCost } from "./CreditCost.js";
-import { LookCountPicker } from "./LookCountPicker.js";
+import { DrawLooksFooter } from "./DrawLooksFooter.js";
 import { MakeoverPet } from "./MakeoverPet.js";
 import { describeRemix, type RemixRequest } from "./pet-makeover.js";
 import { PhotoField } from "./PhotoField.js";
@@ -41,8 +38,8 @@ const suggestedNames = [
 ] as const;
 
 /**
- * Everything a new pet needs on one form: a photo, a description or both, then a
- * style. A remix starts from a published pet instead, and asks what should differ.
+ * Everything a new pet needs on one form: a name, a description, a photo or both,
+ * then a style. A remix starts from a published pet instead, and asks what should differ.
  */
 export function CreatePetDialog({
   isOpen,
@@ -202,7 +199,7 @@ export function CreatePetDialog({
               {remix ? t("cc.remix.title", { name: remix.petName }) : t("cc.studio.create.title")}
             </h2>
             <p id={introId}>
-              {remix ? t("cc.remix.body", { name: remix.petName }) : t("cc.studio.create.either")}
+              {remix ? t("cc.remix.body", { name: remix.petName }) : t("cc.studio.create.intro")}
             </p>
           </div>
           <button
@@ -226,44 +223,11 @@ export function CreatePetDialog({
           }}
         >
           <div className="cc-studio-create-body">
-            <div className="cc-studio-create-column">
-              {remix ? (
+            {remix && (
+              <div className="cc-studio-create-column cc-makeover-stage">
                 <MakeoverPet petName={remix.petName} picture={remix.picture} />
-              ) : (
-                <PhotoField
-                  photos={photos}
-                  disabled={busy}
-                  onPick={() => {
-                    setError(null);
-                    void pick();
-                  }}
-                  onDropFiles={(files) => {
-                    setError(null);
-                    void addFiles(files);
-                  }}
-                  onRemove={remove}
-                />
-              )}
-              <div className="cc-studio-field">
-                <label htmlFor={conceptId}>
-                  {t(remix ? "cc.remix.changeLabel" : "cc.studio.create.conceptLabel")}
-                </label>
-                <textarea
-                  ref={conceptInputRef}
-                  id={conceptId}
-                  data-initial-focus={remix ? true : undefined}
-                  rows={5}
-                  value={concept}
-                  maxLength={remix ? maxRemixChange : STUDIO_PROJECT_LIMITS.maxConcept}
-                  placeholder={t(remix ? "cc.remix.changePlaceholder" : "cc.studio.create.conceptPlaceholder")}
-                  disabled={busy}
-                  onChange={(event) => {
-                    setConcept(event.target.value);
-                    setError(null);
-                  }}
-                />
               </div>
-            </div>
+            )}
 
             <div className="cc-studio-create-column">
               <div className="cc-studio-field">
@@ -295,36 +259,60 @@ export function CreatePetDialog({
                   </button>
                 </div>
               </div>
-              <div className="cc-studio-field">
-                <span>{t("cc.studio.create.styleLabel")}</span>
-                <StylePicker value={style} disabled={busy} onChange={setStyle} />
+              <div className="cc-studio-field is-tall">
+                <label htmlFor={conceptId}>
+                  {t(remix ? "cc.remix.changeLabel" : "cc.studio.create.conceptLabel")}
+                  {photos.length > 0 && <small>{t("cc.studio.create.optional")}</small>}
+                </label>
+                <textarea
+                  ref={conceptInputRef}
+                  id={conceptId}
+                  data-initial-focus={remix ? true : undefined}
+                  rows={5}
+                  value={concept}
+                  maxLength={remix ? maxRemixChange : STUDIO_PROJECT_LIMITS.maxConcept}
+                  placeholder={t(remix ? "cc.remix.changePlaceholder" : "cc.studio.create.conceptPlaceholder")}
+                  disabled={busy}
+                  onChange={(event) => {
+                    setConcept(event.target.value);
+                    setError(null);
+                  }}
+                />
               </div>
-              <LookCountPicker value={looks} costs={costs} disabled={busy} onChange={setLooks} />
+            </div>
+
+            {!remix && (
+              <PhotoField
+                photos={photos}
+                disabled={busy}
+                onPick={() => {
+                  setError(null);
+                  void pick();
+                }}
+                onDropFiles={(files) => {
+                  setError(null);
+                  void addFiles(files);
+                }}
+                onRemove={remove}
+              />
+            )}
+
+            <div className="cc-studio-field is-wide">
+              <span>{t("cc.studio.create.styleLabel")}</span>
+              <StylePicker value={style} disabled={busy} onChange={setStyle} />
             </div>
           </div>
 
-          <footer className="cc-studio-create-foot">
-            {error && (
-              <PageNotice tone="error" onDismiss={() => setError(null)}>
-                {error}
-              </PageNotice>
-            )}
-            <div className="cc-studio-create-pay">
-              <p>{t("cc.studio.create.thenAnimate", { cost: costs.animate })}</p>
-              {canAfford ? (
-                <Button type="submit" disabled={busy}>
-                  {busy ? t("cc.studio.create.submitting") : (
-                    <span className="cc-studio-priced">
-                      {t("cc.studio.create.submit")}
-                      <CreditCost amount={looksCost} />
-                    </span>
-                  )}
-                </Button>
-              ) : (
-                <Button onClick={buyThenCreate}>{t("cc.credits.buy.shortTitle")}</Button>
-              )}
-            </div>
-          </footer>
+          <DrawLooksFooter
+            looks={looks}
+            costs={costs}
+            canAfford={canAfford}
+            busy={busy}
+            error={error}
+            onLooksChange={setLooks}
+            onDismissError={() => setError(null)}
+            onBuyCredits={buyThenCreate}
+          />
         </form>
       </AccessibleDialog>
 

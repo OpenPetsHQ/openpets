@@ -584,6 +584,8 @@ export const zhHans: Messages = {
   "cc.studio.price.refund": "失败的绘制会退款",
   "cc.studio.welcome.styles": "选一种喜欢的风格",
   "cc.studio.inTheWorks": "制作中",
+  "cc.studio.create.intro": "用自己的话描述你的宠物。有照片更好，没有也可以。",
+  "cc.studio.create.optional": "可选",
   "cc.studio.create.either": "添加照片或描述，也可以两者都加。",
   "cc.studio.create.tooManyPhotos": "最多放 {max} 张照片，其余未添加。",
   "cc.studio.create.thenAnimate": "为选中的外观生成动画还需 {cost} 点。失败的绘制会退款。",

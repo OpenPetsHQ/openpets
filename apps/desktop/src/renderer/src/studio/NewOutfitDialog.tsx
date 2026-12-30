@@ -8,11 +8,8 @@ import {
   type StudioProjectSummary,
 } from "../../../studio/studio-billing-contract.js";
 import { AccessibleDialog } from "../components/ui/AccessibleDialog.js";
-import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n.js";
-import { PageNotice } from "../shell/page-kit.js";
-import { CreditCost } from "./CreditCost.js";
-import { LookCountPicker } from "./LookCountPicker.js";
+import { DrawLooksFooter } from "./DrawLooksFooter.js";
 import { MakeoverPet } from "./MakeoverPet.js";
 import { listOutfitIdeas, outfitIdeaArtUrl, type OutfitIdea } from "./outfit-ideas.js";
 import { findCreatedOutfit, type NewOutfitRequest } from "./pet-makeover.js";
@@ -150,7 +147,7 @@ export function NewOutfitDialog({ request, api, balance, costs, projects, onClos
             <MakeoverPet petName={request.petName} picture={request.picture} />
           </div>
 
-          <div className="cc-studio-create-column cc-makeover-fields">
+          <div className="cc-studio-create-column">
             <div className="cc-studio-field is-tall">
               <label htmlFor={wearsId}>{t("cc.outfits.dialog.wears", { name: request.petName })}</label>
               <textarea
@@ -197,32 +194,19 @@ export function NewOutfitDialog({ request, api, balance, costs, projects, onClos
                 }}
               />
             </div>
-            <LookCountPicker value={looks} costs={costs} disabled={busy} onChange={setLooks} />
           </div>
         </div>
 
-        <footer className="cc-studio-create-foot">
-          {error && (
-            <PageNotice tone="error" onDismiss={() => setError(null)}>
-              {error}
-            </PageNotice>
-          )}
-          <div className="cc-studio-create-pay">
-            <p>{t("cc.studio.create.thenAnimate", { cost: costs.animate })}</p>
-            {canAfford ? (
-              <Button type="submit" disabled={busy}>
-                {busy ? t("cc.studio.create.submitting") : (
-                  <span className="cc-studio-priced">
-                    {t("cc.studio.create.submit")}
-                    <CreditCost amount={looksCost} />
-                  </span>
-                )}
-              </Button>
-            ) : (
-              <Button onClick={buyThenCreate}>{t("cc.credits.buy.shortTitle")}</Button>
-            )}
-          </div>
-        </footer>
+        <DrawLooksFooter
+          looks={looks}
+          costs={costs}
+          canAfford={canAfford}
+          busy={busy}
+          error={error}
+          onLooksChange={setLooks}
+          onDismissError={() => setError(null)}
+          onBuyCredits={buyThenCreate}
+        />
       </form>
     </AccessibleDialog>
   );

@@ -122,18 +122,17 @@ body.theme-dark .cc-outfit-add-shape {
   aspect-ratio: 144 / 156;
 }
 
+.cc-makeover-pet > img {
+  max-height: 150px;
+}
+
 .cc-makeover-stage .cc-makeover-pet:only-child {
   flex: 1;
-  min-height: 260px;
+  min-height: 220px;
 }
 
 .cc-makeover-stage .cc-makeover-pet:only-child .sprite-frame {
   height: min(78%, 260px) !important;
-}
-
-.cc-makeover-fields .cc-studio-field.is-tall,
-.cc-makeover-fields .cc-studio-field.is-tall textarea {
-  flex: 1;
 }
 
 /* Small helpers that fill in the text above them; big pictures would look like the only choices. */

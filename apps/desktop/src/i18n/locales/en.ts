@@ -613,6 +613,8 @@ export const en = {
   "cc.studio.price.refund": "Drawings that fail are refunded",
   "cc.studio.welcome.styles": "Pick a style you love",
   "cc.studio.inTheWorks": "In the works",
+  "cc.studio.create.intro": "Describe your pet in your own words. A photo helps, but you don't need one.",
+  "cc.studio.create.optional": "Optional",
   "cc.studio.create.either": "Add a photo, a description, or both.",
   "cc.studio.create.tooManyPhotos": "Only {max} photos fit. The rest were left out.",
   "cc.studio.create.thenAnimate": "Animating the look you pick costs {cost} more credits. Drawings that fail are refunded.",
