@@ -1172,6 +1172,29 @@ idle/appearance rules. The agent pet pool skips any pet that is already a visibl
 companion; explicit agent requests borrow the existing companion carrier instead of
 opening a second window for the same pet.
 
+#### Days together and usage badges
+
+`src/usage/` counts how the app is used and awards badges for it. `usage-badges-core.ts` holds the families,
+their goals and the counting; `usage-tracker.ts` looks around once a minute; `usage-service.ts` connects it to
+the pets and plugins. The counts live in `usage.json` in the v5 data folder and never leave the computer.
+
+| Family | Counts |
+|---|---|
+| `together` | days one pet was visible while someone used the computer in the last five minutes; the pet with the most days decides |
+| `coworker` | days on which a local agent spoke or reacted through a pet |
+| `deep_work` | sessions in Focus Buddy's saved `history` |
+| `well_dressed` | different outfits worn on the desktop, per pet |
+| `well_watered` | days that reached the daily goal in Water Reminder's saved `state.dailyCounts` |
+
+- Counts are totals, not streaks: a break never takes anything away.
+- The two plugins keep only recent days, so the tracker remembers the last day it counted. Changing the shape of
+  those saved values means changing `usage-badges-core.ts` with it.
+- A new badge waits in `uncelebrated` until a pet can be seen; that pet then celebrates with a bubble. Several
+  steps of one family reached at once are celebrated as one.
+- The pet's page shows its days together. Usage badges are private: a badge reaches Studio only when its owner
+  shows it on their profile (`openpets:usage-badge-show`), and hiding it removes it there.
+- Nothing is counted during a capture session.
+
 ### Plugin subsystem
 
 A large, self-contained subsystem (`plugin-*.ts`) covering manifests, state,

@@ -17,6 +17,7 @@ import { MarketplacePluginCard } from "../components/MarketplacePluginCard.js";
 import { Button } from "../components/ui/Button.js";
 import { useEscapeBack } from "../hooks/useEscapeBack.js";
 import { useLatestRequest } from "../hooks/useLatestRequest.js";
+import { useUsageProgress } from "../hooks/useUsageProgress.js";
 import { useI18n } from "../i18n.js";
 import { formatCompactCount } from "../pets/pet-browser-helpers.js";
 import { LoadFailed, PageTabs, type PageTab } from "../shell/page-kit.js";
@@ -132,6 +133,10 @@ export function CreatorProfileView({
   const [loading, setLoading] = useState(true);
   const [loadingMoments, setLoadingMoments] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const usage = useUsageProgress(api, profile?.mine === true);
+  const [busyBadgeId, setBusyBadgeId] = useState<string | null>(null);
+  const [badgeError, setBadgeError] = useState<string | null>(null);
+  useErrorToast(active ? badgeError : null);
 
   const profileRequests = useLatestRequest();
   const momentsRequests = useLatestRequest();
@@ -163,6 +168,23 @@ export function CreatorProfileView({
   useErrorToast(active && profile ? error : null, {
     action: { label: t("common.retry"), onClick: () => void loadProfile(username) },
   });
+
+  async function handleShowBadge(badgeId: string, shown: boolean): Promise<void> {
+    setBusyBadgeId(badgeId);
+    setBadgeError(null);
+    try {
+      const result = await api.showUsageBadge(badgeId, shown);
+      if (result.ok) {
+        await loadProfile(username);
+      } else {
+        setBadgeError(result.message);
+      }
+    } catch (cause) {
+      setBadgeError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setBusyBadgeId(null);
+    }
+  }
 
   const loadMoments = useCallback(async (targetUsername: string, before?: number) => {
     if (!api.getCreatorMoments) return;
@@ -241,7 +263,7 @@ export function CreatorProfileView({
   if (plugins.length > 0) {
     tabs.push({ id: "plugins", label: t("cc.nav.plugins"), count: plugins.length });
   }
-  tabs.push({ id: "trophies", label: t("cc.feed.profile.tabTrophies"), count: trophyCountOf(profile) });
+  tabs.push({ id: "trophies", label: t("cc.feed.profile.tabTrophies"), count: trophyCountOf(profile, usage) });
 
   const petGoal = PET_GOALS.find((goal) => goal > profile.counts.pets);
 
@@ -351,7 +373,7 @@ export function CreatorProfileView({
       )}
 
       {activeTab === "trophies" && (
-        <ProfileTrophiesTab profile={profile} onOpenChallenge={onOpenChallenge} onBadgeAction={onBadgeAction} />
+        <ProfileTrophiesTab profile={profile} usage={usage} busyBadgeId={busyBadgeId} onShowBadge={(badgeId, shown) => void handleShowBadge(badgeId, shown)} onOpenChallenge={onOpenChallenge} onBadgeAction={onBadgeAction} />
       )}
     </div>
   );

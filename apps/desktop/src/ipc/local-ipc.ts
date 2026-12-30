@@ -28,6 +28,7 @@ import { handleLocalIpcSocket } from "./local-ipc-transport.js";
 import { createLocalIpcConfinementCoordinator, type LocalIpcConfinementCoordinator } from "./local-ipc-confinement.js";
 import { getPluginService } from "../plugins/plugin-service.js";
 import { notifyPluginRecordsRefresh } from "../shared/shell-ui-port.js";
+import { noteUsageAgentActivity } from "../usage/usage-service.js";
 
 let ipcServer: net.Server | null = null;
 let ipcDiscovery: OpenPetsDiscoveryFile | null = null;
@@ -120,7 +121,10 @@ const handleRawRequest = createLocalIpcRequestHandler({
   applyExternalPetShowMedia,
   requestClaudePermission: presentClaudePermissionPrompt,
   broadcastLanPetActivity,
-  recordOpenPetsActivity,
+  recordOpenPetsActivity: (activity) => {
+    recordOpenPetsActivity(activity);
+    noteUsageAgentActivity();
+  },
   management: createLocalIpcManagementHandlers(),
   pluginDev: {
     listPlugins: async () => {

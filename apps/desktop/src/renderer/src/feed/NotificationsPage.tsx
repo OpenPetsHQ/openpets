@@ -29,9 +29,10 @@ import { IllustratedEmpty, LoadFailed, PageHeader, type PageTab, PageTabs } from
 import { useErrorToast } from "../shell/toasts.js";
 import { resolveChallengeArt } from "./challenge-art.js";
 import { creatorBadgeArt } from "./creator-badges.js";
+import { BOARD_LOOKS } from "./leaderboard-boards.js";
 import { FeedCommentsDialog } from "./FeedCommentsDialog.js";
 import { NextPage } from "./NextPage.js";
-import { describeNotification, type NotificationTarget, type NotificationView } from "./notification-view.js";
+import { describeNotification, notificationBoard, type NotificationTarget, type NotificationView } from "./notification-view.js";
 import { formatTimeAgo, formatTimeLeft, useMinuteClock } from "./time-left.js";
 import type { CommunityAttention, CommunityEvents } from "./use-community-attention.js";
 import { useNotifications } from "./use-notifications.js";
@@ -61,6 +62,7 @@ const KIND_LOOKS: Readonly<Record<string, KindLook>> = {
   remix: { icon: IconArrowsShuffle, tone: "people" },
   playdate: { icon: IconPawFilled, tone: "people" },
   challenge_won: { icon: IconTrophy, tone: "prize" },
+  leaderboard_place: { icon: IconTrophy, tone: "prize" },
   badge: { icon: IconAward, tone: "prize" },
   pet_choice: { icon: IconPawFilled, tone: "prize" },
   photo_pet_ready: { icon: IconPawFilled, tone: "prize" },
@@ -393,10 +395,16 @@ function NotificationPicture({ item, fromPerson }: {
       </span>
     );
   }
-  if (item.kind === "badge" && typeof item.data.badge === "string") {
+  const board = notificationBoard(item);
+  const prizeUrl = board
+    ? BOARD_LOOKS[board].trophyUrl
+    : item.kind === "badge" && typeof item.data.badge === "string"
+      ? creatorBadgeArt(item.data.badge)
+      : null;
+  if (prizeUrl) {
     return (
       <span className="cc-notif-picture is-badge" aria-hidden="true">
-        <img src={creatorBadgeArt(item.data.badge)} alt="" />
+        <img src={prizeUrl} alt="" />
       </span>
     );
   }

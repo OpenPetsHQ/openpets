@@ -208,6 +208,7 @@ Body presentation is coordinated across three clear owners:
    6. Active one-pass `idle` variation (returns to base `idle` after one pass).
    7. Winning semantic context (`semanticState` → `bindings.states[state]`, or legacy coding reaction context → `idle` fallback), alternating with breathing as described in *Held Poses*.
    - **End of a turn:** agents announce how a turn ended (`success`, `error`, `celebrating`) and never `idle`, so `companion-presentation-bridge.ts` returns the reaction context to `idle` before that closing reaction plays.
+   - **Usage badges:** when a pet earns one, `src/usage/usage-service.ts` shows a speech bubble with the `celebrating` reaction on that pet, or on the main pet when no single pet earned it. A "Together" badge adds a burst of hearts.
    - **Wake-up rule:** Leaving `semantic:resting` for `idle` plays the resting animation's `outro` once when available; direct gestures and incoming actions preempt it immediately.
 
 ---

@@ -94,6 +94,7 @@ import { setPetWardrobeChangeHandler } from "../pets/pet-wardrobe.js";
 import { refreshPetWindowsForPetId } from "../pets/pet-window-refresh.js";
 import { startCompanionRuntime } from "../pets/companion-runtime.js";
 import { createPetAutoSleep, type PetAutoSleep } from "../pets/pet-auto-sleep.js";
+import { startUsageService } from "../usage/usage-service.js";
 import { registerDefaultPetChatVoicePort, registerDesktopHostPorts } from "./main-host-ports.js";
 import { startDesktopUpdateServices } from "./main-update-wiring.js";
 import {
@@ -129,6 +130,7 @@ const petInstallLinkMaxZipBytes = 25 * 1024 * 1024;
 let petDisplayCoordinator: PetDisplayCoordinator<Display> | null = null;
 let stopCompanionRuntime: (() => void) | null = null;
 let petAutoSleep: PetAutoSleep | null = null;
+let stopUsageService: (() => void) | null = null;
 let stopCompanionAssistantSelection: (() => void) | null = null;
 let stopFullscreenUiRefresh: (() => void) | null = null;
 let stopDeferredPetRefreshListeners: (() => void) | null = null;
@@ -256,6 +258,8 @@ if (!gotSingleInstanceLock) {
       stopCompanionAssistantSelection = null;
       void petAutoSleep?.stop();
       petAutoSleep = null;
+      stopUsageService?.();
+      stopUsageService = null;
       stopCompanionRuntime?.();
       stopCompanionRuntime = null;
       powerMonitorScope.dispose();
@@ -623,6 +627,13 @@ if (!gotSingleInstanceLock) {
         log: (message, fields) => info("pet.activities", message, fields),
       });
       petAutoSleep.start();
+      // A capture profile has nobody to count days with either.
+      stopUsageService = startUsageService({
+        rootPath: getV5DomainRootPath(),
+        getIdleSeconds: () => powerMonitor.getSystemIdleTime(),
+        readPluginValue: (pluginId, key) => pluginService.readStoredValue(pluginId, key),
+        readPluginConfig: (pluginId) => pluginService.stateStore.getRecord(pluginId)?.config ?? {},
+      });
     }
     startLanController();
     try {

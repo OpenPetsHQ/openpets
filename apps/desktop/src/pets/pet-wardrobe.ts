@@ -111,6 +111,12 @@ function watchShownOutfit(petId: string, wardrobe: WardrobeDefinition, outfitId:
   armScheduleTimer();
 }
 
+/** The outfit a pet on screen wears right now, or null for its normal look. */
+export function getWornOutfitId(petId: string): string | null {
+  const outfitId = wornOutfits.get(petId)?.outfitId;
+  return outfitId && outfitId !== defaultOutfitId ? outfitId : null;
+}
+
 function armScheduleTimer(): void {
   if (scheduleTimer) return;
   // Schedules have minute resolution; wake just after each minute boundary.

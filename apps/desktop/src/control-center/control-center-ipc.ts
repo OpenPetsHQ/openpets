@@ -118,6 +118,8 @@ import {
 } from "./control-center-settings-ipc.js";
 import { installControlCenterCreatorsIpcHandlers } from "./control-center-creators-ipc.js";
 import { installControlCenterSupportIpcHandlers } from "./control-center-support-ipc.js";
+import { getUsageProgress } from "../usage/usage-service.js";
+import { installControlCenterUsageIpcHandlers } from "./control-center-usage-ipc.js";
 import { installControlCenterTeamsIpcHandlers } from "./control-center-teams-ipc.js";
 import { installControlCenterUpdatesIpcHandlers } from "./control-center-updates-ipc.js";
 import { installControlCenterVoiceDevicesIpcHandlers } from "./control-center-voice-devices-ipc.js";
@@ -789,6 +791,14 @@ export function installInternalUiHandlers(): void {
       debug: (message, fields) => debug("ui", message, fields),
       warn: (message, fields) => warn("ui", message, fields),
     },
+  });
+
+  installControlCenterUsageIpcHandlers({
+    registerHandle,
+    sessionStore: studioSessionStore,
+    client: studioClient,
+    getProgress: getUsageProgress,
+    logger: { warn: (message, fields) => warn("usage", message, fields) },
   });
 
   controlCenterStudioIpc = installControlCenterStudioIpcHandlers({

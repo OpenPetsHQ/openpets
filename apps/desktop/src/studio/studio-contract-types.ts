@@ -384,6 +384,7 @@ export interface StudioCreatorProfile {
   readonly badgeProgress: Readonly<Record<string, number>>;
   readonly keepsakes: StudioCreatorKeepsakes;
   readonly challengeWins: readonly StudioCreatorChallengeWin[];
+  readonly leaderboardWins: readonly StudioLeaderboardWins[];
   readonly challengeEntries: readonly StudioCreatorChallengeEntry[];
   readonly joinedAt: number;
   readonly counts: {
@@ -393,36 +394,56 @@ export interface StudioCreatorProfile {
   readonly pets: readonly FeedCommunityPet[];
 }
 
-export type StudioMakerPeriod = "week" | "all";
+export const STUDIO_LEADERBOARD_IDS = ["makers", "loved", "collectors"] as const;
 
-export interface StudioMakerPet {
+/** Downloads of someone's pets, people who gave them a heart, and badges earned. */
+export type StudioLeaderboardId = (typeof STUDIO_LEADERBOARD_IDS)[number];
+export type StudioLeaderboardPeriod = "week" | "all";
+
+export interface StudioLeaderboardPet {
   readonly id: string;
   readonly name: string;
   readonly atlasUrl: string | null;
   readonly poseUrl: string | null;
 }
 
-/** One pet maker on the leaderboard. Downloads count in the chosen period and decide the rank. */
-export interface StudioMaker {
+/** One of the first three of last week. */
+export interface StudioLeaderboardWinner {
   readonly username: string;
   readonly name: string;
   readonly avatarUrl: string | null;
   readonly rank: number;
-  /** Places won since the seven days before; 0 when there are none. */
-  readonly climbed: number;
-  readonly downloads: number;
-  readonly hearts: number;
-  /** Their most downloaded pets, the best first. */
-  readonly pets: readonly StudioMakerPet[];
+  /** What the board counts, in the chosen period. It decides the rank. */
+  readonly score: number;
 }
 
-export interface StudioMakersBoard {
-  readonly period: StudioMakerPeriod;
-  readonly makers: readonly StudioMaker[];
-  /** The viewer's own place, also when it is further down than `makers` goes. */
-  readonly me: StudioMaker | null;
-  /** Downloads that are missing to the place above; null without a place, or in the first. */
+export interface StudioLeaderboardPlace extends StudioLeaderboardWinner {
+  /** Places won since the week before; 0 when there are none. */
+  readonly climbed: number;
+  /** Their shared pets, first those that brought them here. */
+  readonly pets: readonly StudioLeaderboardPet[];
+  /** Their newest badges, on the collectors' board only. */
+  readonly badgeIds: readonly string[];
+}
+
+export interface StudioLeaderboard {
+  readonly board: StudioLeaderboardId;
+  readonly period: StudioLeaderboardPeriod;
+  /** When this week's first three win. */
+  readonly weekEndsAt: number;
+  readonly places: readonly StudioLeaderboardPlace[];
+  /** The viewer's own place, also when it is further down than `places` goes. */
+  readonly me: StudioLeaderboardPlace | null;
+  /** What is missing to the place above; null without a place, or in the first. */
   readonly toNext: number | null;
+  readonly lastWinners: readonly StudioLeaderboardWinner[];
+}
+
+/** The weeks someone finished among the first three of a board. */
+export interface StudioLeaderboardWins {
+  readonly board: StudioLeaderboardId;
+  readonly best: number;
+  readonly times: number;
 }
 
 export interface StudioCreatorMomentsPage {

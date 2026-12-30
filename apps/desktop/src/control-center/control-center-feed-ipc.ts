@@ -28,6 +28,7 @@ import {
   STUDIO_ROUND_ID_PATTERN,
   STUDIO_SAFE_ID_PATTERN,
   STUDIO_USERNAME_PATTERN,
+  isLeaderboardId,
   type FeedMoment,
   type StudioAccountSummary,
   type StudioAuthProviders,
@@ -495,9 +496,10 @@ export function installControlCenterFeedIpcHandlers({
     return logFailure("creator-moments-get", await client.getCreatorMoments(username, { token: sessionStore.getToken(), before }));
   });
 
-  registerHandle("openpets:feed-makers-get", async (_event, rawPeriod: unknown) => {
+  registerHandle("openpets:feed-leaderboard-get", async (_event, rawBoard: unknown, rawPeriod: unknown) => {
+    const board = isLeaderboardId(rawBoard) ? rawBoard : "makers";
     const period = rawPeriod === "all" ? "all" : "week";
-    return logFailure("makers-get", await client.getMakersBoard(period, sessionStore.getToken()));
+    return logFailure("leaderboard-get", await client.getLeaderboard(board, period, sessionStore.getToken()));
   });
 
   registerHandle("openpets:studio-profile-update", async (_event, rawInput: unknown) => {

@@ -6,7 +6,7 @@ import {
   parseChallengeDetail,
   parseChallengesSnapshot,
   parseCreatorProfile,
-  parseMakersBoard,
+  parseLeaderboard,
   parseFeedPage,
   parseNotificationsPage,
   parsePetChoiceSnapshot,
@@ -390,22 +390,26 @@ assert.deepEqual(profile.badgeProgress, { pets: 2 });
 assert.equal(profile.keepsakes.voteCount, 1);
 assert.equal(profile.challengeWins[0]?.slug, "v5-launch");
 
-const board = parseMakersBoard(
+const leaderboard = parseLeaderboard(
   {
+    board: "loved",
     period: "all",
-    makers: [
-      { username: "mira", rank: 1, downloads: 9, pets: [{ id: "p1", name: "Pip", posePath: "/api/community/p1/pose.webp" }] },
+    weekEndsAt: 1700000000,
+    places: [
+      { username: "mira", rank: 1, score: 9, pets: [{ id: "p1", name: "Pip", posePath: "/api/community/p1/pose.webp" }] },
       { username: "", rank: 2 },
     ],
-    me: { username: "tom", rank: 71, downloads: 1, toNext: 3 },
+    me: { username: "tom", rank: 71, score: 1, toNext: 3 },
+    lastWinners: [{ username: "ann", rank: 1, score: 4 }, null],
   },
   ORIGIN,
 );
-assert.deepEqual(board.makers.map((maker) => maker.username), ["mira"]);
-assert.equal(board.makers[0]?.pets[0]?.poseUrl, "https://studio-api.openpets.dev/api/community/p1/pose.webp");
+assert.deepEqual(leaderboard.places.map((place) => place.username), ["mira"]);
+assert.equal(leaderboard.places[0]?.pets[0]?.poseUrl, "https://studio-api.openpets.dev/api/community/p1/pose.webp");
 // The viewer keeps their place when it is further down than the list goes.
-assert.equal(board.me?.rank, 71);
-assert.equal(board.toNext, 3);
+assert.equal(leaderboard.me?.rank, 71);
+assert.equal(leaderboard.toNext, 3);
+assert.deepEqual(leaderboard.lastWinners.map((winner) => winner.name), ["ann"]);
 
 const notes = parseNotificationsPage(
   {

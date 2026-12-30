@@ -10,6 +10,7 @@ import { formatCompactCount } from "../pets/pet-browser-helpers.js";
 import { Select } from "../shell/page-kit.js";
 import { resolveChallengeArt } from "./challenge-art.js";
 import { describeCreatorBadge } from "./creator-badges.js";
+import { BOARD_LOOKS } from "./leaderboard-boards.js";
 import { PetLink, type PetLinkTarget } from "./PetLink.js";
 import {
   CompanionArt,
@@ -99,12 +100,28 @@ export function ProfileHeader({
   const displayName = profile.displayName || profile.name || profile.username;
   const joined = formatMonth(profile.joinedAt, locale);
   const newestBadges = [...profile.badges].sort((a, b) => b.earnedAt - a.earnedAt);
+  const boardTrophies = profile.leaderboardWins.slice(0, COVER_TROPHY_COUNT);
   const hiddenBadgeCount = newestBadges.length - HEADER_BADGE_COUNT;
 
   return (
     <section className="cc-profile-hero">
       <ProfileCover imageUrl={safeStudioMediaUrl(profile.coverUrl ?? undefined)}>
-        {profile.challengeWins.slice(0, COVER_TROPHY_COUNT).map((win) => (
+        {boardTrophies.map(({ board, best }) => {
+          const title = `${t(BOARD_LOOKS[board].nameKey)} · #${best}`;
+          return (
+            <button
+              key={board}
+              type="button"
+              className="cc-profile-stand-trophy"
+              aria-label={title}
+              title={title}
+              onClick={onOpenTrophies}
+            >
+              <img src={BOARD_LOOKS[board].trophyUrl} alt="" />
+            </button>
+          );
+        })}
+        {profile.challengeWins.slice(0, COVER_TROPHY_COUNT - boardTrophies.length).map((win) => (
           <button
             key={win.slug}
             type="button"

@@ -36,7 +36,7 @@ import {
   parseChallengeEntry,
   parseChallengesSnapshot,
   parseCreatorMomentsPage,
-  parseMakersBoard,
+  parseLeaderboard,
   parseCreatorProfile,
   parseFeedMoment,
   parseFeedPage,
@@ -71,8 +71,9 @@ import {
   type StudioCommentThread,
   type StudioCommunityPetsPage,
   type StudioCreatorMomentsPage,
-  type StudioMakerPeriod,
-  type StudioMakersBoard,
+  type StudioLeaderboard,
+  type StudioLeaderboardId,
+  type StudioLeaderboardPeriod,
   type StudioCreatorProfile,
   type StudioEmailStartResult,
   type StudioErrorKind,
@@ -192,7 +193,11 @@ export interface StudioClient {
     username: string,
     options?: { readonly token?: string | null; readonly before?: number },
   ): Promise<StudioResult<StudioCreatorMomentsPage>>;
-  getMakersBoard(period: StudioMakerPeriod, token?: string | null): Promise<StudioResult<StudioMakersBoard>>;
+  getLeaderboard(
+    board: StudioLeaderboardId,
+    period: StudioLeaderboardPeriod,
+    token?: string | null,
+  ): Promise<StudioResult<StudioLeaderboard>>;
   updateProfilePreferences(
     token: string,
     input: StudioProfilePreferencesInput,
@@ -224,6 +229,9 @@ export interface StudioClient {
   getSupportConversation(token: string): Promise<StudioResult<SupportConversation>>;
   sendSupportMessage(token: string, body: string): Promise<StudioResult<SupportConversation>>;
   markSupportRead(token: string): Promise<StudioResult<number>>;
+
+  /** Puts a badge the app counted itself on the user's profile, or takes it off again. */
+  setUsageBadgeShown(token: string, badgeId: string, shown: boolean): Promise<StudioResult<{ readonly shown: boolean }>>;
 
   setHeart(token: string, kind: StudioHeartTargetKind, id: string, on: boolean): Promise<StudioResult<StudioHeartResult>>;
   getComments(kind: StudioCommentTargetKind, id: string, token?: string | null): Promise<StudioResult<StudioCommentThread>>;
@@ -677,12 +685,12 @@ export function createStudioClient(options: {
       });
     },
 
-    getMakersBoard(period, token = null) {
+    getLeaderboard(board, period, token = null) {
       return executeRequest({
         method: "GET",
-        path: `/api/makers?period=${period}`,
+        path: `/api/leaderboards/${board}?period=${period}`,
         token,
-        parse: (raw, origin) => parseMakersBoard(raw, origin),
+        parse: (raw, origin) => parseLeaderboard(raw, origin),
       });
     },
 
@@ -789,6 +797,16 @@ export function createStudioClient(options: {
         token,
         jsonBody: {},
         parse: (raw) => parseUnreadNotificationCount(raw),
+      });
+    },
+
+    setUsageBadgeShown(token, badgeId, shown) {
+      return executeRequest({
+        method: "PUT",
+        path: `/api/me/usage-badges/${encodeURIComponent(badgeId)}`,
+        token,
+        jsonBody: { on: shown },
+        parse: () => ({ shown }),
       });
     },
 

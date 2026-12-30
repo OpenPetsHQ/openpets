@@ -330,7 +330,20 @@
 }
 
 .cc-earned-tile small {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   color: var(--cc-muted);
+  font-size: 12px;
+}
+
+.cc-earned-tile small svg {
+  inline-size: 12px;
+  block-size: 12px;
+}
+
+.cc-earned-tile .cc-link-button {
+  margin-block-start: 4px;
   font-size: 12px;
 }
 

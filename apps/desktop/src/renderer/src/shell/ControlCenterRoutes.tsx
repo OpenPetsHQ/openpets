@@ -447,6 +447,7 @@ export function ControlCenterRoutes(options: {
         onRemixPet={openPetsToRemix}
         onOpenStudio={() => router.navigateToRoute("studio")}
         onMakePlugin={() => router.openPluginsDeepLink({ tab: "build" })}
+        onOpenPage={router.navigateToRoute}
         onTookPart={() => void attention.refresh()}
         onOpenCreators={() => router.openCreators(feedReturnTarget)}
         onOpenFeedbackPets={() => {

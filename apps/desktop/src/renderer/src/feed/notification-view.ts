@@ -1,5 +1,11 @@
-import type { StudioCommentTargetKind, StudioNotification } from "../../../studio/studio-contract.js";
+import {
+  isLeaderboardId,
+  type StudioCommentTargetKind,
+  type StudioLeaderboardId,
+  type StudioNotification,
+} from "../../../studio/studio-contract.js";
 import { describeCreatorBadge } from "./creator-badges.js";
+import { BOARD_LOOKS } from "./leaderboard-boards.js";
 
 type Translate = (key: string, vars?: Record<string, string | number>) => string;
 
@@ -89,6 +95,12 @@ function badgeLabel(item: StudioNotification, t: Translate): string {
   return dataText(item, "label") || (badgeId ? describeCreatorBadge(badgeId, t).label : "");
 }
 
+/** The board a finished week was won on. */
+export function notificationBoard(item: StudioNotification): StudioLeaderboardId | null {
+  const { board } = item.data;
+  return item.kind === "leaderboard_place" && isLeaderboardId(board) ? board : null;
+}
+
 /** Turns one Studio notification into what it says and where it leads. */
 export function describeNotification(
   item: StudioNotification,
@@ -99,6 +111,9 @@ export function describeNotification(
     ? item.actor.name || `@${item.actor.username}`
     : t("cc.feed.notifications.someone");
   const petName = item.pet?.name ?? t("cc.feed.notifications.yourPet");
+  const ownTrophies: NotificationTarget | null = viewerUsername
+    ? { type: "creator", username: viewerUsername, tab: "trophies" }
+    : null;
   const pluginName = item.plugin?.name ?? t("cc.feed.notifications.yourPlugin");
 
   const fromPerson = (
@@ -164,7 +179,7 @@ export function describeNotification(
         badge
           ? t("cc.feed.notifications.badgeEarnedNamed", { badge })
           : t("cc.feed.notifications.badgeEarned"),
-        viewerUsername ? { type: "creator", username: viewerUsername, tab: "trophies" } : null,
+        ownTrophies,
       );
     }
     case "reward":
@@ -179,6 +194,14 @@ export function describeNotification(
         challengeTarget(item),
         dataText(item, "winnerNote"),
       );
+    case "leaderboard_place": {
+      const board = notificationBoard(item);
+      const name = board ? t(BOARD_LOOKS[board].nameKey) : t("cc.feed.tab.leaderboard");
+      return fromOpenPets(
+        t("cc.feed.notifications.leaderboardPlace", { rank: Number(item.data.rank), board: name }),
+        ownTrophies,
+      );
+    }
     case "pet_choice":
       return fromOpenPets(
         t("cc.feed.notifications.prizeReady"),

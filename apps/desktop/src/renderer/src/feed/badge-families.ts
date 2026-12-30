@@ -1,3 +1,5 @@
+import { usageBadgeFamilies, type UsageFamilyId } from "../../../usage/usage-badges-core.js";
+
 /** Where a badge's button leads, to do more of what it counts. */
 export type BadgeAction =
   | "create-pet"
@@ -8,7 +10,11 @@ export type BadgeAction =
   | "open-feed"
   | "pet-vote"
   | "challenges"
-  | "share-profile";
+  | "share-profile"
+  | "leaderboard"
+  | "my-pets"
+  | "agents"
+  | "plugins";
 
 export interface BadgeStep {
   readonly id: string;
@@ -19,9 +25,17 @@ export interface BadgeStep {
 export interface BadgeFamily {
   readonly id: string;
   readonly steps: readonly BadgeStep[];
-  /** Null when only time brings it closer. */
+  /** Null when time or other badges bring it closer. */
   readonly action: BadgeAction | null;
 }
+
+const USAGE_ACTIONS: Readonly<Record<UsageFamilyId, BadgeAction>> = {
+  together: "my-pets",
+  coworker: "agents",
+  deep_work: "plugins",
+  well_dressed: "my-pets",
+  well_watered: "plugins",
+};
 
 function family(id: string, action: BadgeAction | null, steps: Readonly<Record<string, number>>): BadgeFamily {
   return { id, action, steps: Object.entries(steps).map(([badgeId, goal]) => ({ id: badgeId, goal })) };
@@ -45,6 +59,17 @@ export const BADGE_FAMILIES: readonly BadgeFamily[] = [
   family("remixed", "share-profile", { remixed: 1, remixed_10: 10 }),
   family("wins", "challenges", { challenge_winner: 1, wins_3: 3 }),
   family("plugins", "make-plugin", { plugins_1: 1, plugins_3: 3 }),
+  family("downloads", "share-profile", { downloads_25: 25, downloads_100: 100, downloads_500: 500 }),
+  family("hearts_given", "open-feed", { hearts_given_10: 10, hearts_given_50: 50 }),
+  family("loved_posts", "post", { post_hearts_10: 10 }),
+  family("styles", "create-pet", { styles_3: 3 }),
+  family("top_makers", "leaderboard", { makers_top3: 1 }),
+  family("top_loved", "leaderboard", { loved_top3: 1 }),
+  family("top_collectors", "leaderboard", { collectors_top3: 1 }),
+  family("week_wins", "leaderboard", { week_first: 1 }),
+  family("podiums", "leaderboard", { podium_4: 4 }),
+  family("collection", null, { collector_10: 10, collector_25: 25 }),
+  ...usageBadgeFamilies.map(({ id, steps }) => ({ id, steps, action: USAGE_ACTIONS[id] })),
   family("days", null, { year_1: 365 }),
 ];
 

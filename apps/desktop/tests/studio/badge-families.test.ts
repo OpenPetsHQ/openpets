@@ -15,12 +15,12 @@ test("each family offers the badge after the highest one earned", () => {
   assert.equal(goalOf(["votes_1", "votes_4", "votes_12"], { votes: 40 }, "votes"), undefined);
 });
 
-test("the closest badge comes first", () => {
+test("the closest badge comes first, but waiting is never the first goal", () => {
   const goals = nextBadgeGoals(new Set(["first_share"]), { pets: 1, hearts: 9, comments: 0 });
   assert.deepEqual(goals.slice(0, 2).map((goal) => goal.badgeId), ["hearts_10", "pets_3"]);
 
   const newcomer = nextBadgeGoals(new Set(), { days: 300 });
-  assert.equal(newcomer.at(-1)?.badgeId, "year_1");
+  assert.notEqual(newcomer[0]?.badgeId, "year_1");
 });
 
 test("progress never passes its goal, and stays unknown when Studio did not send it", () => {

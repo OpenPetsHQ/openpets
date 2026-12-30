@@ -13,7 +13,7 @@ import type {
   StudioChallengeSummary,
   StudioCommentTargetKind,
   StudioCreatorProfile,
-  StudioMakerPeriod,
+  StudioLeaderboardId,
   StudioSessionSnapshot,
 } from "../../../studio/studio-contract.js";
 import type { ResolvedAnnouncement } from "../../../updates/announcements-contract.js";
@@ -33,6 +33,7 @@ import { FeedChallengesTab } from "./FeedChallengesTab.js";
 import { FeedCommentsDialog } from "./FeedCommentsDialog.js";
 import { FeedPetVoteTab } from "./FeedPetVoteTab.js";
 import { FeedStreamTab } from "./FeedStreamTab.js";
+import type { LeaderboardView } from "./leaderboard-boards.js";
 import { LeaderboardTab } from "./LeaderboardTab.js";
 import type { PetLinkTarget } from "./PetLink.js";
 import type { ComposerPetOption } from "./composer-pet-option.js";
@@ -58,6 +59,8 @@ export interface FeedDeepLink {
   readonly preTaggedPetId?: string;
   readonly seq: number;
 }
+
+const FIRST_LEADERBOARD_VIEW: LeaderboardView = { board: "makers", period: "week" };
 
 type CommunityTabId = "feed" | "challenges" | "pet-vote" | "leaderboard";
 
@@ -94,6 +97,7 @@ export function FeedPage({
   onRemixPet,
   onOpenStudio,
   onMakePlugin,
+  onOpenPage,
   onTookPart,
   onOpenCreators,
   onOpenFeedbackPets,
@@ -129,6 +133,7 @@ export function FeedPage({
   readonly onRemixPet: () => void;
   readonly onOpenStudio: () => void;
   readonly onMakePlugin: () => void;
+  readonly onOpenPage: (route: "pets" | "integrations" | "plugins") => void;
   /** The viewer posted, voted, commented or entered, which can earn a badge. */
   readonly onTookPart: () => void;
   readonly onOpenCreators: () => void;
@@ -146,7 +151,7 @@ export function FeedPage({
   const [activeCreatorUsername, setActiveCreatorUsername] = useState<string | null>(null);
   /** The link that asked for one tab of a profile; its number opens that tab again when asked twice. */
   const [creatorTabLink, setCreatorTabLink] = useState<{ readonly tab: "trophies"; readonly seq: number } | null>(null);
-  const [leaderboardPeriod, setLeaderboardPeriod] = useState<StudioMakerPeriod>("week");
+  const [leaderboardView, setLeaderboardView] = useState<LeaderboardView>(FIRST_LEADERBOARD_VIEW);
   const [refreshing, setRefreshing] = useState(false);
   const [composerOpen, setComposerOpen] = useState(false);
   const [composerPreTaggedPetId, setComposerPreTaggedPetId] = useState<string | null>(null);
@@ -313,7 +318,7 @@ export function FeedPage({
   }
 
   const handleSelectTab = useCallback((nextTab: CommunityTabId) => {
-    setLeaderboardPeriod("week");
+    setLeaderboardView(FIRST_LEADERBOARD_VIEW);
     setTab(nextTab);
     setActiveChallengeSlug(null);
     setActiveCreatorUsername(null);
@@ -322,7 +327,7 @@ export function FeedPage({
   /** The rank on a profile is the all-time one, so the board opens on the same order. */
   function openAllTimeLeaderboard(): void {
     handleSelectTab("leaderboard");
-    setLeaderboardPeriod("all");
+    setLeaderboardView({ board: "makers", period: "all" });
   }
 
   const handleEnterChallenge = useCallback((challenge: StudioChallengeSummary) => {
@@ -397,11 +402,41 @@ export function FeedPage({
       case "challenges":
         handleSelectTab("challenges");
         return;
+      case "leaderboard":
+        handleSelectTab("leaderboard");
+        return;
+      case "my-pets":
+        onOpenPage("pets");
+        return;
+      case "agents":
+        onOpenPage("integrations");
+        return;
+      case "plugins":
+        onOpenPage("plugins");
+        return;
       case "share-profile":
         if (activeCreatorUsername) {
           void feed.handleCopyShareLink({ kind: "creator", username: activeCreatorUsername });
         }
     }
+  }
+
+  function climbLeaderboard(board: StudioLeaderboardId): void {
+    if (board === "makers") {
+      onOpenStudio();
+      return;
+    }
+    if (board === "loved") {
+      handleOpenComposer();
+      return;
+    }
+    const username = studio.session?.user?.username;
+    if (!username) {
+      studio.openSignIn(t("cc.feed.auth.reasonBadges"));
+      return;
+    }
+    setCreatorTabLink({ tab: "trophies", seq: Date.now() });
+    setActiveCreatorUsername(username);
   }
 
   const handleProfileSaved = useCallback((nextSession: StudioSessionSnapshot, nextUsername: string) => {
@@ -565,13 +600,13 @@ export function FeedPage({
       ) : tab === "leaderboard" ? (
         <LeaderboardTab
           api={api}
-          initialPeriod={leaderboardPeriod}
+          initialView={leaderboardView}
           viewerUsername={studio.session?.user?.username ?? null}
           refreshSignal={subviewRefreshSignal}
           active={active}
           onOpenCreator={handleOpenCreator}
           onOpenPet={onOpenPet}
-          onSharePet={onOpenStudio}
+          onClimb={climbLeaderboard}
         />
       ) : (
         <FeedStreamTab

@@ -66,7 +66,9 @@ OpenPets desktop companion application. Tray-first Electron app providing animat
 ## Source Layout
 
 `apps/desktop/src/` is organized into domain subdirectories (names below omit the enclosing domain folder for brevity):
-`app/`, `shared/`, `state/`, `platform/`, `providers/`, `pets/`, `plugins/`, `voice/`, `assistant/`, `studio/`, `app-launcher/`, `ipc/`, `control-center/`, `integrations/`, `lan/`, `teams/`, `updates/`, `i18n/`, `preload/`, and `renderer/` (`0` flat feature `.ts` files in `src/`). Cross-domain imports are guarded by `scripts/check-architecture.mjs`.
+`app/`, `shared/`, `state/`, `platform/`, `providers/`, `pets/`, `plugins/`, `voice/`, `assistant/`, `studio/`, `usage/`, `app-launcher/`, `ipc/`, `control-center/`, `integrations/`, `lan/`, `teams/`, `updates/`, `i18n/`, `preload/`, and `renderer/` (`0` flat feature `.ts` files in `src/`). Cross-domain imports are guarded by `scripts/check-architecture.mjs`.
+
+`usage/` counts days with pets and other everyday use on this computer and awards the usage badges (`usage-badges-core.ts` pure counting, `usage-tracker.ts` minute check, `usage-service.ts` wiring; see `docs/desktop.md`).
 
 ## Key Files
 

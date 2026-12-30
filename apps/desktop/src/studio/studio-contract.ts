@@ -50,9 +50,13 @@ import {
   type StudioCreatorCompanion,
   type StudioCreatorKeepsakes,
   type StudioCreatorMomentsPage,
-  type StudioMaker,
-  type StudioMakerPet,
-  type StudioMakersBoard,
+  STUDIO_LEADERBOARD_IDS,
+  type StudioLeaderboard,
+  type StudioLeaderboardId,
+  type StudioLeaderboardPet,
+  type StudioLeaderboardPlace,
+  type StudioLeaderboardWinner,
+  type StudioLeaderboardWins,
   type StudioCreatorProfile,
   type StudioEmailStartResult,
   type StudioHeartResult,
@@ -1022,6 +1026,7 @@ export function parseCreatorProfile(raw: unknown, origin: string): StudioCreator
     badgeProgress,
     keepsakes,
     challengeWins,
+    leaderboardWins: asList(obj.leaderboardWins, parseLeaderboardWins),
     challengeEntries,
     joinedAt: asFiniteNumber(obj.joinedAt, 0),
     counts: {
@@ -1032,7 +1037,31 @@ export function parseCreatorProfile(raw: unknown, origin: string): StudioCreator
   };
 }
 
-function parseMakerPet(raw: unknown, origin: string): StudioMakerPet | null {
+/** Every item that can be read; the others are left out. */
+function asList<Item>(raw: unknown, parse: (item: unknown) => Item | null): readonly Item[] {
+  if (!Array.isArray(raw)) return [];
+  const items: Item[] = [];
+  for (const value of raw) {
+    const item = parse(value);
+    if (item !== null) items.push(item);
+  }
+  return items;
+}
+
+export function isLeaderboardId(value: unknown): value is StudioLeaderboardId {
+  return STUDIO_LEADERBOARD_IDS.some((id) => id === value);
+}
+
+function parseLeaderboardWins(raw: unknown): StudioLeaderboardWins | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const obj = raw as Record<string, unknown>;
+  const best = asInt(obj.best, 0);
+  const times = asInt(obj.times, 0);
+  if (!isLeaderboardId(obj.board) || best < 1 || times < 1) return null;
+  return { board: obj.board, best, times };
+}
+
+function parseLeaderboardPet(raw: unknown, origin: string): StudioLeaderboardPet | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const obj = raw as Record<string, unknown>;
   const id = asOptionalString(obj.id, 128);
@@ -1045,39 +1074,48 @@ function parseMakerPet(raw: unknown, origin: string): StudioMakerPet | null {
   };
 }
 
-function parseMaker(raw: unknown, origin: string): StudioMaker | null {
+function parseLeaderboardWinner(raw: unknown, origin: string): StudioLeaderboardWinner | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const obj = raw as Record<string, unknown>;
   const username = asOptionalString(obj.username, 64);
   const rank = asInt(obj.rank, 0);
   if (!username || rank < 1) return null;
-  const rawPets = Array.isArray(obj.pets) ? obj.pets : [];
   return {
     username,
     name: asOptionalString(obj.name, 120) ?? username,
     avatarUrl: resolveStudioMediaUrl(origin, obj.avatarPath),
     rank,
-    climbed: Math.max(0, asInt(obj.climbed, 0)),
-    downloads: Math.max(0, asInt(obj.downloads, 0)),
-    hearts: Math.max(0, asInt(obj.hearts, 0)),
-    pets: rawPets
-      .map((pet) => parseMakerPet(pet, origin))
-      .filter((pet): pet is StudioMakerPet => pet !== null),
+    score: Math.max(0, asInt(obj.score, 0)),
   };
 }
 
-export function parseMakersBoard(raw: unknown, origin: string): StudioMakersBoard {
-  const obj = asRecord(raw, "makers board");
-  const rawMakers = Array.isArray(obj.makers) ? obj.makers : [];
-  const me = parseMaker(obj.me, origin);
+function parseLeaderboardPlace(raw: unknown, origin: string): StudioLeaderboardPlace | null {
+  const winner = parseLeaderboardWinner(raw, origin);
+  if (!winner) return null;
+  const obj = raw as Record<string, unknown>;
+  return {
+    ...winner,
+    climbed: Math.max(0, asInt(obj.climbed, 0)),
+    pets: asList(obj.pets, (pet) => parseLeaderboardPet(pet, origin)),
+    badgeIds: asList(obj.badges, (badge) => asOptionalString(badge, 64)),
+  };
+}
+
+export function parseLeaderboard(raw: unknown, origin: string): StudioLeaderboard {
+  const obj = asRecord(raw, "leaderboard");
+  if (!isLeaderboardId(obj.board)) {
+    throw new Error("Unknown leaderboard");
+  }
+  const me = parseLeaderboardPlace(obj.me, origin);
   const toNext = me ? asInt((obj.me as Record<string, unknown>).toNext, 0) : 0;
   return {
+    board: obj.board,
     period: obj.period === "all" ? "all" : "week",
-    makers: rawMakers
-      .map((maker) => parseMaker(maker, origin))
-      .filter((maker): maker is StudioMaker => maker !== null),
+    weekEndsAt: asFiniteNumber(obj.weekEndsAt, 0),
+    places: asList(obj.places, (place) => parseLeaderboardPlace(place, origin)),
     me,
     toNext: toNext > 0 ? toNext : null,
+    lastWinners: asList(obj.lastWinners, (winner) => parseLeaderboardWinner(winner, origin)),
   };
 }
 

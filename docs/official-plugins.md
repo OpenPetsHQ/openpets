@@ -164,6 +164,9 @@ OpenPets plugins should feel like companion behaviors, not mini control panels.
   images, so they cannot follow the app theme: avoid `currentColor` and dark
   strokes that disappear on the dark theme.
 
+- The app reads two saved values for its usage badges: Focus Buddy's `history` and Water Reminder's
+  `state.dailyCounts` (see [Desktop app](/desktop)). Keep their keys and shape, or change `src/usage/` with them.
+
 ## Pet menu by state
 
 How the bundled plugins apply the [pet menu rules](/plugins#pet-menu-rules):

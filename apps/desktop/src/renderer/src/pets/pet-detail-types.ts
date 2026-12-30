@@ -83,6 +83,7 @@ export type PetDetailApi = Pick<
   | "setPetActivityEnabled"
   | "playPetActivity"
   | "getProviderProfiles"
+  | "getUsageProgress"
 > & {
   readonly updatePersonality: (
     companionId: string,

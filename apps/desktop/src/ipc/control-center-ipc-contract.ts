@@ -102,8 +102,9 @@ import type {
   StudioEmailStartResult,
   StudioHeartResult,
   StudioHeartTargetKind,
-  StudioMakerPeriod,
-  StudioMakersBoard,
+  StudioLeaderboard,
+  StudioLeaderboardId,
+  StudioLeaderboardPeriod,
   StudioNotificationsPage,
   StudioProfilePreferencesInput,
   StudioReportTargetKind,
@@ -169,6 +170,7 @@ import type {
   VoiceInputResolution,
   VoiceOutputResolution,
 } from "../voice/voice-device-resolver.js";
+import type { UsageProgress } from "../usage/usage-badges-core.js";
 
 // ---------------------------------------------------------------------------
 // Shared Control Center IPC wire types (zero Node or Electron imports)
@@ -1347,9 +1349,9 @@ export interface ControlCenterInvokeMap {
     readonly args: readonly [username: string, options?: { readonly before?: number }];
     readonly result: StudioResult<StudioCreatorMomentsPage>;
   };
-  "openpets:feed-makers-get": {
-    readonly args: readonly [period: StudioMakerPeriod];
-    readonly result: StudioResult<StudioMakersBoard>;
+  "openpets:feed-leaderboard-get": {
+    readonly args: readonly [board: StudioLeaderboardId, period: StudioLeaderboardPeriod];
+    readonly result: StudioResult<StudioLeaderboard>;
   };
   "openpets:studio-profile-update": {
     readonly args: readonly [input: StudioProfilePreferencesInput];
@@ -1394,6 +1396,14 @@ export interface ControlCenterInvokeMap {
   "openpets:support-read": {
     readonly args: readonly [];
     readonly result: StudioResult<number>;
+  };
+  "openpets:usage-get": {
+    readonly args: readonly [];
+    readonly result: UsageProgress | null;
+  };
+  "openpets:usage-badge-show": {
+    readonly args: readonly [badgeId: string, shown: boolean];
+    readonly result: StudioResult<{ readonly shown: boolean }>;
   };
   "openpets:feed-heart": {
     readonly args: readonly [
@@ -2107,7 +2117,7 @@ export interface ControlCenterApi {
   readonly postFeedChallengePhoto: InvokeMethod<"openpets:feed-challenge-photo">;
   readonly getCreatorProfile: InvokeMethod<"openpets:feed-creator-profile-get">;
   readonly getCreatorMoments: InvokeMethod<"openpets:feed-creator-moments-get">;
-  readonly getMakersBoard: InvokeMethod<"openpets:feed-makers-get">;
+  readonly getLeaderboard: InvokeMethod<"openpets:feed-leaderboard-get">;
   readonly updateStudioProfile: InvokeMethod<"openpets:studio-profile-update">;
   readonly uploadStudioCover: InvokeMethod<"openpets:studio-cover-upload">;
   readonly applyStudioCoverTemplate: InvokeMethod<"openpets:studio-cover-template">;
@@ -2119,6 +2129,8 @@ export interface ControlCenterApi {
   readonly getSupportConversation: InvokeMethod<"openpets:support-get">;
   readonly sendSupportMessage: InvokeMethod<"openpets:support-send">;
   readonly markSupportRead: InvokeMethod<"openpets:support-read">;
+  readonly getUsageProgress: InvokeMethod<"openpets:usage-get">;
+  readonly showUsageBadge: InvokeMethod<"openpets:usage-badge-show">;
   readonly heartFeedItem: InvokeMethod<"openpets:feed-heart">;
   readonly listFeedComments: InvokeMethod<"openpets:feed-comments-list">;
   readonly addFeedComment: InvokeMethod<"openpets:feed-comment-add">;

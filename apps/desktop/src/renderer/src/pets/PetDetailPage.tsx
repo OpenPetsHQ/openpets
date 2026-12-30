@@ -10,6 +10,7 @@ import { installedPetSpritesheetUrl } from "../pet-preview-state.js";
 import { ConfirmDialog } from "../components/ui/AccessibleDialog.js";
 import { useEscapeBack } from "../hooks/useEscapeBack.js";
 import { useLatestRequest } from "../hooks/useLatestRequest.js";
+import { useUsageProgress } from "../hooks/useUsageProgress.js";
 import { useI18n } from "../i18n.js";
 import { PageNotice } from "../shell/page-kit.js";
 import { useErrorToast } from "../shell/toasts.js";
@@ -129,6 +130,7 @@ export function PetDetailPage({
     ? describeUnlockProvenance(pet.unlockState?.provenance, pet.edition, locale, t)
     : null;
   const name = companion?.displayName ?? pet.displayName;
+  const usage = useUsageProgress(api, usable);
 
   const wardrobe = usePetWardrobe(usable ? pet.id : null, wardrobeApi);
   // The saved outfit until the wardrobe answers, so the pet never flashes its default clothes.
@@ -391,6 +393,7 @@ export function PetDetailPage({
           nameDraft={nameDraft}
           claimingTargetKey={claimingTargetKey}
           installProgress={installProgress}
+          daysTogether={usage?.petDays[pet.id] ?? 0}
           unlockHandlers={unlockHandlers}
           onNameDraftChange={setNameDraft}
           onStartRenaming={startRenaming}

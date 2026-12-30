@@ -19,6 +19,7 @@ export type LogScope =
   | "pet.install"
   | "pet.wardrobe"
   | "pet.activities"
+  | "usage"
   | "plugin"
   | "state"
   | "tray"

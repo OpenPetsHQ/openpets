@@ -6,6 +6,7 @@ import {
   IconCrown,
   IconDownload,
   IconGift,
+  IconCalendarHeart,
   IconHeart,
   IconHeartFilled,
   IconPaw,
@@ -42,6 +43,7 @@ export function PetDetailHeader({
   nameDraft,
   claimingTargetKey = null,
   installProgress,
+  daysTogether,
   unlockHandlers,
   onNameDraftChange,
   onStartRenaming,
@@ -67,6 +69,8 @@ export function PetDetailHeader({
   readonly nameDraft: string;
   readonly claimingTargetKey?: string | null;
   readonly installProgress?: PetInstallProgress | null;
+  /** Days this pet was on the desktop with the user; 0 leaves the line out. */
+  readonly daysTogether: number;
   readonly unlockHandlers?: MotionUnlockActionHandlers;
   readonly onNameDraftChange: (value: string) => void;
   readonly onStartRenaming: () => void;
@@ -164,6 +168,12 @@ export function PetDetailHeader({
             </span>
           )}
           <span className="cc-pet-meta-item"><PetFormatBadge isMotion={isMotion} /></span>
+          {companion && daysTogether > 0 && (
+            <span className="cc-pet-meta-item" title={t("cc.pet.togetherHint")}>
+              <IconCalendarHeart />
+              {t(daysTogether === 1 ? "cc.pet.togetherFirstDay" : "cc.pet.togetherDays", { count: daysTogether })}
+            </span>
+          )}
         </div>
       </div>
       <div className="cc-pet-head-actions">

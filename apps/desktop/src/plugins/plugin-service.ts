@@ -6,7 +6,7 @@ import { throttleRepeatedPluginFailures } from "./plugin-failure-throttle-core.j
 import type { PluginAssistantCapability, PluginAssistantCapabilityExecutionOutcome, PluginAssistantCapabilityHandle } from "./plugin-sdk-assistant.js";
 import type { PluginCommand, PluginHostCapabilities, PluginLogLevel } from "./plugin-sdk-bridge.js";
 import type { PluginOverview } from "./plugin-sdk-overview.js";
-import { JsonPluginStorageStore } from "./plugin-storage-store.js";
+import { JsonPluginStorageStore, type PluginStorageStore } from "./plugin-storage-store.js";
 import {
   recoverFailedBundledOverlaysAfterStart,
   revertDisabledBundledOverlay,
@@ -130,6 +130,7 @@ export class PluginService {
   readonly currentAppVersion: string;
   readonly #maxManifestBytes?: number;
   readonly #userDataPath?: string;
+  readonly #storageStore?: PluginStorageStore;
   readonly #applyFreshInstallDefaults: boolean;
   readonly #showOpenDialog?: PluginFolderDialog;
   readonly #showSoundOpenDialog?: PluginFolderDialog;
@@ -160,6 +161,9 @@ export class PluginService {
       join(options.userDataPath ?? "", "team-plugins"),
     ];
     this.#userDataPath = options.userDataPath;
+    this.#storageStore = options.userDataPath
+      ? new JsonPluginStorageStore(join(options.userDataPath, "plugin-storage"))
+      : undefined;
     this.#applyFreshInstallDefaults = options.applyFreshInstallDefaults !== false;
     this.#showOpenDialog = options.showOpenDialog;
     this.#showSoundOpenDialog = options.showSoundOpenDialog;
@@ -190,7 +194,7 @@ export class PluginService {
         maxManifestBytes: options.maxManifestBytes,
         currentAppVersion: this.currentAppVersion,
         jsHost: options.jsHost,
-        storageStore: options.userDataPath ? new JsonPluginStorageStore(join(options.userDataPath, "plugin-storage")) : undefined,
+        storageStore: this.#storageStore,
         logger: options.runtimeLogger && throttleRepeatedPluginFailures(options.runtimeLogger),
         capabilities: options.capabilities,
         onPluginRuntimeError: options.onPluginRuntimeError,
@@ -226,6 +230,11 @@ export class PluginService {
 
   async stop(): Promise<void> {
     await this.runtime.stop();
+  }
+
+  /** What an installed plugin saved under a key, for host features built on an official plugin's history. */
+  readStoredValue(pluginId: string, key: string): unknown {
+    return this.stateStore.getRecord(pluginId) ? this.#storageStore?.get(pluginId, key) : undefined;
   }
 
   getLocalSourcePaths(): string[] {
