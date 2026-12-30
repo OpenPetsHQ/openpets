@@ -137,7 +137,9 @@ or reset interfaces are baselined and contribute no delta until a consecutive
 sample exists. It is omitted until at least one valid interface delta exists
 and is reset after a command failure or a long sleep/wake gap. The optional
 `extendedMetricsSampledAt` and `extendedMetricsFresh` fields identify whether
-extended values come from a new host probe or an expired cache awaiting refresh.
+extended values are current. The host reuses a reading for 15 seconds and then
+waits for a new one, so the fields do not come and go between calls; the values
+are marked not fresh only when that new reading failed.
 They never expose process, application, file, interface, or device identity data.
 `OpenPetsPermission` in the SDK mirrors manifest validation so authors get
 autocomplete for exactly the capabilities they can request.

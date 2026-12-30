@@ -72,9 +72,9 @@ export function pluginHealth(plugin: SafePluginRecord): PluginHealth {
   return plugin.enabled ? "on" : "off";
 }
 
-/** A plugin can be switched on or off unless it failed to load or the catalog turned it off. */
+/** A plugin that failed can still be switched: off stops it, on tries again. Only the catalog can lock it. */
 export function pluginCanToggle(plugin: SafePluginRecord): boolean {
-  return !plugin.brokenReason && !plugin.catalogDisabled;
+  return !plugin.catalogDisabled;
 }
 
 export function permissionLabel(permission: PluginPermission, t: Translate): string {

@@ -79,23 +79,25 @@ export type PluginsPageApi = Pick<
 >;
 
 type PluginsTab = "installed" | "browse" | "build" | "permissions";
-type PluginGroupKey = "attention" | "active" | "off";
 type SelectedPlugin = {
   readonly id: string;
   readonly origin: "installed" | "browse";
 };
 
-function pluginGroupFor(plugin: SafePluginRecord): PluginGroupKey {
+function needsAttention(plugin: SafePluginRecord): boolean {
   const health = pluginHealth(plugin);
-  if (
+  return (
     health === "broken"
     || health === "catalogDisabled"
     || Boolean(plugin.lastReloadError)
     || Boolean(plugin.update?.pendingApproval)
-  ) {
-    return "attention";
-  }
-  return health === "on" ? "active" : "off";
+  );
+}
+
+/** Plugins with a problem come first, then by name. On or off never moves a row. */
+function compareInstalledPlugins(left: SafePluginRecord, right: SafePluginRecord): number {
+  const attentionOrder = Number(needsAttention(right)) - Number(needsAttention(left));
+  return attentionOrder || pluginName(left).localeCompare(pluginName(right));
 }
 
 export type PluginsDeepLink = {
@@ -129,7 +131,6 @@ export function PluginsPage({
   const [tab, setTab] = useState<PluginsTab>("installed");
   const [selected, setSelected] = useState<SelectedPlugin | null>(null);
   const [installedQuery, setInstalledQuery] = useState("");
-  const [pinnedGroups, setPinnedGroups] = useState<Readonly<Record<string, PluginGroupKey>>>({});
   const [uninstallTarget, setUninstallTarget] = useState<SafePluginRecord | null>(null);
   const [browseFilters, setBrowseFilters] = useState<MarketplaceBrowseFilters>({
     query: "",
@@ -199,19 +200,8 @@ export function PluginsPage({
 
   const plugins = useMemo(() => {
     const list = (snapshot?.plugins ?? []).filter((plugin) => plugin.source !== "team");
-    return [...list].sort((left, right) => pluginName(left).localeCompare(pluginName(right)));
+    return list.sort(compareInstalledPlugins);
   }, [snapshot]);
-
-  // Pin each plugin's group so toggling a row on/off never teleports it mid-interaction.
-  // Re-bucket cleanly on tab switches, search filter changes, or plugin additions/removals.
-  const pluginIdsKey = useMemo(() => plugins.map((plugin) => plugin.id).join("\0"), [plugins]);
-  useEffect(() => {
-    const next: Record<string, PluginGroupKey> = {};
-    for (const plugin of plugins) {
-      next[plugin.id] = pluginGroupFor(plugin);
-    }
-    setPinnedGroups(next);
-  }, [tab, installedQuery, pluginIdsKey]);
 
   const filteredPlugins = useMemo(() => {
     const q = installedQuery.trim().toLowerCase();
@@ -221,14 +211,9 @@ export function PluginsPage({
     ));
   }, [plugins, installedQuery, t]);
 
-  const groupOf = (plugin: SafePluginRecord): PluginGroupKey => pinnedGroups[plugin.id] ?? pluginGroupFor(plugin);
-  const attentionPlugins = filteredPlugins.filter((plugin) => groupOf(plugin) === "attention");
-  const activePlugins = filteredPlugins.filter((plugin) => groupOf(plugin) === "active");
-  const offPlugins = filteredPlugins.filter((plugin) => groupOf(plugin) === "off");
-
   const attentionCount = useMemo(
     () => plugins.filter((plugin) => (
-      pluginGroupFor(plugin) === "attention" || Boolean(plugin.update?.availableVersion)
+      needsAttention(plugin) || Boolean(plugin.update?.availableVersion)
     )).length,
     [plugins],
   );
@@ -384,23 +369,6 @@ export function PluginsPage({
     );
   }
 
-  const renderRows = (list: readonly SafePluginRecord[]) => (
-    <div className="cc-list">
-      {list.map((plugin) => (
-        <PluginRow
-          key={plugin.id}
-          plugin={plugin}
-          busy={!!busy}
-          onOpen={() => setSelected({ id: plugin.id, origin: "installed" })}
-          onToggle={(enabled) => setEnabled(plugin, enabled)}
-          onReload={() => reloadPluginRow(plugin)}
-          onReport={plugin.source === "catalog" ? () => onReportPlugin(plugin) : undefined}
-          onUninstall={!plugin.bundled ? () => setUninstallTarget(plugin) : undefined}
-        />
-      ))}
-    </div>
-  );
-
   return (
     <div className="cc-page cc-plugins-page">
       <PageHeader title={t("cc.plugins.title")} description={t("cc.plugins.description")} art="plugins" />
@@ -490,35 +458,20 @@ export function PluginsPage({
               )}
             />
           ) : (
-            <>
-              {attentionPlugins.length > 0 && (
-                <section className="cc-group">
-                  <h2 className="cc-group-title">
-                    {t("cc.plugins.group.attention")}
-                    <span className="cc-count">{attentionPlugins.length}</span>
-                  </h2>
-                  {renderRows(attentionPlugins)}
-                </section>
-              )}
-              {activePlugins.length > 0 && (
-                <section className="cc-group">
-                  <h2 className="cc-group-title">
-                    {t("cc.plugins.group.on")}
-                    <span className="cc-count">{activePlugins.length}</span>
-                  </h2>
-                  {renderRows(activePlugins)}
-                </section>
-              )}
-              {offPlugins.length > 0 && (
-                <section className="cc-group">
-                  <h2 className="cc-group-title">
-                    {t("cc.plugins.group.off")}
-                    <span className="cc-count">{offPlugins.length}</span>
-                  </h2>
-                  {renderRows(offPlugins)}
-                </section>
-              )}
-            </>
+            <div className="cc-list">
+              {filteredPlugins.map((plugin) => (
+                <PluginRow
+                  key={plugin.id}
+                  plugin={plugin}
+                  busy={!!busy}
+                  onOpen={() => setSelected({ id: plugin.id, origin: "installed" })}
+                  onToggle={(enabled) => setEnabled(plugin, enabled)}
+                  onReload={() => reloadPluginRow(plugin)}
+                  onReport={plugin.source === "catalog" ? () => onReportPlugin(plugin) : undefined}
+                  onUninstall={!plugin.bundled ? () => setUninstallTarget(plugin) : undefined}
+                />
+              ))}
+            </div>
           )}
 
           <div className="cc-plugin-developer">

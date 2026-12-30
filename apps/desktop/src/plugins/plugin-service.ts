@@ -261,8 +261,9 @@ export class PluginService {
       return this.#error("Team plugin settings are managed by your organization.");
     }
     if (enabled && record.catalogDisabled) return this.#error("Plugin is disabled in the catalog.");
-    if (enabled && record.brokenReason) return this.#error(record.brokenReason);
     this.stateStore.setEnabled(id, enabled);
+    // A failure belongs to the last start: turning off leaves nothing failing, and turning on tries again.
+    if (record.brokenReason) this.stateStore.clearBrokenReason(id);
     await this.runtime.reloadPlugin(id);
     return { ok: true, snapshot: await this.getSnapshot() };
   }

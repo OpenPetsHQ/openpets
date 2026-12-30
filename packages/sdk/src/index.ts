@@ -1487,7 +1487,7 @@ export interface OpenPetsSystemMetrics {
   network?: OpenPetsSystemNetworkMetrics;
   /** Identity of the last successful extended metrics collection. */
   extendedMetricsSampledAt?: number;
-  /** False while an expired cached extended reading is awaiting refresh. */
+  /** False when a new extended reading failed and these are the previous, expired values. */
   extendedMetricsFresh?: boolean;
 }
 

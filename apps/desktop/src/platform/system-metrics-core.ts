@@ -9,7 +9,7 @@ export type ExtendedSystemMetrics = {
   network?: { downloadBytesPerSecond: number; uploadBytesPerSecond: number };
   /** Monotonic identity for the successful extended-metrics collection. */
   sampledAt?: number;
-  /** False means the values are only the expired cache while a refresh is pending. */
+  /** False means the latest read failed and these are the expired values. */
   extendedMetricsFresh?: boolean;
 };
 
@@ -200,25 +200,33 @@ export function createNetworkRateSampler(
   };
 }
 
-export function createStaleWhileRevalidateCache(
+/**
+ * Reuses a reading until it expires, then waits for a new one, so callers never
+ * see values come and go between readings. Callers at the same time share one
+ * read. Only a failed read returns the expired values, marked as not fresh.
+ */
+export function createExtendedMetricsCache(
   read: () => Promise<ExtendedSystemMetrics>,
   options: { ttlMs: number; now?: () => number },
-): () => ExtendedSystemMetrics {
+): () => Promise<ExtendedSystemMetrics> {
   const clock = options.now ?? Date.now;
   let cached: { expiresAt: number; value: ExtendedSystemMetrics } | undefined;
   let inFlight: Promise<void> | undefined;
 
-  return () => {
-    if (cached && cached.expiresAt > clock()) return { ...cached.value, extendedMetricsFresh: true };
-    if (!inFlight) {
-      inFlight = read()
-        .then((value) => {
-          cached = { value, expiresAt: clock() + options.ttlMs };
-        })
-        .catch(() => undefined)
-        .finally(() => {
-          inFlight = undefined;
-        });
+  // After a failed read the expired values stay, are returned as not fresh, and the next call tries again.
+  const refresh = (): Promise<void> => read()
+    .then((value) => {
+      cached = { value, expiresAt: clock() + options.ttlMs };
+    })
+    .catch(() => undefined)
+    .finally(() => {
+      inFlight = undefined;
+    });
+
+  return async () => {
+    if (!cached || cached.expiresAt <= clock()) {
+      inFlight ??= refresh();
+      await inFlight;
     }
     if (!cached) return {};
     return { ...cached.value, extendedMetricsFresh: cached.expiresAt > clock() };

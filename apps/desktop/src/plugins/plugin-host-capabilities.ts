@@ -45,7 +45,7 @@ import { getCommittedCompanionAppearance, getCompanionPresentation, invalidateCo
 import { readSafePluginManifest } from "./plugin-manifest-reader.js";
 import { resolveTrustedPluginSprite } from "./plugin-assets.js";
 import { getPluginService } from "./plugin-service.js";
-import { createNetworkRateSampler, createStaleWhileRevalidateCache } from "../platform/system-metrics-core.js";
+import { createExtendedMetricsCache, createNetworkRateSampler } from "../platform/system-metrics-core.js";
 import { readExtendedSystemMetrics, readNetworkCountersForPlatform } from "../platform/system-metrics.js";
 
 /**
@@ -62,10 +62,8 @@ let cpuSample: { idle: number; total: number } | null = null;
 const networkRateSampler = createNetworkRateSampler(
   () => readNetworkCountersForPlatform(process.platform),
 );
-// The System Resources plugin's minimum scheduled interval is five seconds.
-// Keep a successful extended sample fresh across at least one scheduled poll;
-// an expired value is explicitly marked stale while the next refresh runs.
-const cachedExtendedSystemMetrics = createStaleWhileRevalidateCache(
+// These readings start system commands, so plugins that poll often share one for a while.
+const cachedExtendedSystemMetrics = createExtendedMetricsCache(
   () => readExtendedSystemMetrics({ readNetworkRate: networkRateSampler }),
   { ttlMs: 15_000 },
 );
@@ -348,7 +346,7 @@ export function createElectronPluginHostCapabilities(userDataPath: string): Elec
       async metrics() {
         const memory = process.getSystemMemoryInfo();
         const memUsedPercent = memory.total > 0 ? Math.round(Math.min(100, Math.max(0, (1 - memory.free / memory.total) * 100))) : 0;
-        const extended = cachedExtendedSystemMetrics();
+        const extended = await cachedExtendedSystemMetrics();
         const { sampledAt, ...publicExtended } = extended;
         return { cpuPercent: cpuPercent(), memUsedPercent, ...publicExtended, ...(sampledAt === undefined ? {} : { extendedMetricsSampledAt: sampledAt }) };
       },

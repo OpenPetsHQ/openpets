@@ -406,6 +406,10 @@ export function buildPluginRegistrationHandshakeCode(entryUrl: string): string {
   return `(() => new Promise((resolve, reject) => {
     let done = false;
     const sdk = globalThis.__openPetsSdk;
+    if (!sdk) {
+      reject(new Error("OpenPets could not connect to this plugin. Turn it off and on to try again."));
+      return;
+    }
     const finish = (value) => { if (done) return; done = true; globalThis.__openPetsRegisteredPlugin = value; Promise.resolve(value && typeof value.start === "function" ? value.start(sdk) : undefined).then(() => resolve(true), reject); };
     const completeOrReject = (returned) => {
       if (done) return;

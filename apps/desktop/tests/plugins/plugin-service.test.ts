@@ -188,6 +188,21 @@ await scenario("enable disable persists and reloads", async ({ service, store, r
   assert.deepEqual(runtime.reloads, ["plug"]);
 });
 
+await scenario("a plugin that failed to start can be turned off and tried again", async ({ service, store, runtime }) => {
+  addPlugin(store, { enabled: true, brokenReason: "failed to start" });
+
+  const off = await service.setEnabled("plug", false);
+  assert.equal(off.ok, true);
+  assert.equal(store.getRecord("plug")?.enabled, false);
+  assert.equal(store.getRecord("plug")?.brokenReason, undefined);
+
+  store.setBrokenReason("plug", "failed to start");
+  const on = await service.setEnabled("plug", true);
+  assert.equal(on.ok, true);
+  assert.equal(store.getRecord("plug")?.enabled, true);
+  assert.deepEqual(runtime.reloads, ["plug", "plug"]);
+});
+
 await scenario("reload unknown is safe error", async ({ service }) => {
   const result = await service.reload("missing");
   assert.equal(result.ok, false);

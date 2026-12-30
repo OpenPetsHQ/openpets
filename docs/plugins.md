@@ -482,7 +482,8 @@ Airmail, not as a general custom-overlay API.
   permissions before dispatching actions.
 - Exposes public **command/status** state to the UI, validates actions, and
   **marks a plugin broken** on validation/action failure (surfaced in the
-  inspector/health UI).
+  inspector/health UI). A broken plugin keeps a working switch: off clears the
+  failure, on starts it again. Only a catalog disable locks the switch.
 
 `plugin-js-host.ts` is the sandbox: a hidden `BrowserWindow` with a per-plugin
 session partition, navigation/window-open hardening, an SDK IPC **token**, a
@@ -827,6 +828,7 @@ and personal plugin state remains isolated.
 | Symptom | Likely cause |
 |---------|--------------|
 | Plugin marked "broken" | Manifest/action validation failed - check `plugin-diagnostics` / the inspector |
+| "OpenPets could not connect to this plugin" | The SDK preload did not load. In a dev checkout, `pnpm test` in `apps/desktop` deletes and rebuilds `dist/` under a running app; turn the plugin off and on once it finishes |
 | SDK call silently does nothing | Permission not declared or not approved; or blocked by a global platform setting (audio/voice/quiet hours) |
 | Network call rejected | Host not in declared `network` hosts |
 | Catalog card shows raw `$t:...` | Missing locale key - `validate-release` should have caught it |

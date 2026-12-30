@@ -4,7 +4,7 @@ import {
   batteryMetricsFromIoreg,
   batteryMetricsFromWindowsJson,
   createNetworkRateSampler,
-  createStaleWhileRevalidateCache,
+  createExtendedMetricsCache,
   diskUsedPercentFromStatFs,
   gpuPercentFromIoreg,
   networkCountersFromNetstat,
@@ -256,132 +256,60 @@ function deferred<T>() {
   return { promise, resolve: resolveValue, reject: rejectValue };
 }
 
-async function settlePromises() {
-  await Promise.resolve();
-  await Promise.resolve();
-}
-
 {
+  // A poll that lands on an expired reading must still get the values, not a gap.
   let now = 0;
-  let calls = 0;
-  const first = deferred<ExtendedSystemMetrics>();
-  const cache = createStaleWhileRevalidateCache(
-    () => {
-      calls += 1;
-      return first.promise;
+  let reads = 0;
+  const cache = createExtendedMetricsCache(
+    async () => {
+      reads += 1;
+      return { gpuPercent: 40 + reads, sampledAt: now };
     },
-    { ttlMs: 5, now: () => now },
+    { ttlMs: 15, now: () => now },
   );
 
-  assert.deepEqual(cache(), {});
-  assert.equal(calls, 1);
-  first.resolve({ diskUsedPercent: 51 });
-  await first.promise;
-  await settlePromises();
+  assert.deepEqual(await cache(), { gpuPercent: 41, sampledAt: 0, extendedMetricsFresh: true }, "the first call waits for a reading");
+  now = 10;
+  assert.deepEqual(await cache(), { gpuPercent: 41, sampledAt: 0, extendedMetricsFresh: true }, "a reading is reused until it expires");
+  now = 20;
+  assert.deepEqual(await cache(), { gpuPercent: 42, sampledAt: 20, extendedMetricsFresh: true }, "an expired reading is replaced before returning");
 }
 
 {
-  let now = 0;
-  let calls = 0;
-  const refresh = deferred<ExtendedSystemMetrics>();
-  const cache = createStaleWhileRevalidateCache(
+  let reads = 0;
+  const pending = deferred<ExtendedSystemMetrics>();
+  const cache = createExtendedMetricsCache(
     () => {
-      calls += 1;
-      return calls === 1 ? Promise.resolve({ diskUsedPercent: 51 }) : refresh.promise;
+      reads += 1;
+      return pending.promise;
     },
-    { ttlMs: 5, now: () => now },
+    { ttlMs: 15, now: () => 0 },
   );
 
-  assert.deepEqual(cache(), {});
-  await settlePromises();
-  now = 6;
-  assert.deepEqual(cache(), { diskUsedPercent: 51, extendedMetricsFresh: false });
-  assert.equal(calls, 2);
-  refresh.resolve({ diskUsedPercent: 52 });
-  await refresh.promise;
-  await settlePromises();
+  const calls = [cache(), cache()];
+  pending.resolve({ diskUsedPercent: 51 });
+  const expected = { diskUsedPercent: 51, extendedMetricsFresh: true };
+  assert.deepEqual(await Promise.all(calls), [expected, expected]);
+  assert.equal(reads, 1, "calls at the same time share one reading");
 }
 
 {
   let now = 0;
-  let calls = 0;
-  const refresh = deferred<ExtendedSystemMetrics>();
-  const cache = createStaleWhileRevalidateCache(
-    () => {
-      calls += 1;
-      return calls === 1 ? Promise.resolve({ gpuPercent: 42, sampledAt: 10 }) : refresh.promise;
+  let failing = false;
+  const cache = createExtendedMetricsCache(
+    async () => {
+      if (failing) throw new Error("probe failed");
+      return { diskUsedPercent: 51 };
     },
-    { ttlMs: 5, now: () => now },
+    { ttlMs: 15, now: () => now },
   );
 
-  cache();
-  await settlePromises();
-  assert.deepEqual(cache(), { gpuPercent: 42, sampledAt: 10, extendedMetricsFresh: true }, "cache hits keep the original sample identity");
-  now = 6;
-  assert.deepEqual(cache(), { gpuPercent: 42, sampledAt: 10, extendedMetricsFresh: false }, "stale cache reads keep the original identity while marked stale");
-  refresh.resolve({ gpuPercent: 43, sampledAt: 20 });
-  await refresh.promise;
-  await settlePromises();
-  assert.deepEqual(cache(), { gpuPercent: 43, sampledAt: 20, extendedMetricsFresh: true }, "a completed refresh gets a new sample identity");
-}
-
-{
-  let now = 0;
-  let calls = 0;
-  const refresh = deferred<ExtendedSystemMetrics>();
-  const cache = createStaleWhileRevalidateCache(
-    () => {
-      calls += 1;
-      return calls === 1 ? Promise.resolve({ diskUsedPercent: 51 }) : refresh.promise;
-    },
-    { ttlMs: 5, now: () => now },
-  );
-
-  cache();
-  await settlePromises();
-  now = 6;
-  cache();
-  refresh.resolve({ diskUsedPercent: 49 });
-  await refresh.promise;
-  await settlePromises();
-  assert.deepEqual(cache(), { diskUsedPercent: 49, extendedMetricsFresh: true });
-}
-
-{
-  let now = 0;
-  let calls = 0;
-  const failedRefresh = deferred<ExtendedSystemMetrics>();
-  const cache = createStaleWhileRevalidateCache(
-    () => {
-      calls += 1;
-      return calls === 1 ? Promise.resolve({ diskUsedPercent: 51 }) : failedRefresh.promise;
-    },
-    { ttlMs: 5, now: () => now },
-  );
-
-  cache();
-  await settlePromises();
-  now = 6;
-  assert.deepEqual(cache(), { diskUsedPercent: 51, extendedMetricsFresh: false });
-  failedRefresh.reject(new Error("probe failed"));
-  await failedRefresh.promise.catch(() => undefined);
-  await settlePromises();
-  assert.deepEqual(cache(), { diskUsedPercent: 51, extendedMetricsFresh: false });
-}
-
-{
-  let now = 0;
-  const cache = createStaleWhileRevalidateCache(
-    () => Promise.resolve({ diskUsedPercent: 51 }),
-    { ttlMs: 5, now: () => now },
-  );
-
-  cache();
-  await settlePromises();
-  assert.deepEqual(cache(), { diskUsedPercent: 51, extendedMetricsFresh: true });
-  assert.equal(cache().gpuPercent, undefined);
-  now = 6;
-  assert.deepEqual(cache(), { diskUsedPercent: 51, extendedMetricsFresh: false });
+  await cache();
+  now = 20;
+  failing = true;
+  assert.deepEqual(await cache(), { diskUsedPercent: 51, extendedMetricsFresh: false }, "a failed reading returns the old values marked not fresh");
+  failing = false;
+  assert.deepEqual(await cache(), { diskUsedPercent: 51, extendedMetricsFresh: true }, "the next call tries again");
 }
 
 console.log("system metrics: all checks passed.");
