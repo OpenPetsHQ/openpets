@@ -1,3 +1,4 @@
+import type { ClassicSpriteState } from "../../../pets/pet-animation-catalog-types.js";
 import type {
   StudioProjectStatus,
   StudioStyleId,
@@ -6,8 +7,8 @@ import type { SpriteFrameState } from "../components/PetSprite.js";
 import {
   catalogClassicExploreAnimations,
   type ExploreAnimationGroup,
-  type ExploreSpriteState,
 } from "../pets/pet-browser-helpers.js";
+import type { AnimationVersion } from "./animation-versions.js";
 import { eyesJobId } from "./studio-project-state.js";
 
 export const studioStatusLabelKeys: Readonly<Record<StudioProjectStatus, string>> = {
@@ -31,6 +32,12 @@ export const studioStyleLabelKeys: Readonly<Record<StudioStyleId, string>> = {
   painterly: "cc.studio.style.painterly",
 };
 
+export const studioVersionLabelKeys: Readonly<Record<AnimationVersion["kind"], string>> = {
+  original: "cc.studio.versions.original",
+  redrawn: "cc.studio.versions.redrawn",
+  edited: "cc.studio.versions.edited",
+};
+
 export interface StudioAnimationInfo {
   readonly state: SpriteFrameState;
   readonly group: ExploreAnimationGroup;
@@ -38,7 +45,7 @@ export interface StudioAnimationInfo {
   readonly whenKey: string;
 }
 
-const stateByJob: Readonly<Record<string, ExploreSpriteState>> = {
+const stateByJob: Readonly<Record<string, ClassicSpriteState>> = {
   idle: "idle",
   "running-right": "walk-right",
   "running-left": "walk-left",

@@ -4,11 +4,7 @@ import { mergePetAssistantPersonality } from "../assistant/pet-assistant-persona
 import { normalizePosition } from "../pets/default-pet-position-state.js";
 import { assertSafePetId } from "../pets/pet-paths.js";
 import { normalizePetPoolOrder } from "../pets/pet-pool.js";
-import {
-  normalizePetRatingTags,
-  type PersistedPetRating,
-  type PetRatingTagId,
-} from "../pets/pet-rating-contract.js";
+import type { PersistedPetRating } from "../pets/pet-rating-contract.js";
 import { normalizePinnedPetIds } from "../pets/pinned-pets.js";
 import { resolveMarkedSeenWhatsNewVersion } from "../updates/whats-new.js";
 import { markOnboardingCompleted, togglePetHorizontalFlipMap } from "./app-state-core.js";
@@ -171,7 +167,7 @@ export function getPetRatings(): Readonly<Record<string, PersistedPetRating>> {
 /** Save or clear a pet's 1-5 paw rating and optional vibe tags in local preferences. */
 export function setPetRating(
   petId: string,
-  rating: { readonly paws: number; readonly tags?: readonly PetRatingTagId[] } | null,
+  rating: { readonly paws: number } | null,
 ): Readonly<Record<string, PersistedPetRating>> {
   assertSafePetId(petId);
   const next: Record<string, PersistedPetRating> = { ...getPetRatings() };
@@ -183,7 +179,6 @@ export function setPetRating(
     }
     next[petId] = {
       paws: rating.paws,
-      tags: normalizePetRatingTags(rating.tags),
       updatedAt: Date.now(),
     };
   }

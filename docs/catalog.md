@@ -152,7 +152,7 @@ Instead, v5+ clients fetch a dedicated Motion catalog at
 
 Desktop fetches `GET /api/insights/summary?period=all` via
 `apps/desktop/src/pets/pet-catalog-insights.ts` (cached for 5 minutes) to display
-downloads, hearts, views, paw ratings (1–5 paws + curated vibe tags), and
+downloads, hearts, views, paw ratings (1–5 paws), and
 creator attribution (with the avatar of a Studio creator) on **Get pets** cards and pet detail pages (a pet without an
 insights creator is credited to its catalog `author`, then to OpenPets for
 originals; `petAuthorName`), and to power
@@ -166,8 +166,7 @@ catalog slug. Hearting a pet in Control Center saves it to local persisted
 `favoritePetIds` (`app-state.ts`) and syncs an anonymous per-install hashed
 heart via `PUT /api/insights/pets/catalog/{slug}/device-heart`, combining with
 account hearts in the global total (degrading cleanly to local-only offline).
-Rating a pet (1–5 paws plus up to 3 curated vibe tags defined in
-`apps/desktop/src/pets/pet-rating-contract.ts`) saves locally in `petRatings`
+Rating a pet (1–5 paws, `apps/desktop/src/pets/pet-rating-contract.ts`) saves locally in `petRatings`
 and syncs via `PUT /api/insights/pets/{source}/{id}/device-rating` (`source` is
 `catalog` or `studio`; `paws: null` clears), combining with signed-in account ratings
 (`PUT/DELETE /api/insights/pets/{source}/{slug}/rating`). Every gallery card

@@ -3,6 +3,8 @@ import type { ControlCenterApi } from "../../../ipc/control-center-ipc-contract.
 import type { AnnouncementSnapshot } from "../../../updates/announcements-contract.js";
 import type { UpdateStatus } from "../settings/settings-types.js";
 
+const NO_NEWS: readonly string[] = [];
+
 export type PromoDialog = "update" | "announcement";
 
 /**
@@ -78,6 +80,7 @@ export function usePromoDialogs(api: ControlCenterApi) {
     updateModalRequestCount,
     activePromoDialog,
     announcementSnapshot,
+    unreadNewsIds: announcementSnapshot?.unreadIds ?? NO_NEWS,
     setAnnouncementSnapshot,
     claimAutoModal,
     openUpdateDialog,

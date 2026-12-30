@@ -182,6 +182,26 @@ creator form uses, `https://openpets.dev/api/creator-requests`, through the same
 `shared/site-request.ts` as Teams access requests. Only the outcome and the kind of
 person are logged. Keep the offer in step with the website's `/partners` pages.
 
+### Help & support page
+
+Help & support (`renderer/src/support/SupportPage.tsx`) is the private conversation
+with the OpenPets team. It is the same conversation as the chat on the Studio
+website, kept by the Studio server, so there is one inbox. It opens from the profile
+menu, from "Need help?" on the Credits page, in the top-up dialog and on a Studio pet's page, from Feedback, and
+from a new reply in Notifications. It has no sidebar item. Ideas and votes stay in
+Feedback, which is public.
+
+A message carries a last line in square brackets with the topic, the pet, where the
+person came from, and the app and system version. The person sees that line before
+sending, and it is added again only when it changes. `support/support-contract.ts`
+owns the line and the message limits; keep nothing in it that the page does not show.
+The main process never logs what people write.
+
+`renderer/src/support/use-support.ts` checks for replies often while the page is open
+and rarely otherwise. An unread reply puts a dot on the profile, a number on the menu
+item, and a row at the top of Notifications until the conversation is opened. The
+server also sends an email.
+
 ### Manager Check-ins
 
 Manager Check-ins is a bundled desktop capability that shares Teams enrollment
@@ -366,7 +386,7 @@ pet keeps rendering during fullscreen video and games.
 The React/Tailwind UI under `src/renderer/`. The window frame
 (`renderer/src/shell/AppShell.tsx`, styles in `shell/control-center.css`) is a
 sidebar with **Companions** (the home page), **Community** (feed,
-challenges, Pet Vote and official updates, carrying the unread dot), **Get pets**, **Plugins** and **Assistant**, then a
+challenges, and Pet Vote, with a dot for a new vote or challenge), **Get pets**, **Plugins** and **Assistant**, then a
 quieter group with **AI Setup**, **Agents** (coding-agent integrations),
 **Teams**, **Feedback** and **Settings**. **Notifications** is a page too; its row sits
 just above the account. Pet and plugin pages opened from

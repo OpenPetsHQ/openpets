@@ -43,6 +43,7 @@ async function main(): Promise<void> {
   let installedZipUrl = "";
   let afterInstallCount = 0;
   const coverTemplatesRead: string[] = [];
+  const momentRequests: Array<{ readonly scene: string | null; readonly pets: ReadonlyArray<{ readonly row: string }> }> = [];
   const profileImageRequests: Array<{ readonly path: string; readonly size: number; readonly template: string | null }> = [];
 
   let lastGoogleChallenge = "";
@@ -82,6 +83,7 @@ async function main(): Promise<void> {
         return jsonResponse({ id: "up_1", path: "/api/uploads/up_1.webp", width: 640, height: 480 });
       }
       if (url.endsWith("/api/moments")) {
+        momentRequests.push(JSON.parse(String(init?.body)));
         return jsonResponse({
           id: "mom_77",
           author: { username: "alvin", name: "Alvin", avatarPath: null },
@@ -248,6 +250,24 @@ async function main(): Promise<void> {
   assert.equal(created.ok, true);
   assert.equal(created.data.moment.id, "mom_77");
   assert.equal(created.data.shareUrl, "https://openpets.dev/studio/moments/mom_77");
+
+  // A pet posted without a photo keeps the background and pose its author picked
+  const petPost = { caption: "", attachmentHandles: [], petRef: { source: "catalog", id: "mochi" } };
+  const pictured = (await invoke("openpets:feed-moment-create", allowedEvent, {
+    ...petPost,
+    backdrop: "dusk",
+    pose: "waving",
+  })) as { ok: boolean };
+  assert.equal(pictured.ok, true);
+  const sent = momentRequests.at(-1);
+  assert.equal(sent?.scene, "dusk");
+  assert.equal(sent?.pets[0]?.row, "waving");
+
+  const unknownBackdrop = (await invoke("openpets:feed-moment-create", allowedEvent, {
+    ...petPost,
+    backdrop: "../escape",
+  })) as { ok: boolean };
+  assert.equal(unknownBackdrop.ok, false);
 
   // 5. Community pet install pins URL strictly to Studio API origin + path
   const badInstall = (await invoke("openpets:feed-install-community-pet", allowedEvent, "../escape")) as { ok: boolean };

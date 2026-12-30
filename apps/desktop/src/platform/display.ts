@@ -135,6 +135,28 @@ export function getDefaultPetInitialPosition(size: WindowSize = defaultPetWindow
   };
 }
 
+/** How far apart two pets stand, on each axis, before one covers the other. */
+const petStandingRoom = 240;
+
+/**
+ * Where a new pet can stand without covering another: the usual corner first,
+ * then along the bottom of the screen, then higher up. A full screen falls
+ * back to the usual corner.
+ */
+export function findFreePetPosition(occupied: readonly Point[], size: WindowSize = defaultPetWindowSize): Point {
+  const { workArea } = getScreen().getPrimaryDisplay();
+  const corner = getDefaultPetInitialPosition(size);
+  const isFree = (spot: Point): boolean => occupied.every((other) => (
+    Math.abs(other.x - spot.x) >= petStandingRoom || Math.abs(other.y - spot.y) >= petStandingRoom
+  ));
+  for (let y = corner.y; y >= workArea.y; y -= petStandingRoom) {
+    for (let x = corner.x; x >= workArea.x; x -= petStandingRoom) {
+      if (isFree({ x, y })) return { x, y };
+    }
+  }
+  return corner;
+}
+
 /**
  * Returns true when the pet rect overlaps at least one display work area by
  * at least `minOverlap` pixels on BOTH axes.

@@ -18,6 +18,7 @@ import {
   type FeedbackVoteResult,
 } from "../../../updates/feedback-contract.js";
 import { Button } from "../components/ui/Button.js";
+import { LinkTile, LinkTiles } from "../components/ui/LinkTile.js";
 import { PawMark, SkeletonGroup, SkeletonText } from "../components/ui/Loading.js";
 import { controlCenterApi } from "../control-center-api.js";
 import { useI18n } from "../i18n.js";
@@ -44,10 +45,12 @@ export function FeedbackPage({
   signedIn = false,
   deepLink,
   onConsumeDeepLink,
+  onOpenSupport,
 }: {
   readonly signedIn?: boolean;
   readonly deepLink?: FeedbackDeepLink | null;
   readonly onConsumeDeepLink?: () => void;
+  readonly onOpenSupport: () => void;
 }) {
   const { t, locale } = useI18n();
   const api = controlCenterApi();
@@ -495,6 +498,17 @@ export function FeedbackPage({
                 )}
               </>
             )}
+
+            <LinkTiles>
+              <LinkTile
+                art="illustrations/notifications.webp"
+                tone="mint"
+                title={t("cc.support.entry.title")}
+                body={t("cc.support.entry.body")}
+                action={t("cc.support.entry.action")}
+                onClick={onOpenSupport}
+              />
+            </LinkTiles>
           </>
         )}
 

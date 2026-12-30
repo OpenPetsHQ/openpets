@@ -1,4 +1,4 @@
-/* Community > Updates: one lead story, then older news as a quiet list. */
+/* Notifications > What's new: one lead story, then older news as a quiet list. */
 .cc-updates {
   display: flex;
   flex-direction: column;

@@ -17,17 +17,25 @@ import { marketplaceOrigin } from "../plugins/plugin-marketplace.js";
 import {
   isStudioStyleId,
   isValidStripeCheckoutUrl,
+  listOutfitVersions,
   STUDIO_PROJECT_LIMITS,
+  withNewOutfit,
   type StagedStudioPhotoSummary,
   type StudioBillingLinkEvent,
   type StudioCreditsSnapshot,
+  type StudioEditedFrames,
+  type StudioFramePicks,
+  type StudioOutfitTarget,
   type StudioProjectSummary,
+  type StudioRemixSource,
   type StudioStyleId,
+  type StudioTakeRef,
 } from "../studio/studio-billing-contract.js";
 import {
   stripeCheckoutSessionIdPattern,
   type StudioBillingLinkParseResult,
 } from "../studio/studio-billing-link-protocol.js";
+import { readInviteCode } from "../studio/earn-contract.js";
 import type { MotionUnlocksService } from "../studio/motion-unlocks-service.js";
 import type { StudioClient } from "../studio/studio-client.js";
 import {
@@ -53,6 +61,28 @@ interface StagedStudioPhotoRecord {
 
 export type { StagedStudioPhotoSummary, StudioCreditsSnapshot };
 
+function readText(value: unknown, maxLength: number): string {
+  return typeof value === "string" ? value.trim().slice(0, maxLength) : "";
+}
+
+function readRemixSource(value: unknown): StudioRemixSource | null {
+  if (!value || typeof value !== "object") return null;
+  const { kind, id } = value as Record<string, unknown>;
+  if (typeof id !== "string") return null;
+  if (kind === "gallery" && galleryPetIdPattern.test(id)) return { kind, id };
+  if (kind === "community" && STUDIO_PROJECT_ID_PATTERN.test(id)) return { kind, id };
+  return null;
+}
+
+function readOutfitTarget(value: unknown): StudioOutfitTarget | null {
+  if (!value || typeof value !== "object") return null;
+  const { kind, id } = value as Record<string, unknown>;
+  if (typeof id !== "string") return null;
+  if (kind === "gallery" && galleryPetIdPattern.test(id)) return { kind, id };
+  if (kind === "project" && STUDIO_PROJECT_ID_PATTERN.test(id)) return { kind, id };
+  return null;
+}
+
 export interface ControlCenterStudioIpcDependencies {
   readonly registerHandle: TypedControlCenterRegisterHandle;
   readonly getOwnerForSender: (event: ControlCenterIpcSenderEvent) => unknown;
@@ -69,6 +99,11 @@ export interface ControlCenterStudioIpcDependencies {
   readonly installCommunityPetFromZipUrl: (
     zipUrl: string,
     validateUrl: (value: string) => void,
+    options: {
+      /** Remembered with the pet, to tell later whether Studio has a newer one. */
+      readonly studioVersion: { readonly atlasVersion: number; readonly outfitVersions: readonly string[] };
+      readonly replacesOfficialPet: boolean;
+    },
   ) => Promise<{ readonly petId: string; readonly displayName: string }>;
   readonly afterCommunityPetInstalled: () => void;
   readonly notifyCreditsChanged: () => void;
@@ -87,6 +122,58 @@ export interface ControlCenterStudioIpcController {
 const maxStagedPhotos = STUDIO_PROJECT_LIMITS.maxPhotos;
 const maxPriceIdLength = 128;
 const animationJobIdPattern = /^[a-z0-9-]{1,40}$/;
+const outfitIdPattern = /^[a-z0-9][a-z0-9_-]{0,31}$/;
+const galleryPetIdPattern = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+/** Looking around is two rows; every other animation is one. */
+const maxRowsPerAnimation = 2;
+/** Studio refuses larger strips. */
+const maxEditedStripBytes = 4 * 1024 * 1024;
+
+function isRowId(value: unknown): value is string {
+  return typeof value === "string" && animationJobIdPattern.test(value);
+}
+
+function isTakeId(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value > 0 && value <= 100_000;
+}
+
+/** Reads each entry of a list from the renderer; null when the list or any entry is not usable. */
+function readList<T>(
+  raw: unknown,
+  maxLength: number,
+  readEntry: (entry: Record<string, unknown>) => T | null,
+): readonly T[] | null {
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > maxLength) return null;
+  const entries: T[] = [];
+  for (const item of raw) {
+    const entry = item && typeof item === "object" ? readEntry(item as Record<string, unknown>) : null;
+    if (entry === null) return null;
+    entries.push(entry);
+  }
+  return entries;
+}
+
+function readTakeRef({ rowId, takeId }: Record<string, unknown>): StudioTakeRef | null {
+  return isRowId(rowId) && isTakeId(takeId) ? { rowId, takeId } : null;
+}
+
+function readFramePicks({ rowId, picks }: Record<string, unknown>): StudioFramePicks | null {
+  const isUsable = isRowId(rowId)
+    && Array.isArray(picks)
+    && picks.length > 0
+    && picks.length <= STUDIO_PROJECT_LIMITS.maxFrames
+    && picks.every(isTakeId);
+  return isUsable ? { rowId, picks } : null;
+}
+
+function readEditedFrames({ rowId, strip }: Record<string, unknown>): StudioEditedFrames | null {
+  const bytes = extractByteArray(strip);
+  const isUsable = isRowId(rowId)
+    && bytes !== null
+    && bytes.byteLength <= maxEditedStripBytes
+    && detectImageFormat(bytes)?.mimeType === "image/png";
+  return isUsable ? { rowId, strip: bytes } : null;
+}
 
 export function installControlCenterStudioIpcHandlers({
   registerHandle,
@@ -305,6 +392,26 @@ export function installControlCenterStudioIpcHandlers({
     return await client.getBillingPurchases(tokenResult.data);
   });
 
+  registerHandle("openpets:studio-earn-get", async () => {
+    const tokenResult = requireToken();
+    if (!tokenResult.ok) return tokenResult;
+    return await client.getEarn(tokenResult.data);
+  });
+
+  registerHandle("openpets:studio-invite-join", async (_event, rawLinkOrCode: unknown) => {
+    const tokenResult = requireToken();
+    if (!tokenResult.ok) return tokenResult;
+    const code = readInviteCode(rawLinkOrCode);
+    if (!code) {
+      return { ok: false, kind: "validation", message: "That is not an invite link or code." };
+    }
+    const result = await client.joinInvite(tokenResult.data, code);
+    if (!result.ok) {
+      logger.warn("invite was not added", { kind: result.kind });
+    }
+    return result;
+  });
+
   registerHandle("openpets:studio-billing-result-consume", async () => {
     const pending = pendingBillingResult;
     pendingBillingResult = null;
@@ -438,7 +545,11 @@ export function installControlCenterStudioIpcHandlers({
       }
       photos.push(record);
     }
-    if (!concept && photos.length === 0) {
+    const remix = input.remix === undefined ? undefined : readRemixSource(input.remix);
+    if (remix === null) {
+      return { ok: false, kind: "validation", message: "This pet cannot be remixed." };
+    }
+    if (!concept && photos.length === 0 && !remix) {
       return { ok: false, kind: "validation", message: "Describe your pet or add a reference photo." };
     }
     const created = await client.createProject(tokenResult.data, {
@@ -451,6 +562,7 @@ export function installControlCenterStudioIpcHandlers({
         filename: photo.name,
         mimeType: photo.mimeType,
       })),
+      ...(remix ? { remix } : {}),
     });
     if (created.ok) {
       for (const photo of photos) {
@@ -459,6 +571,59 @@ export function installControlCenterStudioIpcHandlers({
       notifyCreditsChanged();
     }
     return created;
+  });
+
+  /** The user's pet to dress: their own, or their copy of an official one, made now if there is none yet. */
+  const findPetToDress = async (
+    token: string,
+    target: StudioOutfitTarget,
+  ): Promise<StudioResult<StudioProjectSummary>> => {
+    if (target.kind === "project") {
+      return client.getProject(token, target.id);
+    }
+    const projects = await client.listProjects(token);
+    if (!projects.ok) return projects;
+    const copy = projects.data.find((project) => project.galleryPetId === target.id && project.status === "ready");
+    if (copy) {
+      return { ok: true, data: copy };
+    }
+    return client.copyGalleryPet(token, target.id);
+  };
+
+  registerHandle("openpets:studio-outfit-create", async (_event, rawTarget: unknown, rawInput: unknown) => {
+    const tokenResult = requireToken();
+    if (!tokenResult.ok) return tokenResult;
+    const target = readOutfitTarget(rawTarget);
+    if (!target || !rawInput || typeof rawInput !== "object" || Array.isArray(rawInput)) {
+      return { ok: false, kind: "validation", message: "Invalid outfit request." };
+    }
+    const input = rawInput as Record<string, unknown>;
+    const name = readText(input.name, STUDIO_PROJECT_LIMITS.maxOutfitName);
+    const description = readText(input.description, STUDIO_PROJECT_LIMITS.maxOutfitDescription);
+    if (!name || !description) {
+      return { ok: false, kind: "validation", message: "Give the outfit a name and say what it looks like." };
+    }
+    const looks = typeof input.looks === "number" && Number.isInteger(input.looks)
+      ? Math.max(1, Math.min(STUDIO_PROJECT_LIMITS.maxLooks, input.looks))
+      : 1;
+    const pet = await findPetToDress(tokenResult.data, target);
+    if (!pet.ok) return pet;
+    const outfit = await client.createOutfit(tokenResult.data, pet.data.id, { name, description, looks });
+    if (!outfit.ok) return outfit;
+    notifyCreditsChanged();
+    logger.debug("started studio outfit", { projectId: pet.data.id, outfitProjectId: outfit.data.id, from: target.kind });
+    return { ok: true, data: { pet: withNewOutfit(pet.data, outfit.data), outfit: outfit.data } };
+  });
+
+  registerHandle("openpets:studio-outfit-delete", async (_event, rawProjectId: unknown, rawOutfitId: unknown) => {
+    const tokenResult = requireToken();
+    if (!tokenResult.ok) return tokenResult;
+    const projectId = typeof rawProjectId === "string" ? rawProjectId.trim() : "";
+    const outfitId = typeof rawOutfitId === "string" ? rawOutfitId.trim() : "";
+    if (!STUDIO_PROJECT_ID_PATTERN.test(projectId) || !outfitIdPattern.test(outfitId)) {
+      return { ok: false, kind: "validation", message: "Invalid outfit." };
+    }
+    return client.deleteOutfit(tokenResult.data, projectId, outfitId);
   });
 
   registerHandle("openpets:studio-project-more-looks", async (_event, rawProjectId: unknown, rawInput: unknown) => {
@@ -580,7 +745,13 @@ export function installControlCenterStudioIpcHandlers({
     };
     try {
       validateUrl(downloadUrl.href);
-      const installed = await installCommunityPetFromZipUrl(downloadUrl.href, validateUrl);
+      const installed = await installCommunityPetFromZipUrl(downloadUrl.href, validateUrl, {
+        studioVersion: {
+          atlasVersion: project.atlasVersion,
+          outfitVersions: listOutfitVersions(project),
+        },
+        replacesOfficialPet: project.galleryPetId !== null,
+      });
       afterCommunityPetInstalled();
       logger.debug("installed studio project", { projectId: project.id, petId: installed.petId });
       return { ok: true, data: installed };
@@ -614,6 +785,53 @@ export function installControlCenterStudioIpcHandlers({
     }
     return updated;
   });
+
+  registerHandle("openpets:studio-animation-frames", async (_event, rawProjectId: unknown, rawTakes: unknown) => {
+    const tokenResult = requireToken();
+    if (!tokenResult.ok) return tokenResult;
+    const projectId = typeof rawProjectId === "string" ? rawProjectId.trim() : "";
+    const takes = readList(rawTakes, maxRowsPerAnimation * STUDIO_PROJECT_LIMITS.maxFrames, readTakeRef);
+    if (!STUDIO_PROJECT_ID_PATTERN.test(projectId) || !takes) {
+      return { ok: false, kind: "validation", message: "Invalid animation." };
+    }
+    const answers = await Promise.all(takes.map((take) => client.getAnimationTake(tokenResult.data, projectId, take)));
+    const strips: Uint8Array[] = [];
+    for (const answer of answers) {
+      if (!answer.ok) return answer;
+      strips.push(answer.data);
+    }
+    return { ok: true, data: strips };
+  });
+
+  /** Looking around is two rows that belong together, so its changes are sent one after the other. */
+  const changeRows = async <T>(
+    rawProjectId: unknown,
+    rows: readonly T[] | null,
+    send: (token: string, projectId: string, row: T) => Promise<StudioResult<StudioProjectSummary>>,
+  ): Promise<StudioResult<StudioProjectSummary>> => {
+    const tokenResult = requireToken();
+    if (!tokenResult.ok) return tokenResult;
+    const projectId = typeof rawProjectId === "string" ? rawProjectId.trim() : "";
+    const [first, ...others] = rows ?? [];
+    if (!STUDIO_PROJECT_ID_PATTERN.test(projectId) || first === undefined) {
+      return { ok: false, kind: "validation", message: "Invalid animation." };
+    }
+    let updated = await send(tokenResult.data, projectId, first);
+    for (const row of others) {
+      if (!updated.ok) break;
+      updated = await send(tokenResult.data, projectId, row);
+    }
+    if (!updated.ok) {
+      logger.warn("failed to change a studio animation", { projectId, kind: updated.kind });
+    }
+    return updated;
+  };
+
+  registerHandle("openpets:studio-animation-pick", (_event, rawProjectId: unknown, rawRows: unknown) =>
+    changeRows(rawProjectId, readList(rawRows, maxRowsPerAnimation, readFramePicks), client.pickAnimationFrames));
+
+  registerHandle("openpets:studio-animation-save-frames", (_event, rawProjectId: unknown, rawRows: unknown) =>
+    changeRows(rawProjectId, readList(rawRows, maxRowsPerAnimation, readEditedFrames), client.saveEditedFrames));
 
   registerHandle("openpets:studio-project-update-details", async (_event, rawProjectId: unknown, rawDetails: unknown) => {
     const tokenResult = requireToken();

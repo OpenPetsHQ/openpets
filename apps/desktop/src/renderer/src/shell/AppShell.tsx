@@ -7,12 +7,12 @@ import {
   IconCoins,
   IconFlame,
   IconLogin,
+  IconLifebuoy,
   IconLogout,
   IconMessageHeart,
   IconPalette,
   IconPaw,
   IconPawFilled,
-  IconPencil,
   IconPuzzle,
   IconRefresh,
   IconSettings,
@@ -28,8 +28,8 @@ import { useAnchoredPopover } from "../hooks/useAnchoredPopover.js";
 import { useI18n } from "../i18n.js";
 import { studioArtUrl } from "../studio/studio-art.js";
 
-/** Page routes. "get-pets", "notifications" and "creators" are renderer-only, and "creators" has no sidebar item; "ai-setup" redirects into Agents > AI Setup. */
-export type ShellRoute = "pets" | "feed" | "get-pets" | "studio" | "plugins" | "assistant" | "integrations" | "teams" | "feedback" | "settings" | "notifications" | "creators";
+/** Page routes. "get-pets", "notifications", "creators", "support" and "credits" are renderer-only, and the last three have no sidebar item; "ai-setup" redirects into Agents > AI Setup. */
+export type ShellRoute = "pets" | "feed" | "get-pets" | "studio" | "plugins" | "assistant" | "integrations" | "teams" | "feedback" | "settings" | "notifications" | "creators" | "support" | "credits";
 
 export interface ShellAccountFooterState {
   readonly loading: boolean;
@@ -41,8 +41,10 @@ export interface ShellAccountFooterState {
   readonly creditsError: string | null;
   readonly onSignIn: () => void;
   readonly onOpenProfile: () => void;
-  readonly onEditProfile: () => void;
-  readonly onBuyCredits: () => void;
+  /** Replies from the team not read yet. */
+  readonly unreadSupport: number;
+  readonly onOpenSupport: () => void;
+  readonly onOpenCredits: () => void;
   readonly onRetryCredits: () => void;
   readonly onSignOut: () => void;
 }
@@ -83,7 +85,8 @@ export function AppShell({
   route,
   logoUrl,
   companionCount,
-  whatsNewUnreadCount = 0,
+  communityAttentionDot = false,
+  hasUnreadNews = false,
   studioAttentionDot = false,
   updateAvailableVersion,
   onOpenUpdate,
@@ -96,7 +99,10 @@ export function AppShell({
   readonly route: ShellRoute;
   readonly logoUrl: string;
   readonly companionCount: number | null;
-  readonly whatsNewUnreadCount?: number;
+  /** A vote or challenge the user has not seen yet. */
+  readonly communityAttentionDot?: boolean;
+  /** A post from OpenPets not read yet. It never adds to `notificationCount`, which is about the user. */
+  readonly hasUnreadNews?: boolean;
   readonly studioAttentionDot?: boolean;
   readonly updateAvailableVersion?: string | null;
   readonly onOpenUpdate?: () => void;
@@ -110,8 +116,10 @@ export function AppShell({
   const { t } = useI18n();
   const renderItem = (item: NavItem) => {
     const active = item.id === route;
-    const showUnreadDot = (item.id === "feed" && whatsNewUnreadCount > 0 && !active)
-      || (item.id === "studio" && studioAttentionDot && !active);
+    const hasDot = (item.id === "feed" && communityAttentionDot)
+      || (item.id === "studio" && studioAttentionDot)
+      || (item.id === "notifications" && hasUnreadNews && notificationCount === 0);
+    const showUnreadDot = hasDot && !active;
     return (
       <button
         key={item.id}
@@ -247,8 +255,13 @@ function SidebarAccountFooter({ account }: { readonly account: ShellAccountFoote
         aria-label={t("cc.account.menuLabel", { name: label })}
         onClick={() => setMenuOpen((prev) => !prev)}
       >
-        <span className="cc-account-avatar" aria-hidden="true">
-          {safeAvatar ? <img src={safeAvatar} alt="" /> : initial}
+        <span className="cc-account-picture">
+          <span className="cc-account-avatar" aria-hidden="true">
+            {safeAvatar ? <img src={safeAvatar} alt="" /> : initial}
+          </span>
+          {account.unreadSupport > 0 && (
+            <span className="cc-nav-dot" role="img" aria-label={t("cc.support.newReply")} />
+          )}
         </span>
         <span className="cc-account-meta">
           <strong className="cc-account-handle">{label}</strong>
@@ -311,22 +324,25 @@ function SidebarAccountFooter({ account }: { readonly account: ShellAccountFoote
               className="cc-account-menu-item"
               onClick={() => {
                 setMenuOpen(false);
-                account.onEditProfile();
+                account.onOpenCredits();
               }}
             >
-              <IconPencil size={15} aria-hidden="true" />
-              <span>{t("cc.account.editProfile")}</span>
+              <IconCoins size={15} aria-hidden="true" />
+              <span>{t("cc.credits.page.title")}</span>
             </button>
             <button
               type="button"
               className="cc-account-menu-item"
               onClick={() => {
                 setMenuOpen(false);
-                account.onBuyCredits();
+                account.onOpenSupport();
               }}
             >
-              <IconCoins size={15} aria-hidden="true" />
-              <span>{t("cc.account.buyCredits")}</span>
+              <IconLifebuoy size={15} aria-hidden="true" />
+              <span>{t("cc.support.title")}</span>
+              {account.unreadSupport > 0 && (
+                <span className="cc-nav-badge" aria-label={t("cc.support.newReply")}>{account.unreadSupport}</span>
+              )}
             </button>
             <div className="cc-account-menu-divider" />
             <button

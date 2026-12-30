@@ -32,8 +32,6 @@ import type {
   PersistedPetRating,
   PetRatingDistribution,
   PetRatingSummary,
-  PetRatingTagCount,
-  PetRatingTagId,
 } from "../pets/pet-rating-contract.js";
 import type { CatalogInsightsSnapshot, PetInsightsTarget } from "../pets/pet-insights-snapshot.js";
 import type { PetAnimationCatalog } from "../pets/pet-animation-catalog-types.js";
@@ -110,6 +108,8 @@ import type {
   StudioResult,
   StudioSessionSnapshot,
 } from "../studio/studio-contract.js";
+import type { SupportSnapshot } from "../support/support-contract.js";
+import type { PostBackdropId, PostPoseId } from "../studio/post-picture.js";
 import type { ProfileCoverTemplateId } from "../studio/profile-cover-templates.js";
 import type {
   StagedStudioPhotoSummary,
@@ -120,9 +120,16 @@ import type {
   StudioCreditPurchase,
   StudioCreditsSnapshot,
   StudioCreditsSummary,
+  StudioEditedFrames,
+  StudioFramePicks,
+  StudioNewOutfit,
+  StudioOutfitTarget,
   StudioProjectSummary,
+  StudioRemixSource,
   StudioStyleId,
+  StudioTakeRef,
 } from "../studio/studio-billing-contract.js";
+import type { EarnSnapshot } from "../studio/earn-contract.js";
 import type {
   ManagerCheckInSchedule,
   ManagerCheckInSubmission,
@@ -1370,6 +1377,18 @@ export interface ControlCenterInvokeMap {
     readonly args: readonly [upTo?: number];
     readonly result: StudioResult<number>;
   };
+  "openpets:support-get": {
+    readonly args: readonly [];
+    readonly result: StudioResult<SupportSnapshot>;
+  };
+  "openpets:support-send": {
+    readonly args: readonly [body: string];
+    readonly result: StudioResult<SupportSnapshot>;
+  };
+  "openpets:support-read": {
+    readonly args: readonly [];
+    readonly result: StudioResult<number>;
+  };
   "openpets:feed-heart": {
     readonly args: readonly [
       input: {
@@ -1432,6 +1451,9 @@ export interface ControlCenterInvokeMap {
         readonly caption: string;
         readonly attachmentHandles: readonly string[];
         readonly petRef?: { readonly source: "catalog" | "community"; readonly id: string };
+        /** Where the pet stands; only for a post without photos. */
+        readonly backdrop?: PostBackdropId;
+        readonly pose?: PostPoseId;
       },
     ];
     readonly result: StudioResult<{ readonly moment: FeedMoment; readonly shareUrl: string }>;
@@ -1653,6 +1675,14 @@ export interface ControlCenterInvokeMap {
     readonly args: readonly [];
     readonly result: StudioResult<readonly StudioCreditPurchase[]>;
   };
+  "openpets:studio-earn-get": {
+    readonly args: readonly [];
+    readonly result: StudioResult<EarnSnapshot>;
+  };
+  "openpets:studio-invite-join": {
+    readonly args: readonly [linkOrCode: string];
+    readonly result: StudioResult<EarnSnapshot>;
+  };
   "openpets:studio-billing-result-consume": {
     readonly args: readonly [];
     readonly result: StudioBillingLinkEvent | null;
@@ -1684,7 +1714,20 @@ export interface ControlCenterInvokeMap {
       readonly style: StudioStyleId;
       readonly looks: number;
       readonly photoHandles?: readonly string[];
+      /** The published pet to start from, instead of photos. */
+      readonly remix?: StudioRemixSource;
     }];
+    readonly result: StudioResult<StudioProjectSummary>;
+  };
+  "openpets:studio-outfit-create": {
+    readonly args: readonly [
+      target: StudioOutfitTarget,
+      outfit: { readonly name: string; readonly description: string; readonly looks: number },
+    ];
+    readonly result: StudioResult<StudioNewOutfit>;
+  };
+  "openpets:studio-outfit-delete": {
+    readonly args: readonly [projectId: string, outfitId: string];
     readonly result: StudioResult<StudioProjectSummary>;
   };
   "openpets:studio-project-more-looks": {
@@ -1716,6 +1759,19 @@ export interface ControlCenterInvokeMap {
   };
   "openpets:studio-project-redo": {
     readonly args: readonly [projectId: string, jobId: string, note: string];
+    readonly result: StudioResult<StudioProjectSummary>;
+  };
+  "openpets:studio-animation-frames": {
+    readonly args: readonly [projectId: string, takes: readonly StudioTakeRef[]];
+    /** One PNG per take, in the order asked for. */
+    readonly result: StudioResult<readonly Uint8Array[]>;
+  };
+  "openpets:studio-animation-pick": {
+    readonly args: readonly [projectId: string, rows: readonly StudioFramePicks[]];
+    readonly result: StudioResult<StudioProjectSummary>;
+  };
+  "openpets:studio-animation-save-frames": {
+    readonly args: readonly [projectId: string, rows: readonly StudioEditedFrames[]];
     readonly result: StudioResult<StudioProjectSummary>;
   };
   "openpets:studio-project-update-details": {
@@ -1760,7 +1816,6 @@ export interface ControlCenterInvokeMap {
       payload: {
         readonly petId: string;
         readonly paws: number | null;
-        readonly tags?: readonly PetRatingTagId[];
         readonly insightsTarget?: PetInsightsTarget;
       },
     ];
@@ -1821,10 +1876,6 @@ export interface ControlCenterInvokeMap {
     readonly result: ControlCenterPetsStateSnapshot;
   };
   "openpets:open-gallery": {
-    readonly args: readonly [];
-    readonly result: void;
-  };
-  "openpets:open-studio": {
     readonly args: readonly [];
     readonly result: void;
   };
@@ -2058,6 +2109,9 @@ export interface ControlCenterApi {
   readonly listFeedNotifications: InvokeMethod<"openpets:feed-notifications-list">;
   readonly getUnreadFeedNotificationCount: InvokeMethod<"openpets:feed-notifications-unread">;
   readonly markFeedNotificationsRead: InvokeMethod<"openpets:feed-notifications-read">;
+  readonly getSupportConversation: InvokeMethod<"openpets:support-get">;
+  readonly sendSupportMessage: InvokeMethod<"openpets:support-send">;
+  readonly markSupportRead: InvokeMethod<"openpets:support-read">;
   readonly heartFeedItem: InvokeMethod<"openpets:feed-heart">;
   readonly listFeedComments: InvokeMethod<"openpets:feed-comments-list">;
   readonly addFeedComment: InvokeMethod<"openpets:feed-comment-add">;
@@ -2122,6 +2176,8 @@ export interface ControlCenterApi {
   readonly startStudioBillingCheckout: InvokeMethod<"openpets:studio-billing-checkout">;
   readonly confirmStudioBillingCheckout: InvokeMethod<"openpets:studio-billing-confirm">;
   readonly getStudioBillingPurchases: InvokeMethod<"openpets:studio-billing-purchases">;
+  readonly getStudioEarn: InvokeMethod<"openpets:studio-earn-get">;
+  readonly joinStudioInvite: InvokeMethod<"openpets:studio-invite-join">;
   readonly consumeStudioBillingResult: InvokeMethod<"openpets:studio-billing-result-consume">;
   readonly pickStudioProjectPhotos: InvokeMethod<"openpets:studio-project-pick-photos">;
   readonly stageStudioProjectPhoto: InvokeMethod<"openpets:studio-project-stage-photo">;
@@ -2129,6 +2185,8 @@ export interface ControlCenterApi {
   readonly listStudioProjects: InvokeMethod<"openpets:studio-projects-list">;
   readonly getStudioProject: InvokeMethod<"openpets:studio-project-get">;
   readonly createStudioProject: InvokeMethod<"openpets:studio-project-create">;
+  readonly createStudioOutfit: InvokeMethod<"openpets:studio-outfit-create">;
+  readonly deleteStudioOutfit: InvokeMethod<"openpets:studio-outfit-delete">;
   readonly moreStudioProjectLooks: InvokeMethod<"openpets:studio-project-more-looks">;
   readonly retryStudioProjectLook: InvokeMethod<"openpets:studio-project-retry-look">;
   readonly approveStudioProjectLook: InvokeMethod<"openpets:studio-project-approve">;
@@ -2136,6 +2194,9 @@ export interface ControlCenterApi {
   readonly deleteStudioProject: InvokeMethod<"openpets:studio-project-delete">;
   readonly installStudioProject: InvokeMethod<"openpets:studio-project-install">;
   readonly redoStudioProjectAnimation: InvokeMethod<"openpets:studio-project-redo">;
+  readonly getStudioAnimationFrames: InvokeMethod<"openpets:studio-animation-frames">;
+  readonly pickStudioAnimationFrames: InvokeMethod<"openpets:studio-animation-pick">;
+  readonly saveStudioAnimationFrames: InvokeMethod<"openpets:studio-animation-save-frames">;
   readonly updateStudioProjectDetails: InvokeMethod<"openpets:studio-project-update-details">;
   readonly onStudioCreditsChanged: EventSubscriber<"openpets:studio-credits-changed">;
   readonly onStudioBillingResult: EventSubscriber<"openpets:studio-billing-result">;
@@ -2153,7 +2214,6 @@ export interface ControlCenterApi {
   readonly setPetRating: (
     petId: string,
     paws: number | null,
-    tags?: readonly PetRatingTagId[],
     insightsTarget?: PetInsightsTarget,
   ) => Promise<ControlCenterInvokeResult<"openpets:set-pet-rating">>;
   readonly setDefaultPet: InvokeMethod<"openpets:set-default-pet">;
@@ -2191,7 +2251,6 @@ export interface ControlCenterApi {
   readonly onPetInstallProgress: EventSubscriber<"openpets:pet-install-progress">;
   readonly installLocalPet: InvokeMethod<"openpets:install-local-pet">;
   readonly openGallery: InvokeMethod<"openpets:open-gallery">;
-  readonly openStudio: InvokeMethod<"openpets:open-studio">;
   readonly openMarketplacePage: InvokeMethod<"openpets:open-marketplace-page">;
   readonly requestTeamAccess: InvokeMethod<"openpets:teams-request-access">;
   readonly sendCreatorRequest: InvokeMethod<"openpets:creators-send-request">;

@@ -4,6 +4,7 @@ import { getAppStateSnapshot } from "../state/state-store.js";
 import { getCompanionSnapshot, setCompanionDesktopPosition, updateCompanion } from "../state/companions-state.js";
 import type { CompanionRecord, CompanionSnapshot } from "../state/companion-state.js";
 import type { OpenPetsReaction } from "../ipc/local-ipc-protocol.js";
+import { findFreePetPosition, getDefaultPetInitialPosition } from "../platform/display.js";
 import { notifyDashboardRefresh } from "../shared/shell-ui-port.js";
 import type { ManagerCheckInOffer } from "../teams/manager-check-in-service.js";
 import { createCompanionCarrierPool } from "./companion-carrier-pool.js";
@@ -296,6 +297,21 @@ export function reclampPinnedPetWindows(reason: DisplayChangeReason = "display-r
 /** Teardown the shared owner once, without changing companion visibility. */
 export function closeAllPinnedPets(): void {
   disposeCompanionCarriers();
+}
+
+/** Shows a pet the user just added next to the ones already on the desktop, and has it wave. */
+export function welcomeCompanionForPet(petId: string): void {
+  const { companions } = getCompanionSnapshot();
+  const newcomer = companions.find((item) => item.petId === petId);
+  if (!newcomer) return;
+  const occupied = companions
+    .filter((item) => item.id !== newcomer.id && item.visible)
+    .map((item) => (
+      getCompanionCarrier(item.id)?.getDefaultPetLanPosition() ?? item.position ?? getDefaultPetInitialPosition()
+    ));
+  updateCompanion(newcomer.id, { visible: true, position: findFreePetPosition(occupied) });
+  syncPinnedPets();
+  getCompanionCarrier(newcomer.id)?.greetOnArrival();
 }
 
 export function unpinPinnedPet(petId: string): void {

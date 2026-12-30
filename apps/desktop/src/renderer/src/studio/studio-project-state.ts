@@ -1,8 +1,13 @@
-import type {
-  StudioProjectJobStatus,
-  StudioProjectRow,
-  StudioProjectSummary,
+import {
+  listOutfitVersions,
+  type StudioAnimationWarning,
+  type StudioProjectJobStatus,
+  type StudioProjectRow,
+  type StudioProjectSummary,
 } from "../../../studio/studio-billing-contract.js";
+import type { ComposerPetOption } from "../feed/composer-pet-option.js";
+import { catalogV2SpriteLayout } from "../pet-preview-state.js";
+import { findAnimationWarning } from "./animation-versions.js";
 
 /** Reloading a picture this close to its link expiring is better than showing a broken one. */
 const imageLinkMarginMs = 30 * 60 * 1000;
@@ -25,6 +30,13 @@ export function isStudioProjectWorking(project: StudioProjectSummary): boolean {
   return project.rows.some((row) => isJobRunning(row.status));
 }
 
+/** The outfits of a finished pet are drawn too, without the pet itself being worked on. */
+export function hasStudioWork(project: StudioProjectSummary): boolean {
+  return isStudioProjectWorking(project) || project.outfits.some((outfit) => (
+    outfit.status === "creating" || outfit.status === "generating" || outfit.status === "finishing"
+  ));
+}
+
 function isLinkStillGood(url: string, nowMs: number): boolean {
   const expiresAtSeconds = Number(new URL(url).searchParams.get("exp"));
   return Number.isFinite(expiresAtSeconds) && expiresAtSeconds * 1000 - nowMs > imageLinkMarginMs;
@@ -43,13 +55,14 @@ export function keepLoadedPictures(
   if (!previous) {
     return next;
   }
-  const keepsAtlas =
-    previous.atlasUrl !== null
-    && previous.atlasVersion === next.atlasVersion
-    && isLinkStillGood(previous.atlasUrl, nowMs);
   return {
     ...next,
-    atlasUrl: keepsAtlas ? previous.atlasUrl : next.atlasUrl,
+    atlasUrl: keepLoadedAtlas(previous, next, nowMs),
+    outfits: next.outfits.map((outfit) => {
+      const before = previous.outfits.find((item) => item.projectId === outfit.projectId);
+      return before ? { ...outfit, atlasUrl: keepLoadedAtlas(before, outfit, nowMs) } : outfit;
+    }),
+    rows: next.rows.map((row) => keepLoadedStrips(previous.rows.find((item) => item.id === row.id), row, nowMs)),
     candidates: next.candidates.map((candidate) => {
       const before = previous.candidates.find((item) => item.id === candidate.id);
       const keepsPreview =
@@ -59,6 +72,34 @@ export function keepLoadedPictures(
         && candidate.previewUrl !== null
         && isLinkStillGood(before.previewUrl, nowMs);
       return keepsPreview ? { ...candidate, previewUrl: before.previewUrl } : candidate;
+    }),
+  };
+}
+
+function keepLoadedAtlas(
+  previous: Pick<StudioProjectSummary, "atlasUrl" | "atlasVersion">,
+  next: Pick<StudioProjectSummary, "atlasUrl" | "atlasVersion">,
+  nowMs: number,
+): string | null {
+  const isLoaded =
+    previous.atlasUrl !== null
+    && previous.atlasVersion === next.atlasVersion
+    && isLinkStillGood(previous.atlasUrl, nowMs);
+  return isLoaded ? previous.atlasUrl : next.atlasUrl;
+}
+
+/** The picture of a take never changes, only its link does. */
+function keepLoadedStrips(
+  previous: StudioProjectRow | undefined,
+  next: StudioProjectRow,
+  nowMs: number,
+): StudioProjectRow {
+  const loaded = new Map(previous?.takes.map((take) => [take.id, take.stripUrl]));
+  return {
+    ...next,
+    takes: next.takes.map((take) => {
+      const before = loaded.get(take.id);
+      return before && isLinkStillGood(before, nowMs) ? { ...take, stripUrl: before } : take;
     }),
   };
 }
@@ -82,9 +123,13 @@ export interface StudioAnimation {
   readonly status: "working" | "done" | "failed";
   /** The last redo failed and the earlier version was kept. */
   readonly keptEarlier: boolean;
-  readonly flagged: boolean;
+  /** What Studio's own check found odd in the frames in use. */
+  readonly warning: StudioAnimationWarning | null;
   /** Redrawn for free together with another animation, so it offers no redo of its own. */
   readonly follows: string | null;
+  /** The animation this one is a mirror image of; it changes along with that one. */
+  readonly mirrorOf: string | null;
+  readonly rows: readonly StudioProjectRow[];
 }
 
 export const eyesJobId = "eyes";
@@ -106,8 +151,10 @@ export function listStudioAnimations(rows: readonly StudioProjectRow[]): readonl
       jobId,
       status,
       keptEarlier: status === "done" && group.some((row) => row.error !== null),
-      flagged: status === "done" && group.some((row) => row.flagged),
+      warning: status === "done" ? findAnimationWarning(group) : null,
       follows,
+      mirrorOf: group.some((row) => row.mirrored) ? mirrorSourceRowId : null,
+      rows: group,
     };
   };
   const rightRunFailed = rows.some((row) => row.id === mirrorSourceRowId && row.status === "failed");
@@ -119,4 +166,64 @@ export function listStudioAnimations(rows: readonly StudioProjectRow[]): readonl
     });
   const eyes = rows.filter((row) => eyesRowIds.has(row.id));
   return eyes.length > 0 ? [...animations, describe(eyesJobId, eyes, null)] : animations;
+}
+
+/**
+ * Whether the pet changed in Studio since it was put on the desktop. Without a
+ * known version nothing is claimed: such a pet can still be updated by hand.
+ */
+export function isDesktopPetOutdated(
+  project: StudioProjectSummary,
+  installed: InstalledStudioVersion | undefined,
+): boolean {
+  if (project.status !== "ready" || !installed) return false;
+  if (project.atlasVersion > installed.atlasVersion) return true;
+  const latest = listOutfitVersions(project);
+  return latest.length !== installed.outfitVersions.length
+    || latest.some((version) => !installed.outfitVersions.includes(version));
+}
+
+/** What of a Studio pet is on this computer. */
+export interface InstalledStudioVersion {
+  readonly atlasVersion: number;
+  /** The outfits that came with it, as `listOutfitVersions` names them. */
+  readonly outfitVersions: readonly string[];
+}
+
+/**
+ * Whether this pet is installed. The user's copy of an official pet shares that
+ * pet's id, so for a copy only its own project counts.
+ */
+export function isOnDesktop(project: StudioProjectSummary, installedPetIds: ReadonlySet<string>): boolean {
+  return installedPetIds.has(project.galleryPetId === null ? project.petId : project.id);
+}
+
+export type StudioPetVisibility = "private" | "public" | "hidden";
+
+/** Who can see a finished pet; a shared pet can still be hidden by a moderator. */
+export function studioPetVisibility(project: StudioProjectSummary): StudioPetVisibility {
+  if (!project.sharing.public) return "private";
+  return project.sharing.hidden ? "hidden" : "public";
+}
+
+/** The user's shared pet with the most hearts, once one has any. */
+export function mostLovedStudioPet(projects: readonly StudioProjectSummary[]): StudioProjectSummary | null {
+  const loved = projects.filter((project) => studioPetVisibility(project) === "public" && project.sharing.hearts > 0);
+  return loved.reduce<StudioProjectSummary | null>(
+    (best, project) => (best === null || project.sharing.hearts > best.sharing.hearts ? project : best),
+    null,
+  );
+}
+
+/** The user's own pets a post can show. Others have to be able to see them, but they need not be on this desktop. */
+export function sharedStudioPetOptions(projects: readonly StudioProjectSummary[]): ComposerPetOption[] {
+  return projects.flatMap((project) => {
+    if (!project.atlasUrl || studioPetVisibility(project) !== "public") return [];
+    return [{
+      id: project.id,
+      displayName: project.name,
+      source: "community" as const,
+      picture: { src: project.atlasUrl, spriteLayout: catalogV2SpriteLayout, previewFormat: "atlas" as const },
+    }];
+  });
 }

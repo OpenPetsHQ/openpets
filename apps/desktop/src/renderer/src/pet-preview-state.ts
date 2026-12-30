@@ -127,7 +127,8 @@ export function buildPetSpritePreviewModel(
   return {
     atlasColumns: resolvedLayout.columns,
     atlasRows: resolvedLayout.rows,
-    row: neutralPose?.row ?? state.row,
+    // A picture with a single row holds one animation, whichever that is.
+    row: neutralPose?.row ?? (resolvedLayout.rows === 1 ? 0 : state.row),
     frameColumns,
     animated: !neutralPose && frameColumns.length > 1,
   };

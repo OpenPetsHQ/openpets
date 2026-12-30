@@ -18,7 +18,6 @@ import {
   shouldShowPackageSize,
   sortCatalogPets,
 } from "../../src/renderer/src/pets/pet-browser-helpers.js";
-import { normalizePetRatingTags } from "../../src/pets/pet-rating-contract.js";
 
 test("parseInsightsSummary keeps valid catalog entries and degrades cleanly on malformed payloads", () => {
   assert.deepEqual(parseInsightsSummary(null), { available: false, items: {} });
@@ -64,7 +63,6 @@ test("parseInsightsSummary keeps valid catalog entries and degrades cleanly on m
     ratingAverage: null,
     ratingCount: 0,
     ratingDistribution: [0, 0, 0, 0, 0],
-    topTags: [],
     creator: { id: "x:openpets", name: "openpets", url: "https://x.com/openpets" },
   });
 });
@@ -207,12 +205,7 @@ test("insights client syncs device-keyed hearts and updates cached counts", asyn
   assert.deepEqual(rejectedShort, { synced: false });
 });
 
-test("paw ratings normalize tags, rank with Bayesian smoothing, and sync via device-rating", async () => {
-  assert.deepEqual(
-    normalizePetRatingTags(["smooth_motion", "cozy_vibe", "smooth_motion", "bogus", "expressive", "coding_buddy"]),
-    ["smooth_motion", "cozy_vibe", "expressive"],
-  );
-
+test("paw ratings rank with Bayesian smoothing, and sync via device-rating", async () => {
   const insights = parseInsightsSummary({
     available: true,
     items: [
@@ -225,7 +218,6 @@ test("paw ratings normalize tags, rank with Bayesian smoothing, and sync via dev
         ratingAverage: 4.8,
         ratingCount: 10,
         ratingDistribution: [0, 0, 0, 2, 8],
-        topTags: [{ id: "smooth_motion", count: 6 }],
         creator: null,
       },
       {
@@ -237,7 +229,6 @@ test("paw ratings normalize tags, rank with Bayesian smoothing, and sync via dev
         ratingAverage: 5,
         ratingCount: 1,
         ratingDistribution: [0, 0, 0, 0, 1],
-        topTags: [{ id: "cozy_vibe", count: 1 }],
         creator: null,
       },
     ],
@@ -269,7 +260,6 @@ test("paw ratings normalize tags, rank with Bayesian smoothing, and sync via dev
               ratingAverage: null,
               ratingCount: 0,
               ratingDistribution: [0, 0, 0, 0, 0],
-              topTags: [],
               creator: null,
             },
           ],
@@ -279,10 +269,10 @@ test("paw ratings normalize tags, rank with Bayesian smoothing, and sync via dev
         const body = JSON.parse(String(init.body));
         const cleared = body.paws === null;
         return new Response(JSON.stringify({
-          rating: cleared ? null : { paws: body.paws, tags: body.tags },
+          rating: cleared ? null : { paws: body.paws },
           summary: cleared
-            ? { average: null, count: 0, distribution: [0, 0, 0, 0, 0], topTags: [] }
-            : { average: body.paws, count: 1, distribution: [0, 0, 0, 0, 1], topTags: [{ id: "cozy_vibe", count: 1 }] },
+            ? { average: null, count: 0, distribution: [0, 0, 0, 0, 0] }
+            : { average: body.paws, count: 1, distribution: [0, 0, 0, 0, 1] },
         }), { status: 200 });
       }
       return new Response("not found", { status: 404 });
@@ -291,7 +281,7 @@ test("paw ratings normalize tags, rank with Bayesian smoothing, and sync via dev
 
   const fox = { source: "catalog", petId: "fox-openpets" } as const;
   await client.getSummary();
-  const rated = await client.setDeviceRating(fox, "desktop-device-token-123456", 5, ["cozy_vibe"]);
+  const rated = await client.setDeviceRating(fox, "desktop-device-token-123456", 5);
   assert.equal(rated.synced, true);
   assert.equal(rated.summary?.average, 5);
   assert.equal((await client.getSummary()).items["fox-openpets"]?.ratingCount, 1);
@@ -300,7 +290,7 @@ test("paw ratings normalize tags, rank with Bayesian smoothing, and sync via dev
   assert.equal(cleared.synced, true);
   assert.equal((await client.getSummary()).items["fox-openpets"]?.ratingCount, 0);
 
-  const rejectedInvalid = await client.setDeviceRating(fox, "desktop-device-token-123456", 6, []);
+  const rejectedInvalid = await client.setDeviceRating(fox, "desktop-device-token-123456", 6);
   assert.deepEqual(rejectedInvalid, { synced: false });
 });
 
@@ -361,7 +351,7 @@ test("rating a pet shared in Studio reaches Studio and shows in its public numbe
         }), { status: 200 });
       }
       return new Response(JSON.stringify({
-        summary: { average: 4, count: 1, distribution: [0, 0, 0, 1, 0], topTags: [] },
+        summary: { average: 4, count: 1, distribution: [0, 0, 0, 1, 0] },
       }), { status: 200 });
     },
   });

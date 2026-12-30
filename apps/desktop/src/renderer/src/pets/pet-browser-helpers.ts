@@ -5,6 +5,7 @@
 
 import type { CatalogPetRarity } from "@open-pets/pet-format/catalog-validation";
 import { rarityRank } from "@open-pets/pet-format/motion-unlocks";
+import type { ClassicSpriteState } from "../../../pets/pet-animation-catalog-types.js";
 import type { CatalogInsightsSnapshot, CatalogPetInsights } from "../../../pets/pet-insights-snapshot.js";
 import type { PetInstallProgress } from "../../../pets/pet-installation.js";
 import { bayesianPawRatingScore } from "../../../pets/pet-rating-contract.js";
@@ -18,26 +19,15 @@ export type GetPetsFilter = "all" | "favorites" | "community" | "featured" | "or
 export type GetPetsSort = "hot" | "newest" | "rated" | "downloads" | "loved" | "rarity";
 
 export type ExploreAnimationGroup = "idle" | "movement" | "reactions" | "busy";
-export type ExploreSpriteState =
-  | "idle"
-  | "walk-right"
-  | "walk-left"
-  | "wave"
-  | "happy"
-  | "failed"
-  | "waiting"
-  | "running"
-  | "thinking";
-
 export interface ExploreClassicAnimation {
-  readonly id: ExploreSpriteState;
-  readonly state: ExploreSpriteState;
+  readonly id: ClassicSpriteState;
+  readonly state: ClassicSpriteState;
   readonly group: ExploreAnimationGroup;
   readonly labelKey: string;
   readonly whenKey: string;
 }
 
-/** All 9 standard Classic sprite-atlas animations for previewing uninstalled catalog pets. */
+/** Every Classic sheet's nine animations, as the gallery and Studio show them. Installed pets take their names from here. */
 export const catalogClassicExploreAnimations: readonly ExploreClassicAnimation[] = [
   { id: "idle", state: "idle", group: "idle", labelKey: "cc.pet.explore.anim.idle", whenKey: "cc.pet.explore.when.idle" },
   { id: "walk-right", state: "walk-right", group: "movement", labelKey: "cc.pet.explore.anim.walkRight", whenKey: "cc.pet.explore.when.walkRight" },

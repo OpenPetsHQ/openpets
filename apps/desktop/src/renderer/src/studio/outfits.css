@@ -1,0 +1,162 @@
+/*
+ * Outfits and remixes made in Studio: the ideas and tiles on a pet's page and in
+ * Studio, and the dialogs they open. The tiles are the outfit tiles of the pet
+ * page; only what differs is here.
+ */
+
+.cc-outfit-idea-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(108px, 1fr));
+  gap: 12px;
+}
+
+.cc-outfit-ideas .cc-group-head {
+  align-items: center;
+  justify-content: flex-start;
+}
+
+.cc-outfit-price {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cc-outfit-art:has(> img) {
+  position: relative;
+}
+
+.cc-outfit-art > img {
+  position: absolute;
+  inset: 7% 0 0;
+  width: 100%;
+  height: 90%;
+  object-fit: contain;
+}
+
+.cc-outfit-art > .cc-outfit-egg {
+  inset: 15% 0 0;
+  height: 72%;
+}
+
+.cc-outfit-new .cc-outfit-name svg {
+  display: inline-block;
+  margin-inline-end: 3px;
+  vertical-align: -2px;
+}
+
+.cc-outfit-status {
+  color: var(--cc-muted);
+  font-size: 11.5px;
+  line-height: 1.3;
+  text-align: center;
+}
+
+.cc-outfit-status.is-waiting {
+  color: var(--cc-accent-ink);
+  font-weight: 600;
+}
+
+/* Someone else's pet: only its maker can dress it. */
+
+.cc-remix-note {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 14px 18px;
+  border-radius: 14px;
+  background: var(--cc-art);
+}
+
+.cc-remix-note > img {
+  flex: none;
+  width: 76px;
+}
+
+.cc-remix-note > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.cc-remix-note strong {
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.cc-remix-note p {
+  margin: 3px 0 0;
+  color: var(--cc-ink-2);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.cc-remix-note > .btn {
+  flex: none;
+}
+
+@media (max-width: 720px) {
+  .cc-remix-note {
+    flex-wrap: wrap;
+  }
+}
+
+/* The dialogs */
+
+.cc-makeover-pet {
+  display: grid;
+  place-items: center;
+  height: 188px;
+  overflow: hidden;
+  border-radius: 14px;
+}
+
+.cc-makeover-pet .sprite-frame {
+  width: auto !important;
+  height: 82% !important;
+  aspect-ratio: 144 / 156;
+}
+
+.cc-studio-create .cc-studio-create-column > .cc-studio-field:has(.cc-outfit-idea-picks) {
+  flex: none;
+}
+
+.cc-makeover-fields .cc-studio-field.is-tall,
+.cc-makeover-fields .cc-studio-field.is-tall textarea {
+  flex: 1;
+}
+
+.cc-outfit-idea-picks {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.cc-outfit-idea-pick {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 8px 6px 7px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--cc-art);
+  color: var(--cc-ink);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.25;
+  text-align: center;
+  cursor: pointer;
+}
+
+.cc-outfit-idea-pick img {
+  height: 58px;
+}
+
+.cc-outfit-idea-pick:hover:not(:disabled) {
+  box-shadow: 0 0 0 2px var(--cc-accent-line);
+}
+
+.cc-outfit-idea-pick[aria-pressed="true"] {
+  box-shadow: 0 0 0 2px var(--cc-accent);
+}

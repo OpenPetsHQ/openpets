@@ -6,7 +6,7 @@ import {
   type PetInsightsTarget,
 } from "../../../pets/pet-insights-snapshot.js";
 import type { PetInstallProgress } from "../../../pets/pet-installation.js";
-import type { PersistedPetRating, PetRatingTagId } from "../../../pets/pet-rating-contract.js";
+import type { PersistedPetRating } from "../../../pets/pet-rating-contract.js";
 import type { BubbleLook } from "../../../state/bubble-look-core.js";
 import type { CompanionRecord, CompanionSnapshot } from "../../../state/companion-state.js";
 import type { MotionUnlocksUiSnapshot } from "../../../studio/motion-unlocks-service.js";
@@ -20,6 +20,7 @@ import {
 } from "../catalog-search-state.js";
 import { imageDebug, logPetsEvent, safePetImage } from "../components/PetSprite.js";
 import type { ShellRoute } from "../shell/AppShell.js";
+import type { InstalledStudioVersion } from "../studio/studio-project-state.js";
 import type { GetPetsFilter, GetPetsFormatTab, GetPetsSort } from "./GetPetsPage.js";
 import {
   isExpiredUnclaimedDrop,
@@ -643,7 +644,6 @@ export function usePetsCatalogStore(options: {
   async function handleRatePet(
     petId: string,
     paws: number | null,
-    tags: readonly PetRatingTagId[],
   ): Promise<void> {
     const entry = allPets.find((candidate) => candidate.id === petId);
     const opinionId = entry ? petOpinionId(entry) : petId;
@@ -656,7 +656,7 @@ export function usePetsCatalogStore(options: {
       if (paws === null) {
         delete next[opinionId];
       } else {
-        next[opinionId] = { paws, tags, updatedAt: Date.now() };
+        next[opinionId] = { paws, updatedAt: Date.now() };
       }
       return next;
     });
@@ -665,7 +665,7 @@ export function usePetsCatalogStore(options: {
     const setPetRatingApi = api.setPetRating;
     const run = async () => {
       try {
-        const result = await setPetRatingApi(opinionId, paws, tags, insightsTarget);
+        const result = await setPetRatingApi(opinionId, paws, insightsTarget);
         if (ratingRequestSeqRef.current === requestSeq) {
           setPetRatings(result.petRatings);
         }
@@ -790,6 +790,19 @@ export function usePetsCatalogStore(options: {
     return ids;
   }, [state]);
 
+  const installedStudioVersions = useMemo(() => {
+    const versions = new Map<string, InstalledStudioVersion>();
+    for (const { source } of state?.pets.installed ?? []) {
+      if (source?.kind === "studio" && source.atlasVersion !== undefined) {
+        versions.set(source.projectId, {
+          atlasVersion: source.atlasVersion,
+          outfitVersions: source.outfitVersions ?? [],
+        });
+      }
+    }
+    return versions;
+  }, [state]);
+
   const composerPets = useMemo(
     () => buildComposerPetOptions({ state, catalogSearch, catalog, catalogPages, communityPets }),
     [state, catalogSearch, catalog, catalogPages, communityPets],
@@ -853,6 +866,7 @@ export function usePetsCatalogStore(options: {
     installedPluginIds,
     setInstalledPluginIds,
     installedPetIdSet,
+    installedStudioVersions,
     composerPets,
     loadPetsData,
     reloadPetsData,
@@ -878,7 +892,6 @@ export function usePetsCatalogStore(options: {
     handleDesktopVisibility,
     retryCatalogSearch,
     showMoreGalleryPets,
-    openStudio: () => void api.openStudio().catch((err) => setError(String((err as Error)?.message ?? err))),
     petDetailApi,
     wardrobeApiFor,
     resetFilters,

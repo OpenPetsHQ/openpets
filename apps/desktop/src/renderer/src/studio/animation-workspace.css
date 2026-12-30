@@ -1,0 +1,539 @@
+/* A Studio pet's animations, the panel that puts one right, and its window for single frames. */
+
+/*
+ * A pet being made stands on the squares that mean "transparent", so it reads as
+ * a drawing at work and leftover background shows. Finished pets keep their color.
+ */
+.cc-studio-detail,
+.cc-fix-frame {
+  --cc-canvas: #f6f8fc;
+  --cc-canvas-square: #e8ecf5;
+  --cc-stage: repeating-conic-gradient(var(--cc-canvas-square) 0 25%, var(--cc-canvas) 0 50%) 0 0 / 16px 16px;
+  --cc-pet-ground: transparent;
+}
+
+body.theme-dark :is(.cc-studio-detail, .cc-fix-frame) {
+  --cc-canvas: #232937;
+  --cc-canvas-square: #2b3243;
+}
+
+.cc-studio-pet-head {
+  flex-wrap: wrap;
+  gap: 12px 14px;
+}
+
+/* Beside the name while they fit, on a row of their own when they do not. */
+.cc-studio-pet-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  margin-inline-start: auto;
+}
+
+.cc-studio-pet-actions .btn {
+  white-space: nowrap;
+}
+
+.cc-studio-pet-about {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--cc-ink-2);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.cc-studio-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 372px;
+  align-items: start;
+  gap: 12px 24px;
+}
+
+/* Above both sides, so the panel starts level with the first tiles. */
+.cc-studio-workspace > .cc-group-head {
+  grid-column: 1 / -1;
+  justify-content: flex-start;
+}
+
+.cc-studio-workspace .cc-anim-grid {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.cc-studio-working {
+  align-items: center;
+}
+
+.cc-studio-working > .cc-studio-progress {
+  flex: none;
+  width: 140px;
+}
+
+.cc-panel.cc-fix-panel {
+  position: sticky;
+  top: 0;
+  gap: 0;
+  height: auto;
+  padding: 0;
+  overflow: hidden;
+}
+
+.cc-fix-panel > .cc-stage {
+  flex: none;
+  height: 208px;
+  border-bottom: 1px solid var(--cc-line);
+  border-radius: 0;
+}
+
+.cc-fix-look {
+  width: auto;
+  height: 170px;
+  max-width: 80%;
+  object-fit: contain;
+  opacity: 0.45;
+}
+
+.cc-stage > .cc-fix-look-mark {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 22px;
+  height: 22px;
+  color: var(--cc-ink-2);
+}
+
+.cc-stage > .cc-fix-look-mark.cc-studio-warn {
+  color: #b45309;
+}
+
+.cc-fix-body {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 16px;
+}
+
+.cc-fix-name {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cc-fix-name h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.cc-fix-name p {
+  margin: 0;
+  color: var(--cc-muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.cc-fix-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cc-fix-section h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.cc-fix-section h3 small {
+  color: var(--cc-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* Two rows of versions, then it scrolls: a pet can have many. */
+.cc-version-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  max-height: 268px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.cc-version {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--cc-ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.cc-version.is-used,
+.cc-version:disabled {
+  cursor: default;
+}
+
+.cc-version-art {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 84px;
+  margin-bottom: 4px;
+  border: 2px solid transparent;
+  border-radius: 12px;
+  background: var(--cc-stage);
+}
+
+.cc-version-art .sprite-frame {
+  width: auto;
+  height: 70px;
+}
+
+button.cc-version:not(:disabled):hover .cc-version-art {
+  border-color: var(--cc-accent-line);
+}
+
+.cc-version.is-used .cc-version-art,
+button.cc-version.is-used:not(:disabled):hover .cc-version-art {
+  border-color: var(--cc-accent);
+}
+
+.cc-version-mark {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--cc-accent);
+  color: #ffffff;
+}
+
+.cc-version-mark svg {
+  width: 12px;
+  height: 12px;
+  stroke-width: 3;
+}
+
+.cc-version strong,
+.cc-version-note {
+  overflow: hidden;
+  max-width: 100%;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cc-version-note {
+  color: var(--cc-muted);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+.cc-fix-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--cc-line);
+  border-radius: 12px;
+  background: var(--cc-card);
+  color: var(--cc-ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.cc-fix-row:not(:disabled):hover {
+  border-color: var(--cc-accent-line);
+  background: var(--cc-surface-2);
+}
+
+.cc-fix-row:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.cc-fix-row-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--cc-accent-soft);
+  color: var(--cc-accent-ink);
+}
+
+.cc-fix-row-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.cc-fix-row-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.cc-fix-row-text strong {
+  font-size: 13.5px;
+  font-weight: 650;
+}
+
+.cc-fix-row-text > span {
+  color: var(--cc-muted);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.cc-fix-row.is-advised {
+  border-color: #e7c27a;
+  background: #fef8e9;
+}
+
+.cc-fix-row.is-advised .cc-fix-row-icon {
+  background: #fbe7b8;
+  color: #b45309;
+}
+
+.cc-fix-row.is-advised .cc-fix-row-text > span {
+  color: #92400e;
+}
+
+body.theme-dark .cc-fix-row.is-advised {
+  border-color: rgba(245, 158, 11, 0.4);
+  background: rgba(245, 158, 11, 0.12);
+}
+
+body.theme-dark .cc-fix-row.is-advised .cc-fix-row-icon {
+  background: rgba(245, 158, 11, 0.2);
+  color: #fbbf24;
+}
+
+body.theme-dark .cc-fix-row.is-advised .cc-fix-row-text > span,
+body.theme-dark .cc-stage > .cc-fix-look-mark.cc-studio-warn {
+  color: #fbbf24;
+}
+
+.cc-fix-row-cost {
+  flex: none;
+  color: var(--cc-ink-2);
+  font-size: 12.5px;
+  font-weight: 650;
+}
+
+.cc-fix-row-open {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--cc-muted);
+}
+
+@container studio (max-width: 860px) {
+  .cc-studio-workspace {
+    grid-template-columns: minmax(0, 1fr) 320px;
+    column-gap: 16px;
+  }
+
+  .cc-studio-workspace .cc-anim-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* All animations in two short rows, so the picked one stays in sight below them. */
+@container studio (max-width: 680px) {
+  .cc-studio-pet-actions {
+    margin-inline-start: 0;
+  }
+
+  .cc-studio-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cc-studio-workspace .cc-anim-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 10px 8px;
+  }
+
+  .cc-panel.cc-fix-panel {
+    position: static;
+  }
+}
+
+.cc-fix-frame {
+  --cc-modal-width: min(560px, calc(100vw - 3rem));
+}
+
+.cc-fix-frame-loading {
+  display: grid;
+  place-items: center;
+  min-height: 280px;
+}
+
+.cc-fix-frame-stages {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.cc-fix-frame-stages figure {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+}
+
+.cc-fix-frame-stages canvas {
+  width: 100%;
+  height: 210px;
+  border-radius: 12px;
+  background: var(--cc-stage);
+  object-fit: contain;
+}
+
+.cc-fix-frame-stages figcaption {
+  color: var(--cc-muted);
+  font-size: 12.5px;
+  text-align: center;
+}
+
+.cc-fix-frame .is-pixel canvas {
+  image-rendering: pixelated;
+}
+
+.cc-fix-frame-slider {
+  display: flex;
+}
+
+.cc-fix-frame-slider input[type="range"] {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+
+.cc-fix-frame-frames {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.cc-fix-frame-frames button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  padding: 3px;
+  border: 2px solid transparent;
+  border-radius: 10px;
+  background: var(--cc-stage);
+  color: var(--cc-ink-2);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cc-fix-frame-frames button:hover {
+  border-color: var(--cc-accent-line);
+}
+
+.cc-fix-frame-frames button[aria-pressed="true"] {
+  border-color: var(--cc-accent);
+}
+
+.cc-fix-frame-frames button.is-changed span {
+  color: var(--cc-accent-ink);
+}
+
+.cc-fix-frame-frames canvas {
+  width: 100%;
+  height: auto;
+}
+
+.cc-fix-frame-tool {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.cc-fix-frame-label {
+  flex: none;
+  width: 72px;
+  color: var(--cc-ink-2);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.cc-fix-frame-slider {
+  flex: 1;
+  min-width: 0;
+}
+
+.cc-fix-frame-drawings {
+  display: flex;
+  flex: 1;
+  gap: 8px;
+  min-width: 0;
+  padding: 2px;
+  overflow-x: auto;
+}
+
+.cc-fix-frame-drawings button {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px 4px 6px;
+  border: 1px solid var(--cc-line);
+  border-radius: 10px;
+  background: var(--cc-card);
+  color: var(--cc-ink);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cc-fix-frame-drawings svg {
+  width: 40px;
+  height: 43px;
+}
+
+.cc-fix-frame-drawings button:hover {
+  border-color: var(--cc-accent-line);
+}
+
+.cc-fix-frame-drawings button[aria-pressed="true"] {
+  border-color: var(--cc-accent);
+  box-shadow: 0 0 0 1px var(--cc-accent);
+}
+
+.cc-fix-frame-single {
+  flex: 1;
+}
+
+.cc-fix-frame-tool > .btn {
+  flex: none;
+}

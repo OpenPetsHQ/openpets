@@ -11,10 +11,13 @@ import { IllustratedEmpty, LoadFailed } from "../shell/page-kit.js";
 import { challengeWinnerPicture, resolveChallengeArt } from "./challenge-art.js";
 import { ChallengePoster } from "./ChallengePoster.js";
 import { PetLink, type PetLinkTarget } from "./PetLink.js";
-import { useMinuteClock } from "./time-left.js";
-import { TrophyTile } from "./TrophyTile.js";
+import { formatDay, useMinuteClock } from "./time-left.js";
 
-/** Community -> Challenges: posters for what is live, then what is next, then past winners. */
+/**
+ * Community -> Challenges: posters for what is live, then what is next, then
+ * the Hall of Fame. Big art and color belong to running challenges; winners
+ * share one compact timeline, so the two never compete.
+ */
 export function FeedChallengesTab({
   snapshot,
   loading,
@@ -47,7 +50,7 @@ export function FeedChallengesTab({
 
   const active = snapshot?.active ?? [];
   const waiting = [...(snapshot?.judging ?? []), ...(snapshot?.upcoming ?? [])];
-  const past = snapshot?.past ?? [];
+  const past = [...(snapshot?.past ?? [])].sort((a, b) => finishedAt(b) - finishedAt(a));
   const isEmpty = active.length === 0 && waiting.length === 0 && past.length === 0;
 
   return (
@@ -101,9 +104,9 @@ export function FeedChallengesTab({
       {past.length > 0 && (
         <section className="cc-challenges-lane">
           <h2 className="cc-challenges-lane-title">{t("cc.feed.challenges.hallOfFame")}</h2>
-          <div className="cc-trophy-tiles">
+          <ol className="cc-hall">
             {past.map((challenge) => (
-              <FinishedChallenge
+              <HallWinner
                 key={challenge.slug}
                 challenge={challenge}
                 onOpenChallenge={onOpenChallenge}
@@ -111,7 +114,7 @@ export function FeedChallengesTab({
                 onOpenPet={onOpenPet}
               />
             ))}
-          </div>
+          </ol>
         </section>
       )}
     </div>
@@ -142,36 +145,58 @@ function NextChallenge({ challenge, onOpen }: {
   );
 }
 
-function FinishedChallenge({ challenge, onOpenChallenge, onOpenCreator, onOpenPet }: {
+/** When the winner was known, or else when entries closed. */
+function finishedAt(challenge: StudioChallengeSummary): number {
+  return challenge.settledAt ?? challenge.endsAt;
+}
+
+/** One step of the timeline: the trophy, who took it home, and what they won it with. */
+function HallWinner({ challenge, onOpenChallenge, onOpenCreator, onOpenPet }: {
   readonly challenge: StudioChallengeSummary;
   readonly onOpenChallenge: (slug: string) => void;
   readonly onOpenCreator: (username: string) => void;
   readonly onOpenPet: (pet: PetLinkTarget) => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const art = resolveChallengeArt(challenge);
   const winnerUser = challenge.winner?.user ?? null;
+  const winnerPictureUrl = challengeWinnerPicture(challenge);
   const prizePetId = challenge.photoPrize?.projectId ?? challenge.winner?.pet?.id ?? null;
+  const openChallenge = () => onOpenChallenge(challenge.slug);
 
   return (
-    <TrophyTile
-      art={resolveChallengeArt(challenge)}
-      title={challenge.title}
-      winnerPictureUrl={challengeWinnerPicture(challenge)}
-      onOpen={() => onOpenChallenge(challenge.slug)}
-    >
-      {winnerUser && (
-        <span>
-          {t("cc.feed.challenges.wonBy")}{" "}
-          <button type="button" className="cc-feed-inline-user" onClick={() => onOpenCreator(winnerUser.username)}>
+    <li className="cc-hall-winner">
+      <span className="cc-hall-trophy">
+        <img src={art.imageUrl} alt="" className={`is-${art.kind}`} loading="lazy" />
+      </span>
+      <div className="cc-hall-copy">
+        {winnerUser && (
+          <button type="button" className="cc-hall-name" onClick={() => onOpenCreator(winnerUser.username)}>
             {winnerUser.name || winnerUser.username}
           </button>
+        )}
+        <span>
+          <button type="button" className="cc-hall-challenge" onClick={openChallenge}>
+            {challenge.title}
+          </button>
+          {" · "}
+          {formatDay(finishedAt(challenge), locale)}
         </span>
-      )}
+      </div>
       {prizePetId && (
-        <PetLink pet={{ source: "community", id: prizePetId }} onOpenPet={onOpenPet}>
+        <PetLink
+          pet={{ source: "community", id: prizePetId }}
+          className="cc-hall-pet"
+          onOpenPet={onOpenPet}
+        >
           {t("cc.feed.challenges.seePet")}
         </PetLink>
       )}
-    </TrophyTile>
+      {winnerPictureUrl && (
+        <button type="button" className="cc-hall-picture" aria-label={challenge.title} onClick={openChallenge}>
+          <img src={winnerPictureUrl} alt="" loading="lazy" />
+        </button>
+      )}
+    </li>
   );
 }

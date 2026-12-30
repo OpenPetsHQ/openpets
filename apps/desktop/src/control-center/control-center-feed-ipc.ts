@@ -16,6 +16,7 @@ import type {
 import { marketplaceOrigin } from "../plugins/plugin-marketplace.js";
 import type { StudioAuthLinkParseResult } from "../studio/studio-auth-link-protocol.js";
 import { createCommunityGallery } from "../studio/community-gallery.js";
+import { isPostBackdropId, isPostPoseId, type PostPoseId } from "../studio/post-picture.js";
 import { isProfileCoverTemplateId, type ProfileCoverTemplateId } from "../studio/profile-cover-templates.js";
 import type { StudioClient } from "../studio/studio-client.js";
 import {
@@ -802,13 +803,24 @@ export function installControlCenterFeedIpcHandlers({
       records.push(found);
     }
 
-    const pets: Array<{ readonly ref: { readonly source: "catalog" | "community"; readonly id: string } }> = [];
+    const { backdrop, pose } = input;
+    if (backdrop !== undefined && !isPostBackdropId(backdrop)) {
+      return { ok: false, kind: "validation", message: "Unknown background." };
+    }
+    if (pose !== undefined && !isPostPoseId(pose)) {
+      return { ok: false, kind: "validation", message: "Unknown pose." };
+    }
+
+    const pets: Array<{
+      readonly ref: { readonly source: "catalog" | "community"; readonly id: string };
+      readonly row?: PostPoseId;
+    }> = [];
     if (input.petRef && typeof input.petRef === "object" && !Array.isArray(input.petRef)) {
       const refObj = input.petRef as Record<string, unknown>;
       const source = refObj.source === "catalog" || refObj.source === "community" ? refObj.source : null;
       const petId = typeof refObj.id === "string" ? refObj.id.trim() : "";
       if (source && STUDIO_SAFE_ID_PATTERN.test(petId)) {
-        pets.push({ ref: { source, id: petId } });
+        pets.push({ ref: { source, id: petId }, ...(pose ? { row: pose } : {}) });
       }
     }
 
@@ -829,6 +841,7 @@ export function installControlCenterFeedIpcHandlers({
       caption,
       images: uploadedIds,
       pets,
+      ...(backdrop && pets.length > 0 ? { scene: backdrop } : {}),
     });
     if (!created.ok) {
       return logFailure("moment-create", created);
@@ -837,7 +850,7 @@ export function installControlCenterFeedIpcHandlers({
     for (const record of records) {
       stagedImages.delete(record.handle);
     }
-    logger.debug("studio moment posted", { momentId: created.data.id, images: uploadedIds.length, pets: pets.length });
+    logger.debug("studio moment posted", { momentId: created.data.id, images: uploadedIds.length, pets: pets.length, backdrop });
     return {
       ok: true,
       data: {

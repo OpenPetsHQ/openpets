@@ -6,27 +6,28 @@ import {
   IconPaw,
   IconPencil,
   IconRefresh,
+  IconShare,
   IconTrash,
 } from "@tabler/icons-react";
 
 import type { ControlCenterApi } from "../../../ipc/control-center-ipc-contract.js";
 import type { StudioProjectSummary } from "../../../studio/studio-billing-contract.js";
-import { PetPreviewCard } from "../components/PetSprite.js";
 import { ConfirmDialog } from "../components/ui/AccessibleDialog.js";
 import { Button } from "../components/ui/Button.js";
 import { useEscapeBack } from "../hooks/useEscapeBack.js";
 import { useI18n } from "../i18n.js";
-import { catalogV2SpriteLayout } from "../pet-preview-state.js";
-import { petTone } from "../pets/pet-tone.js";
 import { PetFormatBadge } from "../pets/PetFormatBadge.js";
-import { showToast, useErrorToast } from "../shell/toasts.js";
-import { AnimationStage } from "./AnimationStage.js";
+import { PageNotice } from "../shell/page-kit.js";
+import { useErrorToast } from "../shell/toasts.js";
+import { AnimationWorkspace } from "./AnimationWorkspace.js";
 import { EditPetDetailsDialog } from "./EditPetDetailsDialog.js";
 import { LookStage } from "./LookStage.js";
-import { studioArtUrl } from "./studio-art.js";
+import { VisibilityLabel } from "./StudioPetVisibility.js";
 import { studioStatusLabelKeys } from "./studio-labels.js";
+import { studioPetVisibility } from "./studio-project-state.js";
+import type { OutfitIdeaId } from "./outfit-ideas.js";
+import { StudioOutfits } from "./StudioOutfits.js";
 import type { OpenBuyCreditsOptions } from "./use-studio-credits.js";
-import { isStudioProjectWorking } from "./studio-project-state.js";
 import { useProjectActions } from "./use-project-actions.js";
 
 const stepKeys = ["cc.studio.detail.step.look", "cc.studio.detail.step.animate", "cc.studio.status.ready"] as const;
@@ -42,6 +43,9 @@ export function StudioProjectDetailView({
   project,
   balance,
   installed,
+  outdated,
+  replacesOfficial,
+  versionUnknown,
   deleting,
   onBack,
   onDelete,
@@ -49,12 +53,22 @@ export function StudioProjectDetailView({
   onInstalled,
   onOpenInstalledPet,
   onOpenBuyCredits,
+  onOpenOutfit,
+  onNewOutfit,
+  onShare,
+  onGetHelp,
 }: {
   readonly api: ControlCenterApi;
   readonly project: StudioProjectSummary;
   /** Null while unknown. */
   readonly balance: number | null;
   readonly installed: boolean;
+  /** The pet on the desktop is known to be older than this one. */
+  readonly outdated: boolean;
+  /** It was installed before the app kept versions, so an update may or may not change it. */
+  readonly versionUnknown: boolean;
+  /** The official pet this is a copy of is installed, and gives way to it. */
+  readonly replacesOfficial: boolean;
   readonly deleting: boolean;
   readonly onBack: () => void;
   readonly onDelete: () => void;
@@ -62,6 +76,10 @@ export function StudioProjectDetailView({
   readonly onInstalled: (petId: string) => void;
   readonly onOpenInstalledPet: () => void;
   readonly onOpenBuyCredits: (options: OpenBuyCreditsOptions) => void;
+  readonly onOpenOutfit: (outfitProjectId: string) => void;
+  readonly onNewOutfit: (idea: OutfitIdeaId | null) => void;
+  readonly onShare: () => void;
+  readonly onGetHelp: () => void;
 }) {
   const { t } = useI18n();
   const [installing, setInstalling] = useState(false);
@@ -104,15 +122,6 @@ export function StudioProjectDetailView({
     }
   };
 
-  const copyLink = async () => {
-    const result = await api.copyFeedShareLink({ kind: "community-pet", id: project.id });
-    if (result.ok) {
-      showToast(t("cc.feed.linkCopied"));
-    } else {
-      setError(result.message);
-    }
-  };
-
   const saveDetails = (details: { readonly name: string; readonly description: string }) => run({
     id: "details",
     send: () => api.updateStudioProjectDetails(project.id, details),
@@ -123,12 +132,9 @@ export function StudioProjectDetailView({
   const step = currentStep(project);
 
   const isReady = step === 2;
-  const lookUrl = project.candidates.find((look) => look.index === project.approvedCandidate)?.previewUrl
-    ?? project.candidates.find((look) => look.previewUrl)?.previewUrl;
-  const eggUrl = studioArtUrl(isStudioProjectWorking(project) ? "egg-hatching.webp" : "egg-bed.webp");
 
   return (
-    <div className="cc-studio-detail" data-pet-tone={petTone(project)}>
+    <div className="cc-studio-detail">
       <div className="cc-studio-detail-nav">
         <button type="button" className="cc-back" onClick={onBack}>
           <IconChevronLeft aria-hidden="true" />
@@ -148,22 +154,10 @@ export function StudioProjectDetailView({
             ))}
           </ol>
         )}
+        <button type="button" className="cc-link-button" onClick={onGetHelp}>{t("cc.support.needHelp")}</button>
       </div>
 
-      <header className="cc-pet-head">
-        <span className="cc-pet-avatar" aria-hidden="true">
-          {isReady && project.atlasUrl ? (
-            <PetPreviewCard
-              src={project.atlasUrl}
-              label={project.name}
-              spriteLayout={catalogV2SpriteLayout}
-              previewFormat="atlas"
-              size="mini"
-            />
-          ) : (
-            <img className="cc-studio-avatar-look" src={lookUrl ?? eggUrl} alt="" />
-          )}
-        </span>
+      <header className="cc-pet-head cc-studio-pet-head">
         <div className="cc-pet-title">
           <div className="cc-pet-name-row">
             <h1 ref={headingRef} tabIndex={-1}>{project.name}</h1>
@@ -183,50 +177,82 @@ export function StudioProjectDetailView({
           </div>
           <div className="cc-pet-meta">
             <span className="cc-pet-meta-item"><PetFormatBadge isMotion={false} /></span>
-            <span className="cc-pet-meta-item">{t(studioStatusLabelKeys[project.status])}</span>
+            <span className="cc-pet-meta-item">
+              {isReady
+                ? <VisibilityLabel visibility={studioPetVisibility(project)} />
+                : t(studioStatusLabelKeys[project.status])}
+            </span>
           </div>
         </div>
-        <span className="cc-spacer" />
-        {isReady && installed && (
-          <Button
-            variant="secondary"
-            icon={<IconRefresh />}
-            title={t("cc.studio.detail.reinstallHint")}
+        <div className="cc-studio-pet-actions">
+          {isReady && (
+            <Button variant="secondary" icon={<IconShare />} disabled={currentBusyId !== null} onClick={onShare}>
+              {t("cc.studio.share.button")}
+            </Button>
+          )}
+          {isReady && installed && versionUnknown && (
+            <Button
+              variant="secondary"
+              icon={<IconRefresh />}
+              title={t("cc.studio.detail.reinstallHint")}
+              disabled={currentBusyId !== null}
+              onClick={() => void install()}
+            >
+              {installing ? t("cc.studio.detail.installing") : t("marketplace.update")}
+            </Button>
+          )}
+          {isReady && installed && (
+            <Button icon={<IconPaw />} onClick={onOpenInstalledPet}>{t("cc.getPets.motion.openMyPets")}</Button>
+          )}
+          {isReady && !installed && (
+            <Button
+              icon={<IconDownload />}
+              title={replacesOfficial ? t("cc.outfits.replacesOfficial", { name: project.name }) : undefined}
+              disabled={currentBusyId !== null}
+              onClick={() => void install()}
+            >
+              {installing
+                ? t("cc.studio.detail.installing")
+                : t(replacesOfficial ? "cc.studio.detail.reinstall" : "cc.pet.addAsCompanion")}
+            </Button>
+          )}
+          <button
+            type="button"
+            className="cc-pet-remove-btn"
+            aria-label={t("cc.studio.delete")}
+            title={t("cc.studio.delete")}
             disabled={currentBusyId !== null}
-            onClick={() => void install()}
+            onClick={() => setConfirmDeleteOpen(true)}
           >
-            {installing ? t("cc.studio.detail.installing") : t("cc.studio.detail.reinstall")}
-          </Button>
-        )}
-        {isReady && installed && (
-          <Button icon={<IconPaw />} onClick={onOpenInstalledPet}>{t("cc.getPets.motion.openMyPets")}</Button>
-        )}
-        {isReady && !installed && (
-          <Button icon={<IconDownload />} disabled={currentBusyId !== null} onClick={() => void install()}>
-            {installing ? t("cc.studio.detail.installing") : t("cc.pet.addAsCompanion")}
-          </Button>
-        )}
-        <button
-          type="button"
-          className="cc-pet-remove-btn"
-          aria-label={t("cc.studio.delete")}
-          title={t("cc.studio.delete")}
-          disabled={currentBusyId !== null}
-          onClick={() => setConfirmDeleteOpen(true)}
-        >
-          <IconTrash />
-        </button>
+            <IconTrash />
+          </button>
+        </div>
+        {step > 0 && project.description && <p className="cc-studio-pet-about">{project.description}</p>}
       </header>
+
+      {isReady && installed && outdated && (
+        <PageNotice
+          tone="info"
+          title={t("cc.studio.outdated")}
+          action={(
+            <Button size="compact" icon={<IconRefresh />} disabled={currentBusyId !== null} onClick={() => void install()}>
+              {installing ? t("cc.studio.detail.installing") : t("cc.studio.detail.reinstall")}
+            </Button>
+          )}
+        />
+      )}
+
+      {isReady && <StudioOutfits pet={project} onOpen={onOpenOutfit} onNew={onNewOutfit} />}
 
       {step === 0 ? (
         <LookStage api={api} project={project} busyId={currentBusyId} onRun={run} />
       ) : (
-        <AnimationStage
+        <AnimationWorkspace
           api={api}
           project={project}
           busyId={currentBusyId}
           onRun={run}
-          onCopyLink={() => void copyLink()}
+          onProjectUpdated={onProjectUpdated}
         />
       )}
 

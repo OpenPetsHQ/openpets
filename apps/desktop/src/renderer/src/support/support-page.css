@@ -1,0 +1,266 @@
+/* Help & support: Snail Mail, the messages so far, and the form that adds to them. */
+
+.cc-page.cc-support-page {
+  max-width: 760px;
+}
+
+.cc-support-chat {
+  border: 1px solid var(--cc-card-line);
+  border-radius: 16px;
+  background: var(--cc-surface);
+  overflow: hidden;
+}
+
+/* Snail Mail */
+
+.cc-support-greeting {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 14px 22px;
+  background: var(--cc-stage);
+}
+
+.cc-support-snail {
+  flex: none;
+}
+
+.cc-support-snail > .sprite-frame {
+  display: block;
+  width: 84px;
+  height: auto;
+}
+
+.cc-support-greeting h2 {
+  margin: 0 0 3px;
+  color: var(--cc-ink);
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.cc-support-greeting p {
+  margin: 0;
+  color: var(--cc-ink-2);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+/* Messages, on the page's own color so the form below stands apart */
+
+.cc-support-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-height: max(260px, calc(100vh - 480px));
+  padding: 20px 22px;
+  border-bottom: 1px solid var(--cc-line);
+  background: var(--cc-page-bg);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.cc-support-message {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.cc-support-message.from-user {
+  justify-content: flex-end;
+}
+
+.cc-support-avatar {
+  flex: none;
+  inline-size: 36px;
+  block-size: 36px;
+  border-radius: 50%;
+}
+
+.cc-support-turn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  max-inline-size: min(520px, 80%);
+}
+
+.from-user > .cc-support-turn {
+  align-items: flex-end;
+}
+
+.cc-support-turn > small,
+.cc-support-details {
+  color: var(--cc-muted);
+  font-size: 11.5px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.from-user > .cc-support-turn > small {
+  text-align: end;
+}
+
+.cc-support-bubble {
+  padding: 10px 14px;
+  border: 1px solid var(--cc-card-line);
+  border-radius: 16px;
+  background: var(--cc-surface);
+  color: var(--cc-ink);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.from-team .cc-support-bubble {
+  border-start-start-radius: 5px;
+}
+
+.from-user .cc-support-bubble {
+  border-color: transparent;
+  border-start-end-radius: 5px;
+  background: #0b60f8;
+  color: #ffffff;
+}
+
+.cc-support-bubble p {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Writing */
+
+.cc-support-composer {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px 22px;
+}
+
+.cc-support-topics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+@media (max-width: 960px) {
+  .cc-support-topics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.cc-support-topics > legend {
+  margin-bottom: 10px;
+  padding: 0;
+  color: var(--cc-ink);
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.cc-support-topic {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--cc-card-line);
+  border-radius: 12px;
+  background: var(--cc-card);
+  color: var(--cc-ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: start;
+  cursor: pointer;
+}
+
+.cc-support-topic > svg {
+  color: var(--cc-accent-ink);
+}
+
+.cc-support-topic:hover {
+  border-color: var(--cc-accent-line);
+}
+
+.cc-support-topic[aria-pressed="true"] {
+  border-color: var(--cc-accent);
+  background: var(--cc-accent-soft);
+}
+
+.cc-support-topic:focus-visible {
+  outline: 2px solid var(--cc-accent);
+  outline-offset: 2px;
+}
+
+.cc-support-box {
+  border: 1px solid var(--cc-field-line);
+  border-radius: 12px;
+  background: var(--cc-field);
+}
+
+.cc-support-box:focus-within {
+  border-color: var(--cc-accent);
+}
+
+.cc-support-box > textarea {
+  display: block;
+  width: 100%;
+  min-height: 72px;
+  max-height: 220px;
+  padding: 12px 14px 4px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--cc-ink);
+  font: inherit;
+  font-size: 13.5px;
+  line-height: 1.5;
+  resize: none;
+  field-sizing: content;
+}
+
+.cc-support-box > textarea::placeholder {
+  color: var(--cc-muted);
+}
+
+.cc-support-box-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+}
+
+.cc-support-box-actions > .btn {
+  margin-inline-start: auto;
+}
+
+.cc-support-details {
+  margin-top: -4px;
+}
+
+.cc-support-ideas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0;
+  padding: 0 4px;
+  color: var(--cc-ink-2);
+  font-size: 13px;
+}
+
+.cc-support-ideas > strong {
+  color: var(--cc-ink);
+  font-weight: 650;
+}
+
+.cc-support-ideas > .cc-link-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}

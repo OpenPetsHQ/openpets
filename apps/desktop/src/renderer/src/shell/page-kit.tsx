@@ -212,6 +212,12 @@ export type ChoiceOption<T extends string | number> = {
   readonly label: string;
 };
 
+/** A dropdown option can also carry a picture and a second line. */
+export type SelectOption<T extends string | number> = ChoiceOption<T> & {
+  readonly detail?: string;
+  readonly picture?: React.ReactNode;
+};
+
 export function Segmented<T extends string | number>({ label, options, value, disabled, small, onChange }: {
   readonly label: string;
   readonly options: readonly ChoiceOption<T>[];
@@ -252,7 +258,7 @@ export function Segmented<T extends string | number>({ label, options, value, di
  */
 export function Select<T extends string | number>({ label, options, value, disabled, placeholder, icon, onChange }: {
   readonly label: string;
-  readonly options: readonly ChoiceOption<T>[];
+  readonly options: readonly SelectOption<T>[];
   readonly value: T | null;
   readonly disabled?: boolean;
   readonly placeholder?: string;
@@ -362,7 +368,11 @@ export function Select<T extends string | number>({ label, options, value, disab
               onPointerDown={(event) => event.preventDefault()}
               onClick={() => choose(index)}
             >
-              <span className="cc-select-option-label">{option.label}</span>
+              {option.picture}
+              <span className="cc-select-option-label">
+                {option.label}
+                {option.detail && <small>{option.detail}</small>}
+              </span>
               {selected && <IconCheck aria-hidden="true" />}
             </li>
           );

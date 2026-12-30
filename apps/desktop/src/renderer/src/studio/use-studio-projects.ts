@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { ControlCenterApi } from "../../../ipc/control-center-ipc-contract.js";
 import type { StudioProjectSummary } from "../../../studio/studio-billing-contract.js";
-import { isStudioProjectWorking, keepLoadedPictures } from "./studio-project-state.js";
+import { hasStudioWork, keepLoadedPictures } from "./studio-project-state.js";
 
 const pollIntervalMs = 3_000;
 /** One missed check while a pet is drawn is not worth a banner; the next one usually answers. */
@@ -49,7 +49,7 @@ export function useStudioProjects({
     const merged = next.map((project) => keepLoadedPictures(previousById.get(project.id), project));
     const sawResult = merged.some((project) => {
       const previous = previousById.get(project.id);
-      return previous !== undefined && isStudioProjectWorking(previous) && !isStudioProjectWorking(project);
+      return previous !== undefined && hasStudioWork(previous) && !hasStudioWork(project);
     });
     projectsRef.current = merged;
     setProjects(merged);
@@ -174,7 +174,7 @@ export function useStudioProjects({
     });
   }, [api, signedIn, resetProjects, refreshProjects]);
 
-  const hasWork = projects.some(isStudioProjectWorking);
+  const hasWork = projects.some(hasStudioWork);
 
   useEffect(() => {
     if (!signedIn || !hasWork) {

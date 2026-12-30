@@ -8,6 +8,7 @@ import sharp from "sharp";
 import type { PetActivity } from "@open-pets/pet-format/activities";
 import { createPetActivityEmptyFramePixels, createPetActivityPixels, petActivityFixture } from "./pet-activity-fixtures.js";
 import { hasCatalogPetExtrasUpdate } from "../../src/renderer/src/pets/wardrobe-state.js";
+import type { PetZipUrlInstallOptions } from "../../src/pets/pet-installation.js";
 
 const testRoot = realpathSync(mkdtempSync(join(tmpdir(), "openpets-wardrobe-install-")));
 const userDataPath = join(testRoot, "user-data");
@@ -289,10 +290,14 @@ try {
   // was imported from an official pet shares its id and must not replace the installed official pet.
   const { installPetFromZipUrlWithResult } = await import("../../src/pets/pet-installation.js");
   const { normalizeInstalledPets } = await import("../../src/state/installed-pets-disk.js");
-  const installFromStudio = async (projectId: string, petId: string): Promise<void> => {
+  const installFromStudio = async (
+    projectId: string,
+    petId: string,
+    options: Pick<PetZipUrlInstallOptions, "studioVersion" | "replacesOfficialPet"> = {},
+  ): Promise<void> => {
     const url = `https://studio-api.openpets.dev/api/community/${projectId}/download`;
     served.set(url, createStoredZip(zipFiles(petId, "")));
-    await installPetFromZipUrlWithResult(url, { maxBytes: 25 * 1024 * 1024, validateUrl: () => {}, studioProjectId: projectId });
+    await installPetFromZipUrlWithResult(url, { maxBytes: 25 * 1024 * 1024, validateUrl: () => {}, studioProjectId: projectId, ...options });
   };
   await installFromStudio("f9ca2c16cfe1", "pebble-f9ca");
   await installFromStudio("f9ca2c16cfe1", "pebble-f9ca");
@@ -307,6 +312,17 @@ try {
     appState.getAppStateSnapshot().pets.installed.find((pet) => pet.id === "zip-wardrobe")?.source?.kind,
     "catalog",
   );
+
+  // The user's own copy takes the official pet's place when they add it, and keeps the outfit they chose.
+  const ownVersion = { atlasVersion: 3, outfitVersions: ["proj_rain:1"] };
+  await installFromStudio("7f280ee21182", "zip-wardrobe", { studioVersion: ownVersion, replacesOfficialPet: true });
+  const withOwnCopy = JSON.parse(JSON.stringify(appState.getAppStateSnapshot())) as Record<string, unknown>;
+  assert.deepEqual(
+    normalizeInstalledPets(withOwnCopy).pets.find((pet) => pet.id === "zip-wardrobe")?.source,
+    { kind: "studio", projectId: "7f280ee21182", ...ownVersion },
+    "what the copy came with survives a restart",
+  );
+  assert.equal(appState.getPetWardrobePreference("zip-wardrobe")?.outfit, "pajamas");
 
   // A package must contain exactly the outfits its manifest declares, each a valid atlas.
   const rejected: Array<[string, readonly { readonly name: string; readonly contents: Buffer }[]]> = [

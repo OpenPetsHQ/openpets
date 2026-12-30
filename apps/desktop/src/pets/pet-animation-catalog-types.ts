@@ -3,6 +3,21 @@ import type { CompanionCoreActionId, CompanionState } from "@open-pets/plugin-sd
 /** How the Control Center groups a pet's animations for people, not for the runtime. */
 export type PetAnimationGroup = "idle" | "movement" | "click" | "reactions" | "busy" | "tricks" | "games";
 
+/** The animations every Classic sheet has, one per row. */
+export type ClassicSpriteState =
+  | "idle"
+  | "walk-right"
+  | "walk-left"
+  | "running"
+  | "wave"
+  | "happy"
+  | "failed"
+  | "waiting"
+  | "thinking";
+
+/** What a Classic pet plays while a coding agent works, rather than for a companion state or action. */
+export type ClassicReactionState = Exclude<ClassicSpriteState, "idle" | "walk-right" | "walk-left">;
+
 export type PetAnimationPreview =
   | {
       readonly format: "motion";
@@ -16,13 +31,14 @@ export type PetAnimationPreview =
       /** Static first frame for tiles that only animate on hover. */
       readonly posterUrl: string;
     }
-  | { readonly format: "classic-sprite"; readonly state: "idle" | "walk-right" | "walk-left" }
+  | { readonly format: "classic-sprite"; readonly state: ClassicSpriteState }
   | { readonly format: "classic-activity"; readonly url: string; readonly frameCount: number; readonly fps: number };
 
 export type PetAnimationSubject =
   | { readonly kind: "state"; readonly state: CompanionState }
   | { readonly kind: "action"; readonly action: CompanionCoreActionId }
   | { readonly kind: "movement"; readonly direction: "left" | "right" }
+  | { readonly kind: "classic-reaction"; readonly state: ClassicReactionState }
   | { readonly kind: "trick"; readonly activityId: string; readonly displayName: string }
   | { readonly kind: "fetch" }
   | { readonly kind: "held" };

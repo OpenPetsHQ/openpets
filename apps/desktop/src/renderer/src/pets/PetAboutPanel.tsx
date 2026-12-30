@@ -4,20 +4,23 @@ import {
   IconDownload,
   IconEye,
   IconHeart,
+  IconHeartFilled,
+  IconPawFilled,
   IconShirt,
   IconSparkles,
 } from "@tabler/icons-react";
 
-import type { PetRatingTagId } from "../../../pets/pet-rating-contract.js";
+import type { CatalogPetInsights } from "../../../pets/pet-insights-snapshot.js";
 import { UnlockRequirementCallout, type MotionUnlockActionHandlers } from "./motion-rarity.js";
-import { formatPackageSize, shouldShowPackageSize, type PetCreatorLink } from "./pet-browser-helpers.js";
+import { formatCompactCount, formatPackageSize, shouldShowPackageSize, type PetCreatorLink } from "./pet-browser-helpers.js";
 import { PetCreatorCredit } from "./PetCreatorCredit.js";
 import type { PetDetailPet, PetDetailTranslate } from "./pet-detail-types.js";
-import { PetRatingPanel } from "./PetRatingPanel.js";
+import { PetRatingPanel, type RatePet } from "./PetRatingPanel.js";
 
-/** Second panel for a pet that is not a companion yet: creator, description, stats, ratings, size, and capabilities. */
+/** Beside the preview of every pet, installed or not: creator, description, stats, rating, size, and capabilities. */
 export function AboutPanel({
   pet,
+  petName,
   claimingTargetKey = null,
   unlockHandlers,
   provenanceLine,
@@ -26,16 +29,21 @@ export function AboutPanel({
   t,
 }: {
   readonly pet: PetDetailPet;
+  /** What the user calls the pet, which can differ from its published name. */
+  readonly petName: string;
   readonly claimingTargetKey?: string | null;
   readonly unlockHandlers?: MotionUnlockActionHandlers;
   readonly provenanceLine?: string | null;
   readonly onOpenCreator?: (creator: PetCreatorLink) => void;
-  readonly onRatePet?: (paws: number | null, tags: readonly PetRatingTagId[]) => void;
+  readonly onRatePet?: RatePet;
   readonly t: PetDetailTranslate;
 }) {
   const sizeLabel = shouldShowPackageSize(pet) ? formatPackageSize(pet.zipBytes) : null;
   const stats = pet.stats ?? null;
   const caps = pet.motionCapabilities;
+  const lockedState = !pet.installed && pet.format === "motion" && pet.unlockState && !pet.unlockState.unlocked
+    ? pet.unlockState
+    : null;
 
   const features: Array<{ readonly key: string; readonly icon: React.ReactNode; readonly label: string }> = [];
   if (caps?.outfitsCount && caps.outfitsCount > 1) {
@@ -90,35 +98,39 @@ export function AboutPanel({
 
       <div className="cc-about-body">
         <PetCreatorCredit pet={pet} onOpenCreator={onOpenCreator} t={t} />
-        {pet.format === "motion" && pet.unlockState && !pet.unlockState.unlocked && unlockHandlers && (
+        {lockedState && unlockHandlers && (
           <UnlockRequirementCallout
-            state={pet.unlockState}
-            claiming={claimingTargetKey === pet.unlockState.targetKey}
+            state={lockedState}
+            claiming={claimingTargetKey === lockedState.targetKey}
             handlers={unlockHandlers}
           />
         )}
-        {provenanceLine && (!pet.unlockState || pet.unlockState.unlocked) && (
+        {provenanceLine && !lockedState && (
           <span className="cc-provenance-line">{provenanceLine}</span>
         )}
         <p className="cc-body">{pet.description || t("cc.pet.about.empty")}</p>
 
         {stats && (
           <div className="cc-about-stats">
-            <span>
-              <IconDownload aria-hidden="true" />
-              <strong>{stats.downloads.toLocaleString()}</strong>
-              {t("cc.pet.about.statsDownloads")}
-            </span>
-            <span>
-              <IconHeart aria-hidden="true" />
-              <strong>{stats.hearts.toLocaleString()}</strong>
-              {t("cc.pet.about.statsHearts")}
-            </span>
-            <span>
-              <IconEye aria-hidden="true" />
-              <strong>{stats.views.toLocaleString()}</strong>
-              {t("cc.pet.about.statsViews")}
-            </span>
+            <CommunityScore stats={stats} t={t} />
+            <CountStat
+              kind="downloads"
+              icon={<IconDownload aria-hidden="true" />}
+              count={stats.downloads}
+              label={t("cc.pet.about.statsDownloads")}
+            />
+            <CountStat
+              kind="hearts"
+              icon={<IconHeartFilled aria-hidden="true" />}
+              count={stats.hearts}
+              label={t("cc.pet.about.statsHearts")}
+            />
+            <CountStat
+              kind="views"
+              icon={<IconEye aria-hidden="true" />}
+              count={stats.views}
+              label={t("cc.pet.about.statsViews")}
+            />
           </div>
         )}
 
@@ -138,16 +150,75 @@ export function AboutPanel({
 
         {onRatePet && (
           <PetRatingPanel
-            petName={pet.displayName}
-            stats={stats}
+            petName={petName}
             userRating={pet.userRating}
-            floatingTags
             onRate={onRatePet}
             t={t}
           />
         )}
       </div>
-
     </div>
+  );
+}
+
+function AboutStat({ kind, icon, value, label, title, isEmpty = false }: {
+  readonly kind: "score" | "downloads" | "hearts" | "views";
+  readonly icon: React.ReactNode;
+  readonly value: string;
+  readonly label: string;
+  readonly title: string;
+  /** Nothing to show off yet, so the number stays quiet. */
+  readonly isEmpty?: boolean;
+}) {
+  return (
+    <span className={`cc-about-stat is-${kind} ${isEmpty ? "is-empty" : ""}`} title={title}>
+      <span className="cc-about-stat-label">{label}</span>
+      <span className="cc-about-stat-value">
+        {icon}
+        <strong>{value}</strong>
+      </span>
+    </span>
+  );
+}
+
+function CountStat({ kind, icon, count, label }: {
+  readonly kind: "downloads" | "hearts" | "views";
+  readonly icon: React.ReactNode;
+  readonly count: number;
+  readonly label: string;
+}) {
+  return (
+    <AboutStat
+      kind={kind}
+      icon={icon}
+      value={formatCompactCount(count)}
+      label={label}
+      title={`${label}: ${count.toLocaleString()}`}
+      isEmpty={count === 0}
+    />
+  );
+}
+
+/** What everyone gave, as one number, so it never looks like the paws people click to rate. */
+function CommunityScore({ stats, t }: {
+  readonly stats: CatalogPetInsights;
+  readonly t: PetDetailTranslate;
+}) {
+  const icon = <IconPawFilled aria-hidden="true" />;
+  const average = stats.ratingAverage ?? null;
+  const count = stats.ratingCount ?? 0;
+  if (average === null || count === 0) {
+    const label = t("cc.pet.rating.noRatings");
+    return <AboutStat kind="score" icon={icon} value="–" label={label} title={label} isEmpty />;
+  }
+  const score = average.toFixed(1);
+  return (
+    <AboutStat
+      kind="score"
+      icon={icon}
+      value={score}
+      label={t(count === 1 ? "cc.pet.rating.countOne" : "cc.pet.rating.countMany", { count: count.toLocaleString() })}
+      title={t("cc.pet.rating.meterValue", { average: score })}
+    />
   );
 }

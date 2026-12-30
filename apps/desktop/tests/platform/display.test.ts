@@ -15,6 +15,8 @@ import {
   _setScreenForTesting,
   clampToNearestDisplayIfOffscreen,
   clampToVisibleWorkArea,
+  findFreePetPosition,
+  getDefaultPetInitialPosition,
   invalidateDisplayCache,
   isOnAnyDisplay,
 } from "../../src/platform/display.js";
@@ -264,3 +266,26 @@ const PH = 420;
 _setScreenForTesting(null);
 
 console.error("display.test.ts: all display tests passed.");
+
+// ---------------------------------------------------------------------------
+// A new pet never lands on top of one that is already there
+// ---------------------------------------------------------------------------
+{
+  const workArea = { x: 0, y: 25, width: 1440, height: 875 };
+  _setScreenForTesting(makeScreen([workArea]));
+  const corner = getDefaultPetInitialPosition();
+  assert.deepEqual(findFreePetPosition([]), corner);
+  assert.deepEqual(findFreePetPosition([{ x: 100, y: 100 }]), corner, "a pet elsewhere does not move the newcomer");
+
+  const pets = [corner];
+  for (let count = 0; count < 6; count += 1) {
+    const next = findFreePetPosition(pets);
+    assert.ok(next.x >= workArea.x && next.y >= workArea.y, "a newcomer stays on screen");
+    assert.ok(
+      pets.every((pet) => Math.abs(pet.x - next.x) >= 200 || Math.abs(pet.y - next.y) >= 200),
+      "a newcomer keeps clear of every other pet",
+    );
+    pets.push(next);
+  }
+  _setScreenForTesting(null);
+}

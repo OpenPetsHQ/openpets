@@ -4,6 +4,7 @@ import type { MotionPetMetadata } from "@open-pets/pet-format/motion";
 import type { PetPackage } from "@open-pets/pet-format/package-types";
 
 import type {
+  ClassicReactionState,
   PetAnimationCatalog,
   PetAnimationEntry,
   PetAnimationGroup,
@@ -16,6 +17,16 @@ const busyStates: readonly Exclude<CompanionState, "idle">[] = ["listening", "pr
 const reactionActions: readonly CompanionCoreActionId[] = ["acknowledge", "celebrate", "error"];
 /** Care actions are optional extras, so they are listed only when declared. */
 const careActions: readonly CompanionCoreActionId[] = ["eat", "petted"];
+
+/** Every Classic sheet has these rows; agent reactions play them on the desktop. */
+const classicReactions: ReadonlyArray<{ readonly state: ClassicReactionState; readonly group: PetAnimationGroup }> = [
+  { state: "running", group: "movement" },
+  { state: "wave", group: "reactions" },
+  { state: "happy", group: "reactions" },
+  { state: "failed", group: "reactions" },
+  { state: "waiting", group: "busy" },
+  { state: "thinking", group: "busy" },
+];
 
 /** First-frame PNG poster for one declared Motion clip of an installed pet. */
 export function petAnimationPosterUrl(petId: string, clipId: string): string {
@@ -106,6 +117,12 @@ export function describePetAnimations(pet: PetPackage, outfitId: string): PetAni
   for (const state of busyStates) {
     const followsMotionSpeed = state === "speaking";
     add("busy", `state:${state}`, { kind: "state", state }, previews(appearance.states[state], followsMotionSpeed));
+  }
+
+  if (pet.format === "classic") {
+    for (const { state, group } of classicReactions) {
+      add(group, `classic:${state}`, { kind: "classic-reaction", state }, [{ format: "classic-sprite", state }]);
+    }
   }
 
   for (const activity of pet.metadata.activities ?? []) {

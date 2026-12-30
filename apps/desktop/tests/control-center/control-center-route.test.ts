@@ -16,16 +16,12 @@ assert.deepEqual(resolveDevControlCenterRoute("feed", false), {
   route: "feed",
 });
 assert.deepEqual(resolveDevControlCenterRoute("whats-new", false), {
-  kind: "target",
-  target: { route: "feed", feedFilter: "updates" },
+  kind: "route",
+  route: "whats-new",
 });
-assert.deepEqual(normalizeControlCenterRouteTarget("whats-new"), {
+assert.deepEqual(normalizeControlCenterRouteTarget({ route: "feed", feedFilter: "pet-vote", feedCompose: true }), {
   route: "feed",
-  feedFilter: "updates",
-});
-assert.deepEqual(normalizeControlCenterRouteTarget({ route: "feed", feedFilter: "updates", feedCompose: true }), {
-  route: "feed",
-  feedFilter: "updates",
+  feedFilter: "pet-vote",
   feedCompose: true,
 });
 assert.deepEqual(normalizeControlCenterRouteTarget({ route: "feed", feedFilter: "all" }), {
@@ -61,6 +57,16 @@ assert.deepEqual(
     feedFilter: "pet-vote",
   },
 );
+// "Edit Wardrobe…" lands on the pet's outfits; a tab the page does not know still opens the pet.
+assert.deepEqual(normalizeControlCenterRouteTarget({ route: "pets", petId: "hoodie-cat", petTab: "outfits" }), {
+  route: "pets",
+  petId: "hoodie-cat",
+  petTab: "outfits",
+});
+assert.deepEqual(normalizeControlCenterRouteTarget({ route: "pets", petId: "hoodie-cat", petTab: "nope" }), {
+  route: "pets",
+  petId: "hoodie-cat",
+});
 assert.deepEqual(resolveDevControlCenterRoute("providers", false), {
   kind: "target",
   target: { route: "assistant", assistantTab: "providers" },

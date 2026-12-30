@@ -21,6 +21,15 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+const outfitVersionPattern = /^[a-zA-Z0-9_-]{3,64}:\d{1,9}$/;
+const maxOutfitVersions = 16;
+
+function isOutfitVersionList(value: unknown): value is readonly string[] {
+  return Array.isArray(value)
+    && value.length <= maxOutfitVersions
+    && value.every((entry) => typeof entry === "string" && outfitVersionPattern.test(entry));
+}
+
 /** Validate and normalize a persisted installed-pet source descriptor. */
 export function normalizeSource(value: unknown): InstalledPetState["source"] | undefined {
   if (!isRecord(value)) {
@@ -32,7 +41,14 @@ export function normalizeSource(value: unknown): InstalledPetState["source"] | u
   }
 
   if (value.kind === "studio" && typeof value.projectId === "string" && STUDIO_PROJECT_ID_PATTERN.test(value.projectId)) {
-    return { kind: "studio", projectId: value.projectId };
+    const { atlasVersion, outfitVersions } = value;
+    const isKnownVersion = typeof atlasVersion === "number" && Number.isInteger(atlasVersion) && atlasVersion > 0;
+    return {
+      kind: "studio",
+      projectId: value.projectId,
+      ...(isKnownVersion ? { atlasVersion } : {}),
+      ...(isOutfitVersionList(outfitVersions) ? { outfitVersions } : {}),
+    };
   }
 
   if (

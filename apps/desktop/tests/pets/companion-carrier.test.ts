@@ -37,6 +37,8 @@ if (Number(process.versions.node.split(".")[0]) < 22) {
   const needsYou: boolean[] = [];
   const hearts: string[] = [];
   let heldState: string | null = null;
+  let artworkReady = false;
+  const performed: string[] = [];
   const movedPositions: Array<{ window: FakeWindow; x: number; y: number }> = [];
   let primary = "a";
   let speechBubblesEnabled = true;
@@ -69,7 +71,12 @@ if (Number(process.versions.node.split(".")[0]) < 22) {
   stub("pets/pet-window", {
     applyPetBodyReaction: (_window: FakeWindow, reaction: string) => { appliedReactions.push(reaction); },
     clearTransientReaction: noop,
+    getCommittedCompanionAppearance: () => (artworkReady ? { capabilities: { available: true } } : null),
     getCompanionPresentation: () => ({
+      perform: async (_owner: unknown, actionId: string) => {
+        performed.push(actionId);
+        return { status: "completed" };
+      },
       holdState: async (_owner: unknown, state: string) => {
         heldState = state;
         return { release: async () => { heldState = null; } };
@@ -135,6 +142,14 @@ if (Number(process.versions.node.split(".")[0]) < 22) {
   first.showDefaultPet();
   second.showDefaultPet();
   assert.deepEqual(windows.map((window) => window.position.x), [10, 20]);
+
+  // A pet that was just added waits for its artwork before it waves.
+  first.greetOnArrival();
+  assert.deepEqual(performed, []);
+  artworkReady = true;
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  assert.deepEqual(performed, ["greet"]);
+
   speechBubblesEnabled = false;
   assert.deepEqual(first.applyExternalPetSay("Hidden text", "success"), { shown: false, reason: "disabled" });
   assert.equal(appliedReactions.at(-1), "success", "a hidden speech bubble still applies its requested reaction");

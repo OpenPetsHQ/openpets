@@ -131,7 +131,7 @@ Per-announcement fields:
 - **In-app navigation (with deep-linking):** `{ type: "navigate", label: string, route: AnnouncementRoute, petId?, pluginId?, tab?, challengeSlug?, creatorUsername? }`:
   - `route: "feed"` + optional `tab: "feed" | "challenges" | "pet-vote" | "updates"`, `challengeSlug`, and `creatorUsername` → opens the matching **Community** tab, in-app Challenge detail view, or Creator Profile directly (legacy `"whats-new"` and `feedFilter: "all"` remain accepted aliases).
   - `route: "get-pets"` + `petId` → opens `PetDetailPage` directly (resolving paginated Classic pages or refreshing the Motion catalog on demand if needed).
-  - `route: "pets"` + `petId` → opens that pet's detail & Outfit panel directly (falling back to catalog preview if not installed yet).
+  - `route: "pets"` + `petId` → opens that pet's page directly (falling back to catalog preview if not installed yet).
   - `route: "plugins"` + `pluginId` (and optional `tab: "installed" | "browse"`) → opens the installed plugin dialog, or switches to Marketplace **Browse** and opens that plugin's detail modal directly.
   - `route: "assistant"` + `tab: "providers"` → opens Assistant → Providers.
   - Any top-level Control Center route (`pets`, `get-pets`, `plugins`, `assistant`, `ai-setup`, `integrations`, `teams`, `feed`, `whats-new`, `feedback`, `settings`).

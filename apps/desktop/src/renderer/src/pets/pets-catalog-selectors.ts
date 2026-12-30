@@ -17,7 +17,7 @@ import type { MotionUnlocksUiSnapshot } from "../../../studio/motion-unlocks-ser
 import type { FeedCommunityPet } from "../../../studio/studio-contract.js";
 import type { SearchPetEntry } from "../catalog-search-state.js";
 import { safePetImage } from "../components/PetSprite.js";
-import type { ComposerPetOption } from "../feed/MomentComposerDialog.js";
+import type { ComposerPetOption } from "../feed/composer-pet-option.js";
 import {
   getCatalogPetSpriteLayout,
   installedPetArtwork,

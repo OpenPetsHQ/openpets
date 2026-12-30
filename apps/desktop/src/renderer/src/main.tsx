@@ -1,7 +1,6 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { ControlCenterApi } from "../../ipc/control-center-ipc-contract.js";
-import type { StudioCreatorProfile } from "../../studio/studio-contract.js";
 import type {
   AnnouncementAction,
   AnnouncementActionSlot,
@@ -25,8 +24,9 @@ import { AppShell, type ShellAccountFooterState } from "./shell/AppShell.js";
 import { ControlCenterRoutes } from "./shell/ControlCenterRoutes.js";
 import { CornerDock } from "./shell/CornerDock.js";
 import { useErrorToast, useNewsToast } from "./shell/toasts.js";
-import { useControlCenterRouter } from "./shell/useControlCenterRouter.js";
+import { useControlCenterRouter, type DetailReturnTarget } from "./shell/useControlCenterRouter.js";
 import { usePromoDialogs } from "./shell/usePromoDialogs.js";
+import { useSupport, type SupportContext } from "./support/use-support.js";
 import { UpdateHost } from "./updates/UpdateHost.js";
 import { WhatsNewHost } from "./whats-new/WhatsNewDialog.js";
 import "./styles.css";
@@ -38,9 +38,6 @@ export type { ControlCenterApi };
 
 const StudioSignInDialog = lazy(() =>
   import("./feed/StudioSignInDialog.js").then((m) => ({ default: m.StudioSignInDialog })),
-);
-const EditProfileDialog = lazy(() =>
-  import("./feed/EditProfileDialog.js").then((m) => ({ default: m.EditProfileDialog })),
 );
 
 const api = controlCenterApi();
@@ -72,16 +69,37 @@ function ControlCenter() {
     readonly error: string | null;
     readonly parentLocked: boolean;
   } | null>(null);
-  const [editProfileOpen, setEditProfileOpen] = useState(false);
-  const [editProfileLoading, setEditProfileLoading] = useState(false);
-  const [editProfileError, setEditProfileError] = useState<string | null>(null);
-  const [editProfileData, setEditProfileData] = useState<StudioCreatorProfile | null>(null);
-  const editProfileRequestIdRef = useRef(0);
 
   const communityAttention = useCommunityAttention({
     api,
-    showsEvents: router.currentRoute === "feed" || router.currentRoute === "notifications",
+    showsEvents: router.currentRoute === "feed"
+      || (router.currentRoute === "notifications" && router.notificationsTab === "for-you"),
   });
+
+  const support = useSupport({
+    api,
+    accountId: globalSession.session?.user?.id ?? null,
+    isOpen: router.currentRoute === "support",
+  });
+
+  const openSupport = useCallback((context: SupportContext, returnTarget: DetailReturnTarget) => {
+    support.setContext(context);
+    router.openSupport(returnTarget);
+  }, [support.setContext, router.openSupport]);
+
+  const getHelpWithCredits = () => {
+    credits.closeBuyCredits();
+    const context: SupportContext = { topic: "credits", projectId: null, page: "Credits" };
+    if (router.currentRoute === "support") {
+      support.setContext(context);
+      return;
+    }
+    openSupport(context, {
+      route: router.currentRoute,
+      backLabel: t("cc.feed.profile.back"),
+      petId: router.selectedId || undefined,
+    });
+  };
 
   // Late binding lets `useMotionUnlocks` report errors into the pets store while
   // letting `usePetsCatalogStore` consume reactive `motionUnlocks` state.
@@ -227,41 +245,6 @@ function ControlCenter() {
     prevReturnRouteRef.current = router.detailReturnTarget?.route ?? null;
   }, [router.currentRoute, router.selectedId, router.detailReturnTarget]);
 
-  const loadEditProfile = useCallback(async () => {
-    const username = globalSession.session?.user?.username;
-    if (!username || !api.getCreatorProfile) {
-      return;
-    }
-    const requestId = ++editProfileRequestIdRef.current;
-    setEditProfileLoading(true);
-    setEditProfileError(null);
-    void pets.loadPetsData().catch(() => undefined);
-    try {
-      const result = await api.getCreatorProfile(username);
-      if (requestId !== editProfileRequestIdRef.current) return;
-      if (!result.ok) {
-        setEditProfileError(result.message);
-        return;
-      }
-      setEditProfileData(result.data);
-    } catch (err) {
-      if (requestId === editProfileRequestIdRef.current) {
-        setEditProfileError(String((err as Error)?.message ?? err));
-      }
-    } finally {
-      if (requestId === editProfileRequestIdRef.current) {
-        setEditProfileLoading(false);
-      }
-    }
-  }, [globalSession.session?.user?.username, pets.loadPetsData]);
-
-  const handleOpenGlobalEditProfile = useCallback(() => {
-    setEditProfileData(null);
-    setEditProfileError(null);
-    setEditProfileOpen(true);
-    void loadEditProfile();
-  }, [loadEditProfile]);
-
   const openDeepLinkedPet = useCallback((route: "pets" | "get-pets", petId: string) => {
     const generation = router.activatePetDeepLinkState(route, petId);
     pets.hydrateDeepLinkedPet(petId, generation);
@@ -299,9 +282,12 @@ function ControlCenter() {
       openDeepLinkedPet(action.route, action.petId);
       return;
     }
-    if (action.route === "plugins" && (action.pluginId || action.tab === "installed" || action.tab === "browse")) {
-      router.openPluginsDeepLink({ pluginId: action.pluginId, tab: action.tab });
-      return;
+    if (action.route === "plugins") {
+      const tab = action.tab === "installed" || action.tab === "browse" ? action.tab : undefined;
+      if (action.pluginId || tab) {
+        router.openPluginsDeepLink({ pluginId: action.pluginId, tab });
+        return;
+      }
     }
     if (action.route === "assistant" && action.tab === "providers") {
       router.openAssistantProviders();
@@ -311,13 +297,14 @@ function ControlCenter() {
       router.openAgentsTab("ai-setup");
       return;
     }
-    if (action.route === "whats-new") {
-      router.openFeedUpdatesDeepLink();
+    // Published posts can still name the tab news had in Community before.
+    if (action.route === "whats-new" || (action.route === "feed" && action.tab === "updates")) {
+      router.openWhatsNew();
       return;
     }
     if (action.route === "feed") {
       const feedTab =
-        action.tab === "feed" || action.tab === "challenges" || action.tab === "pet-vote" || action.tab === "updates"
+        action.tab === "feed" || action.tab === "challenges" || action.tab === "pet-vote"
           ? action.tab
           : undefined;
       router.openFeedDeepLink({
@@ -329,16 +316,6 @@ function ControlCenter() {
     }
     router.navigateToRoute(action.route);
   }
-
-  const communityUnreadCount =
-    (promo.announcementSnapshot?.unreadIds.length ?? 0)
-    + communityAttention.unseenEventCount;
-
-  const primaryComposerPet = useMemo(() => {
-    const primaryId = pets.defaultId || pets.companions?.primaryCompanionId || null;
-    if (!primaryId) return null;
-    return pets.composerPets.find((pet) => pet.id === primaryId) ?? null;
-  }, [pets.composerPets, pets.defaultId, pets.companions?.primaryCompanionId]);
 
   const accountFooter = useMemo<ShellAccountFooterState>(() => ({
     loading: !globalSession.sessionLoaded,
@@ -357,8 +334,9 @@ function ControlCenter() {
         router.navigateToRoute("feed");
       }
     },
-    onEditProfile: handleOpenGlobalEditProfile,
-    onBuyCredits: () => credits.openBuyCredits(),
+    unreadSupport: support.unread,
+    onOpenSupport: () => router.openSupport(null),
+    onOpenCredits: () => router.navigateToRoute("credits"),
     onRetryCredits: () => void credits.refreshCredits(),
     onSignOut: () => void globalSession.logout(),
   }), [
@@ -366,7 +344,8 @@ function ControlCenter() {
     credits,
     router.openFeedDeepLink,
     router.navigateToRoute,
-    handleOpenGlobalEditProfile,
+    router.openSupport,
+    support.unread,
   ]);
 
   // When My pets has nothing to show yet, the page itself says what went wrong.
@@ -402,12 +381,13 @@ function ControlCenter() {
         : router.currentRoute}
       logoUrl={openPetsLogoUrl}
       companionCount={pets.state ? pets.myPets.length : null}
-      whatsNewUnreadCount={communityUnreadCount}
+      communityAttentionDot={communityAttention.unseenEventCount > 0}
+      hasUnreadNews={promo.unreadNewsIds.length > 0}
       studioAttentionDot={studioProjects.hasUnseenResult}
       updateAvailableVersion={promo.updateStatus?.state === "available" ? promo.updateStatus.latestVersion ?? null : null}
       onOpenUpdate={promo.handleOpenUpdateModal}
       account={accountFooter}
-      notificationCount={communityAttention.unreadNotifications + communityAttention.unseenEventCount}
+      notificationCount={communityAttention.unreadNotifications + communityAttention.unseenEventCount + support.unread}
       mainRef={mainRef}
       onNavigate={router.navigateToRoute}
     >
@@ -417,12 +397,15 @@ function ControlCenter() {
         router={router}
         globalSession={globalSession}
         attention={communityAttention}
+        support={support}
         promo={promo}
         unlocks={unlocks}
         pets={pets}
         credits={credits}
         studioProjects={studioProjects}
         onOpenBuyCredits={credits.openBuyCredits}
+        onOpenSupport={openSupport}
+        onGetHelpWithCredits={getHelpWithCredits}
         openDeepLinkedPet={openDeepLinkedPet}
         onAnnouncementAction={handleAnnouncementAction}
         onTokenHandoff={handleTokenHandoff}
@@ -454,7 +437,6 @@ function ControlCenter() {
       </CornerDock>
       <RemoteTokenHandoffModal handoff={remoteTokenHandoff} onDismiss={() => setRemoteTokenHandoff(null)} />
       <BuyCreditsDialog
-        isOpen={credits.buyOpen}
         api={api}
         balance={credits.balance}
         costs={credits.costs}
@@ -464,6 +446,7 @@ function ControlCenter() {
         onClose={credits.closeBuyCredits}
         onCheckoutLaunched={credits.markCheckoutLaunched}
         onRefreshCredits={credits.refreshCredits}
+        onGetHelp={getHelpWithCredits}
       />
       {creditUnlockTarget && (
         <CreditUnlockConfirmDialog
@@ -498,27 +481,6 @@ function ControlCenter() {
             onStartGoogle={globalSession.startGoogle}
             onStartEmail={globalSession.startEmail}
             onVerifyEmail={globalSession.verifyEmail}
-          />
-        </Suspense>
-      )}
-      {editProfileOpen && (
-        <Suspense fallback={null}>
-          <EditProfileDialog
-            isOpen={editProfileOpen}
-            api={api}
-            profile={editProfileData}
-            loadingProfile={editProfileLoading}
-            loadError={editProfileError}
-            onRetryLoad={() => void loadEditProfile()}
-            petOptions={pets.composerPets}
-            primaryPet={primaryComposerPet}
-            onClose={() => {
-              editProfileRequestIdRef.current += 1;
-              setEditProfileOpen(false);
-            }}
-            onSaved={(nextSession) => {
-              globalSession.applySessionSnapshot(nextSession);
-            }}
           />
         </Suspense>
       )}

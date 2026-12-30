@@ -1,65 +1,22 @@
 /**
- * Shared pure contract for OpenPets paw ratings (1-5 paws) and curated vibe tags.
- * Mirrors `web/studio/studio/accounts/insights.py` (`PET_RATING_TAGS`, Bayesian weights).
+ * Shared pure contract for OpenPets paw ratings (1-5 paws).
+ * Mirrors the Bayesian weights in `web/studio/studio/accounts/insights.py`.
  */
 
-export const petRatingTagIds = [
-  "smooth_motion",
-  "cozy_vibe",
-  "expressive",
-  "great_outfits",
-  "funny_tricks",
-  "coding_buddy",
-] as const;
-
-export type PetRatingTagId = (typeof petRatingTagIds)[number];
-
-export const maxPetRatingTags = 3;
-
-const petRatingTagSet: ReadonlySet<string> = new Set(petRatingTagIds);
 const bayesianPriorMean = 4.2;
 const bayesianPriorWeight = 3;
 
 export type PetRatingDistribution = readonly [number, number, number, number, number];
 
-export interface PetRatingTagCount {
-  readonly id: PetRatingTagId;
-  readonly count: number;
-}
-
 export interface PetRatingSummary {
   readonly average: number | null;
   readonly count: number;
   readonly distribution: PetRatingDistribution;
-  readonly topTags: readonly PetRatingTagCount[];
 }
 
 export interface PersistedPetRating {
   readonly paws: number;
-  readonly tags: readonly PetRatingTagId[];
   readonly updatedAt: number;
-}
-
-export function isPetRatingTagId(value: unknown): value is PetRatingTagId {
-  return typeof value === "string" && petRatingTagSet.has(value);
-}
-
-/** Deduplicate and clamp a list of vibe tag IDs to the canonical allowlist (max 3). */
-export function normalizePetRatingTags(value: unknown): readonly PetRatingTagId[] {
-  if (!Array.isArray(value)) {
-    return [];
-  }
-  const seen = new Set<PetRatingTagId>();
-  const normalized: PetRatingTagId[] = [];
-  for (const item of value) {
-    if (typeof item !== "string") continue;
-    const trimmed = item.trim();
-    if (!isPetRatingTagId(trimmed) || seen.has(trimmed)) continue;
-    seen.add(trimmed);
-    normalized.push(trimmed);
-    if (normalized.length >= maxPetRatingTags) break;
-  }
-  return normalized;
 }
 
 /**

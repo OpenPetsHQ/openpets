@@ -579,6 +579,58 @@ body.theme-dark .cc-vote-strip {
   gap: 8px;
 }
 
+/* On a backdrop the picture keeps the art's shape, and pets grow with it and stand on its ground. */
+.cc-post-stage.has-backdrop {
+  position: relative;
+  container-type: inline-size;
+  flex-wrap: nowrap;
+  gap: 3%;
+  min-block-size: 0;
+  padding: 0 16px 12px;
+  overflow: hidden;
+  aspect-ratio: 16 / 9;
+}
+
+.cc-post-backdrop {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  object-position: center bottom;
+}
+
+.has-backdrop > .cc-post-stage-pet {
+  position: relative;
+}
+
+.cc-post-pet-picture {
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+
+.has-backdrop .cc-post-pet-picture::before {
+  content: "";
+  position: absolute;
+  inset-inline: 10%;
+  bottom: -4%;
+  block-size: 12%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, var(--cc-scene-contact) 0%, transparent 70%);
+}
+
+.has-backdrop :is(.sprite-frame, .pet-preview-image-shell) {
+  position: relative;
+  inline-size: auto !important;
+  block-size: 32cqi !important;
+  aspect-ratio: 12 / 13 !important;
+}
+
+.has-backdrop .cc-post-pet-picture > .sprite-mini {
+  block-size: 24cqi !important;
+}
+
 .cc-post-plugin {
   display: flex;
   align-items: center;
@@ -1157,30 +1209,9 @@ dialog.cc-modal.cc-feed-lightbox-modal {
 }
 
 /* Composer */
-.cc-feed-composer-form.is-drag-active {
+.cc-composer-form.is-drag-active {
   outline: 2px dashed var(--cc-accent);
   outline-offset: -6px;
-}
-
-.cc-feed-composer-textarea {
-  inline-size: 100%;
-  padding: 10px 12px;
-  border-radius: 10px;
-  border: 1px solid var(--cc-field-line);
-  background: var(--cc-field);
-  color: var(--cc-ink);
-  font: inherit;
-  font-size: 13.5px;
-  line-height: 1.5;
-  resize: vertical;
-}
-
-.cc-feed-composer-meta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 12px;
-  color: var(--cc-ink-2);
 }
 
 .cc-feed-char-count {
@@ -1223,11 +1254,353 @@ dialog.cc-modal.cc-feed-lightbox-modal {
   cursor: pointer;
 }
 
-.cc-feed-composer-toolbar {
+/* The post composer: what the post will look like on top, what goes in it at the bottom. Only the top scrolls. */
+dialog.cc-modal.cc-feed-dialog.cc-composer {
+  --cc-modal-width: min(520px, 92vw);
+  gap: 0;
+}
+
+.cc-composer-head {
+  flex: none;
   display: flex;
   align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
+  justify-content: space-between;
+  padding: 14px 14px 6px 20px;
+}
+
+.cc-composer-form {
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
+}
+
+.cc-composer-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-block-size: 0;
+  padding: 4px 20px 16px;
+  overflow-y: auto;
+}
+
+.cc-composer-text {
+  flex: none;
+  field-sizing: content;
+  inline-size: 100%;
+  min-block-size: 1.5em;
+  max-block-size: 11em;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--cc-ink);
+  font: inherit;
+  font-size: 15px;
+  line-height: 1.5;
+  resize: none;
+}
+
+.cc-composer-text:only-child {
+  min-block-size: 4.5em;
+}
+
+.cc-composer-text::placeholder {
+  color: var(--cc-muted);
+}
+
+.cc-composer-foot {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 20px 16px;
+  border-top: 1px solid var(--cc-line);
+  background: var(--cc-surface-2);
+}
+
+.cc-composer-send {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.cc-composer-send p {
+  flex: 1;
+  min-inline-size: 0;
+  margin: 0;
+  color: var(--cc-muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.cc-composer-send .cc-feed-char-count {
+  color: var(--cc-ink-2);
+  font-size: 12px;
+}
+
+/*
+ * Equal buttons across the full width, however many there are. They are plain
+ * on purpose: only the post above has color, so nobody takes these for part of it.
+ */
+.cc-post-picks {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.cc-post-pick-slot .cc-select {
+  display: flex;
+}
+
+.cc-post-pick,
+.cc-post-picks .cc-select-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  inline-size: 100%;
+  min-width: 0;
+  max-width: none;
+  block-size: 46px;
+  padding: 0 8px;
+  border: 1px solid var(--cc-line-strong);
+  border-radius: 11px;
+  background: var(--cc-surface);
+  color: var(--cc-ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cc-post-pick:hover:not(:disabled),
+.cc-post-picks .cc-select-trigger:hover:not(:disabled),
+.cc-post-picks .cc-select-trigger[aria-expanded="true"] {
+  border-color: var(--cc-accent);
+  background: var(--cc-surface);
+}
+
+/* What the post already has. */
+.cc-post-pick.is-picked,
+.cc-post-pick-slot.is-picked .cc-select-trigger {
+  border: 2px solid var(--cc-accent);
+}
+
+.cc-post-pick:focus-visible {
+  outline: 2px solid var(--cc-accent);
+  outline-offset: 2px;
+}
+
+.cc-post-pick:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.cc-post-pick-label,
+.cc-post-picks .cc-select-value {
+  flex: 0 1 auto;
+  display: -webkit-box;
+  min-inline-size: 0;
+  overflow: hidden;
+  color: inherit;
+  line-height: 1.2;
+  text-align: start;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* The whole tile opens the list, so it needs no arrow. */
+.cc-post-picks .cc-select-trigger > svg {
+  display: none;
+}
+
+.cc-post-picks .cc-select-icon,
+.cc-post-picks .cc-post-pick-frame,
+.cc-post-picks .cc-post-pick-art {
+  flex: none;
+  overflow: visible;
+}
+
+.cc-post-pick-frame {
+  position: relative;
+  display: block;
+}
+
+.cc-post-picks .cc-post-pick-add {
+  position: absolute;
+  z-index: 2;
+  right: -5px;
+  bottom: -4px;
+  display: grid;
+  place-items: center;
+  inline-size: 16px;
+  block-size: 16px;
+  border: 1.5px solid var(--cc-surface);
+  border-radius: 50%;
+  background: var(--cc-accent);
+}
+
+.cc-post-picks .cc-post-pick-add svg {
+  width: 10px;
+  height: 10px;
+  color: #fff;
+  stroke-width: 3.5;
+}
+
+.cc-post-pick-art {
+  display: flex;
+  align-items: center;
+}
+
+.cc-post-picks .cc-post-pick-art > * {
+  flex: none;
+  inline-size: 26px;
+  block-size: 26px;
+  border: 1.5px solid var(--cc-surface);
+  border-radius: 7px;
+  object-fit: cover;
+}
+
+.cc-post-pick-art > * + * {
+  margin-inline-start: -13px;
+}
+
+/* Three are held like a hand of cards, with the middle one in front. */
+.cc-post-pick-art[data-count="3"] > :nth-child(1) { transform: translateY(1px) rotate(-8deg); }
+.cc-post-pick-art[data-count="3"] > :nth-child(2) { z-index: 1; }
+.cc-post-pick-art[data-count="3"] > :nth-child(3) { transform: translateY(1px) rotate(8deg); }
+
+/* A picked pet or trophy stands on the button itself. */
+.cc-post-pick-slot .cc-post-pick-art[data-count="1"] > :not(.is-picture) {
+  inline-size: 34px;
+  block-size: 34px;
+  border: 0;
+  background: none;
+}
+
+.cc-post-pick-pet {
+  flex: none;
+  display: grid;
+  place-items: center;
+  inline-size: 36px;
+  block-size: 36px;
+  overflow: hidden;
+  border-radius: 9px;
+  background: var(--cc-pet-ground);
+}
+
+.cc-post-pick-pet > svg.sprite-frame {
+  width: 92%;
+  height: 92%;
+}
+
+/* The picture's own size is set inline. */
+.cc-post-pick-pet > .pet-preview-image-shell {
+  width: 88% !important;
+  height: 88% !important;
+}
+
+/* One photo is shown large, the way the post will show it. */
+.cc-feed-composer-thumb:only-child {
+  grid-column: 1 / -1;
+  aspect-ratio: auto;
+  block-size: min(240px, 26vh);
+}
+
+.cc-feed-composer-thumb:only-child img {
+  object-fit: contain;
+}
+
+.cc-post-challenge-art {
+  flex: none;
+  display: grid;
+  place-items: center;
+  inline-size: 36px;
+  block-size: 36px;
+  overflow: hidden;
+  border-radius: 9px;
+  background: var(--tone);
+}
+
+.cc-post-challenge-art img {
+  inline-size: 80%;
+  block-size: 84%;
+  object-fit: contain;
+}
+
+.cc-post-challenge-art.is-picture img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+.cc-post-picture-fields {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.cc-post-picture-fields .cc-post-stage {
+  margin-top: 0;
+  border-radius: 12px;
+}
+
+/* Picking a background does not move what is under it. */
+.cc-post-picture-fields .cc-post-stage,
+.cc-post-picture-fields .cc-post-stage.has-backdrop {
+  aspect-ratio: auto;
+  block-size: clamp(212px, 32vh, 270px);
+  min-block-size: 0;
+  padding: 0 16px 12px;
+}
+
+.cc-post-picture-choices {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.cc-post-picture-choices .cc-select {
+  flex: none;
+}
+
+.cc-post-picture-choices .cc-select-trigger {
+  min-width: 104px;
+}
+
+.cc-backdrop-options {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.cc-backdrop-option {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 8px;
+  background: var(--cc-stage);
+  color: var(--cc-ink-2);
+  aspect-ratio: 4 / 3;
+  cursor: pointer;
+}
+
+.cc-backdrop-option img {
+  inline-size: 100%;
+  block-size: 100%;
+  min-block-size: 0;
+  object-fit: cover;
+}
+
+.cc-backdrop-option:is([aria-pressed="true"], :focus-visible) {
+  outline: 2px solid var(--cc-accent);
+  outline-offset: 2px;
 }
 
 .cc-feed-composer-footer {
@@ -1338,7 +1711,6 @@ dialog.cc-modal.cc-feed-lightbox-modal {
   font-size: 13px;
 }
 
-.cc-feed-composer-textarea:focus,
 .cc-feed-comment-form input:focus {
   outline: none;
   border-color: var(--cc-accent);
@@ -1476,68 +1848,14 @@ dialog.cc-modal.cc-feed-lightbox-modal {
   color: var(--cc-ink-2);
 }
 
-/* Photo contest dialog */
-.cc-photo-contest-drop {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  padding: 24px 16px;
-  border-radius: 12px;
-  border: 1.5px dashed var(--cc-line-strong);
-  background: var(--cc-surface-2);
-  color: var(--cc-ink-2);
-  cursor: pointer;
-}
-
-.cc-photo-contest-preview {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-}
-
-.cc-photo-contest-preview img {
-  max-inline-size: 100%;
-  max-block-size: 200px;
-  border-radius: 10px;
-  object-fit: cover;
-}
-
-.cc-feed-composer-privacy-tip {
-  margin: 0;
-  font-size: 11.5px;
-  color: var(--cc-muted);
-}
-
 /* Focus-visible outlines across Community interactive controls */
 .cc-feed-action-btn:focus-visible,
 .cc-feed-icon-btn:focus-visible,
 .cc-feed-link-btn:focus-visible,
 .cc-feed-inline-user:focus-visible,
 .cc-popover-menu-item:focus-visible,
-.cc-photo-contest-drop:focus-visible,
 .cc-feed-lightbox-close:focus-visible,
 .cc-feed-thumb-remove:focus-visible {
   outline: 2px solid var(--cc-accent);
   outline-offset: 2px;
-}
-
-.cc-feed-challenge-toggle {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 14px;
-  border-radius: var(--cc-radius-sm);
-  background: var(--tone);
-  color: var(--tone-ink);
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.cc-feed-challenge-toggle img {
-  inline-size: 40px;
-  block-size: 44px;
-  object-fit: contain;
 }

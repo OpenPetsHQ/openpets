@@ -486,7 +486,6 @@ export function CreatorProfileView({
                   key={moment.id}
                   moment={moment}
                   title={moment.caption.trim()}
-                  hearts={moment.hearts}
                   heartBusy={heartBusyKey === `moment:${moment.id}`}
                   onToggleHeart={onToggleHeart}
                   onOpenComments={(kind, id) => onOpenComments(kind, id, profile.name || profile.username)}

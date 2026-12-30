@@ -1,6 +1,6 @@
 /** Public numbers about pets as Studio publishes them, shared by the main process and Control Center. */
 
-import type { PetRatingDistribution, PetRatingSummary, PetRatingTagCount } from "./pet-rating-contract.js";
+import type { PetRatingDistribution, PetRatingSummary } from "./pet-rating-contract.js";
 
 export interface CatalogPetCreator {
   readonly id: string;
@@ -19,7 +19,6 @@ export interface CatalogPetInsights {
   readonly ratingAverage?: number | null;
   readonly ratingCount?: number;
   readonly ratingDistribution?: PetRatingDistribution;
-  readonly topTags?: readonly PetRatingTagCount[];
   readonly creator: CatalogPetCreator | null;
 }
 
@@ -65,7 +64,6 @@ export function withPetRatingSummary(
         ratingAverage: summary.average,
         ratingCount: summary.count,
         ratingDistribution: summary.distribution,
-        topTags: summary.topTags,
       },
     },
   };

@@ -14,10 +14,10 @@ import { PetPreviewCard, safeStudioMediaUrl } from "../components/PetSprite.js";
 import { AccessibleDialog } from "../components/ui/AccessibleDialog.js";
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n.js";
-import { LoadFailed, PageNotice, Segmented } from "../shell/page-kit.js";
+import { PageNotice, Segmented } from "../shell/page-kit.js";
 import { SharedPetPicture } from "./EntryTile.js";
 import { avatarCropShape, coverCropShape, ImageCropper, type CroppedImage } from "./ImageCropper.js";
-import type { ComposerPetOption } from "./MomentComposerDialog.js";
+import type { ComposerPetOption } from "./composer-pet-option.js";
 import { defaultProfileCoverId, profileCoverTemplates } from "./profile-covers.js";
 import { CompanionArt, initialOf, ProfileAvatar, ProfileCover } from "./ProfileBanner.js";
 import { isSamePet, useProfileDraft, type ProfileDraft } from "./use-profile-draft.js";
@@ -70,9 +70,6 @@ export function EditProfileDialog({
   isOpen,
   api,
   profile,
-  loadingProfile = false,
-  loadError = null,
-  onRetryLoad,
   petOptions,
   primaryPet,
   onClose,
@@ -81,9 +78,6 @@ export function EditProfileDialog({
   readonly isOpen: boolean;
   readonly api: ControlCenterApi;
   readonly profile: StudioCreatorProfile | null;
-  readonly loadingProfile?: boolean;
-  readonly loadError?: string | null;
-  readonly onRetryLoad?: () => void;
   readonly petOptions: readonly ComposerPetOption[];
   readonly primaryPet: ComposerPetOption | null;
   readonly onClose: () => void;
@@ -95,7 +89,7 @@ export function EditProfileDialog({
 
   return (
     <AccessibleDialog
-      isOpen={isOpen && (profile !== null || loadingProfile || loadError !== null)}
+      isOpen={isOpen && profile !== null}
       onClose={onClose}
       titleId={titleId}
       isBusy={busy}
@@ -110,7 +104,7 @@ export function EditProfileDialog({
         </button>
       </div>
 
-      {profile ? (
+      {profile && (
         <ProfileEditor
           key={profile.username}
           api={api}
@@ -121,14 +115,6 @@ export function EditProfileDialog({
           onClose={onClose}
           onSaved={onSaved}
         />
-      ) : loadError ? (
-        <div className="cc-dialog-body">
-          <LoadFailed message={loadError} onRetry={onRetryLoad} />
-        </div>
-      ) : (
-        <div className="cc-dialog-body" aria-busy="true">
-          <p className="cc-muted">{t("cc.credits.buy.loading")}</p>
-        </div>
       )}
     </AccessibleDialog>
   );

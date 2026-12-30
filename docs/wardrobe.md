@@ -31,15 +31,15 @@ These terms are deliberate; use them in code, UI, and docs.
 
 - **Pet context menu → Outfit**: *Automatic · {current scheduled outfit}*,
   *Default*, each outfit (checkmark on the active choice), and *Edit
-  Wardrobe…*, which opens the pet's Control Center detail.
+  Wardrobe…*, which opens the pet's Control Center page on its **Outfits** tab.
 - **Control Center → Companions → pet page**:
-  - the **Outfit** panel: a grid of outfit previews (the default outfit first);
+  - the **Outfits** tab: a grid of outfit previews (the default outfit first);
     the one being worn is selected, and clicking another makes the pet always
-    wear it. The panel footer says whether the pet follows its schedule or
+    wear it. The line above says whether the pet follows its schedule or
     always wears one outfit, offers *Retry outfit* when a window failed to
     switch, and *Get new outfits* when the catalog has a newer wardrobe package
     than the installed copy (see [Upgrading installed pets](#upgrading-installed-pets));
-  - the **Outfit schedule** dialog, opened from that panel. Without any rules it
+  - the **Outfit schedule** dialog, opened from that tab. Without any rules it
     offers *Nights*, *Weekends* and *Your own time* as starting points. With
     rules it shows today from midnight to midnight with the outfit worn when
     (`outfitsAcrossDay`), then every planned time with its picture, a *Now*
@@ -208,7 +208,7 @@ upgraded.
 | Control Center IPC | `control-center-pet-management-ipc.ts` (`get-pet-wardrobe`, `update-pet-wardrobe`, `install-pet-wardrobe`) |
 | Outfit previews | `openpets-installed://spritesheet/{petId}/{outfitId}` in `windows.ts` |
 | Context menu | `pet-window-context-menu.ts` (`buildOutfitMenuItem`) |
-| Control Center UI | `renderer/src/pets/use-pet-wardrobe.ts` (load/poll/mutate owner), `renderer/src/pets/PetOutfitPanel.tsx`, `renderer/src/pets/OutfitScheduleDialog.tsx` (with `OutfitDayStrip.tsx` and `OutfitTimeEditor.tsx`), `renderer/src/pets/wardrobe-state.ts` |
+| Control Center UI | `renderer/src/pets/use-pet-wardrobe.ts` (load/poll/mutate owner), `renderer/src/pets/PetOutfitsTab.tsx`, `renderer/src/pets/OutfitScheduleDialog.tsx` (with `OutfitDayStrip.tsx` and `OutfitTimeEditor.tsx`), `renderer/src/pets/wardrobe-state.ts` |
 | Deep link to a pet | `control-center-route.ts` (`{ route: "pets", petId }`) |
 
 ### Render flow
@@ -392,6 +392,10 @@ Pet Studio (`web/studio`, OpenPetsHQ/dev.openpets) builds wardrobes end to end;
   keep the pet's size.
 - *Install* downloads the wardrobe ZIP (finished outfits + schedule) or, for
   apps before 4.1, the plain pet. Importing a wardrobe ZIP brings its outfits.
+
+The desktop app makes outfits too, for Classic pets: see
+[Outfits and remixes](/studio#outfits-and-remixes). It has no schedule editor for
+Studio pets of its own; an installed pet's schedule is edited on its page.
 
 ## The first wardrobe pet: Hoodie Cat
 

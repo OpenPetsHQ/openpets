@@ -1,38 +1,35 @@
 import React, { useEffect, useId, useRef, useState } from "react";
-import { IconPaw, IconPhotoPlus, IconSend, IconX } from "@tabler/icons-react";
+import { IconSend, IconX } from "@tabler/icons-react";
 
 import type { StagedFeedImageSummary } from "../../../control-center/control-center-feed-ipc.js";
-import { STUDIO_FEED_LIMITS, type FeedMoment, type StudioResult } from "../../../studio/studio-contract.js";
+import type { PostBackdropId, PostPoseId } from "../../../studio/post-picture.js";
+import {
+  STUDIO_FEED_LIMITS,
+  type FeedMoment,
+  type StudioChallengeSummary,
+  type StudioResult,
+} from "../../../studio/studio-contract.js";
 import { AccessibleDialog } from "../components/ui/AccessibleDialog.js";
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n.js";
-import type { PetSpriteLayout } from "../pet-preview-state.js";
 import { PageNotice, Select } from "../shell/page-kit.js";
-import { resolveChallengeArt } from "./challenge-art.js";
+import type { ComposerPetOption } from "./composer-pet-option.js";
+import { isPhotoContest } from "./post-challenges.js";
+import { postBackdropThumbnailUrl } from "./post-backdrop.js";
+import { PostChallengeSelect } from "./PostChallengeSelect.js";
+import { PostPickArt, PostPickPet } from "./PostPickArt.js";
+import { PostPictureFields } from "./PostPictureFields.js";
 
-export interface ComposerPetOption {
-  readonly id: string;
-  readonly displayName: string;
-  readonly source: "catalog" | "community";
-  readonly picture: ComposerPetPicture;
-}
-
-/** What `PetPreviewCard` needs to draw an installed pet. */
-export interface ComposerPetPicture {
-  readonly src: string;
-  readonly spriteLayout?: PetSpriteLayout;
-  readonly previewFormat?: "image" | "atlas";
-  readonly previewWidth?: number;
-  readonly previewHeight?: number;
-}
+/** Stand in for photos until there is one. */
+const samplePhotoIds = ["lake", "dusk", "meadow"] as const satisfies readonly PostBackdropId[];
 
 export function MomentComposerDialog({
   isOpen,
   suspended = false,
   petOptions,
   preTaggedPetId = null,
-  activeMomentChallenge = null,
-  defaultEnterChallengeSlug = null,
+  challenges,
+  initialChallengeSlug = null,
   onClose,
   onPickImages,
   onStageBytes,
@@ -44,8 +41,10 @@ export function MomentComposerDialog({
   readonly suspended?: boolean;
   readonly petOptions: readonly ComposerPetOption[];
   readonly preTaggedPetId?: string | null;
-  readonly activeMomentChallenge?: { readonly slug: string; readonly title: string } | null;
-  readonly defaultEnterChallengeSlug?: string | null;
+  /** The running challenges a post can enter. */
+  readonly challenges: readonly StudioChallengeSummary[];
+  /** Set when the person came here from a challenge; otherwise a post enters none. */
+  readonly initialChallengeSlug?: string | null;
   readonly onClose: () => void;
   readonly onPickImages: (remaining: number) => Promise<StudioResult<readonly StagedFeedImageSummary[]>>;
   readonly onStageBytes: (bytes: Uint8Array, name: string) => Promise<StudioResult<StagedFeedImageSummary>>;
@@ -54,8 +53,10 @@ export function MomentComposerDialog({
     readonly caption: string;
     readonly attachmentHandles: readonly string[];
     readonly petRef?: { readonly source: "catalog" | "community"; readonly id: string };
-    readonly enterChallengeSlug?: string;
-  }) => Promise<StudioResult<{ readonly moment: FeedMoment; readonly shareUrl: string }>>;
+    readonly backdrop?: PostBackdropId;
+    readonly pose?: PostPoseId;
+    readonly challenge?: StudioChallengeSummary;
+  }) => Promise<StudioResult<FeedMoment>>;
   readonly onRequireSignIn?: (reason: string) => void;
 }) {
   const { t } = useI18n();
@@ -64,13 +65,16 @@ export function MomentComposerDialog({
   const [caption, setCaption] = useState("");
   const [attachments, setAttachments] = useState<readonly StagedFeedImageSummary[]>([]);
   const [selectedPetKey, setSelectedPetKey] = useState("");
-  const [enterChallenge, setEnterChallenge] = useState(false);
+  const [backdrop, setBackdrop] = useState<PostBackdropId | null>(null);
+  const [pose, setPose] = useState<PostPoseId>("idle");
+  const [challengeSlug, setChallengeSlug] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [staging, setStaging] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [dragActive, setDragActive] = useState(false);
 
   const draftGenRef = useRef(0);
+  const taggedPetIdRef = useRef<string | null>(null);
   const attachmentsRef = useRef<readonly StagedFeedImageSummary[]>([]);
   attachmentsRef.current = attachments;
   const onUnstageRef = useRef(onUnstageImage);
@@ -88,23 +92,30 @@ export function MomentComposerDialog({
       setCaption("");
       setAttachments([]);
       setSelectedPetKey("");
-      setEnterChallenge(false);
+      setBackdrop(null);
+      setPose("idle");
+      setChallengeSlug("");
       setSubmitting(false);
       setStaging(false);
       setError(null);
       setDragActive(false);
       return;
     }
-    if (preTaggedPetId) {
-      const match = petOptions.find((pet) => pet.id === preTaggedPetId);
-      if (match) {
-        setSelectedPetKey(`${match.source}:${match.id}`);
-      }
+    setChallengeSlug(initialChallengeSlug ?? "");
+  }, [isOpen, initialChallengeSlug]);
+
+  // The pet to tag can arrive after the dialog opened. It is picked once, so a later choice stays.
+  useEffect(() => {
+    if (!isOpen) {
+      taggedPetIdRef.current = null;
+      return;
     }
-    if (defaultEnterChallengeSlug) {
-      setEnterChallenge(true);
-    }
-  }, [isOpen, preTaggedPetId, defaultEnterChallengeSlug, petOptions]);
+    if (!preTaggedPetId || taggedPetIdRef.current === preTaggedPetId) return;
+    const match = petOptions.find((pet) => pet.id === preTaggedPetId);
+    if (!match) return;
+    taggedPetIdRef.current = preTaggedPetId;
+    setSelectedPetKey(`${match.source}:${match.id}`);
+  }, [isOpen, preTaggedPetId, petOptions]);
 
   useEffect(() => {
     return () => {
@@ -116,7 +127,20 @@ export function MomentComposerDialog({
     };
   }, []);
 
-  const remainingSlots = STUDIO_FEED_LIMITS.maxImagesPerMoment - attachments.length;
+  const selectedChallenge = challenges.find((challenge) => challenge.slug === challengeSlug) ?? null;
+  const inPhotoContest = selectedChallenge !== null && isPhotoContest(selectedChallenge);
+  const maxPhotos = inPhotoContest ? 1 : STUDIO_FEED_LIMITS.maxImagesPerMoment;
+  const remainingSlots = maxPhotos - attachments.length;
+  // With room for one photo, picking again swaps it.
+  const canSwapPhoto = inPhotoContest && attachments.length === 1;
+  // The photo contest takes no pet. The choice is kept, in case another challenge is picked.
+  const chosenPet = inPhotoContest
+    ? null
+    : petOptions.find((pet) => `${pet.source}:${pet.id}` === selectedPetKey) ?? null;
+  // A photo takes the picture's place, and the pet becomes a tag under it.
+  const picturedPet = attachments.length === 0 ? chosenPet : null;
+  // The feed plays one fixed clip for a Motion pet, so only Classic pets have a pose to pick.
+  const canPose = picturedPet !== null && picturedPet.picture.previewFormat !== "image";
 
   async function stageFileList(files: Iterable<File>): Promise<void> {
     if (remainingSlots <= 0 || staging || submitting) return;
@@ -157,12 +181,12 @@ export function MomentComposerDialog({
   }
 
   async function handlePickClick(): Promise<void> {
-    if (remainingSlots <= 0 || staging || submitting) return;
+    if ((remainingSlots <= 0 && !canSwapPhoto) || staging || submitting) return;
     const draftGen = draftGenRef.current;
     setStaging(true);
     setError(null);
     try {
-      const result = await onPickImages(remainingSlots);
+      const result = await onPickImages(canSwapPhoto ? 1 : remainingSlots);
       if (draftGen !== draftGenRef.current) {
         if (result.ok) {
           for (const item of result.data) {
@@ -175,8 +199,13 @@ export function MomentComposerDialog({
         setError(result.message);
         return;
       }
-      if (result.data.length > 0) {
-        setAttachments((prev) => [...prev, ...result.data].slice(0, STUDIO_FEED_LIMITS.maxImagesPerMoment));
+      const [newPhoto] = result.data;
+      if (canSwapPhoto && newPhoto) {
+        const [oldPhoto] = attachments;
+        setAttachments([newPhoto]);
+        if (oldPhoto) void onUnstageImage(oldPhoto.handle);
+      } else if (newPhoto) {
+        setAttachments((prev) => [...prev, ...result.data].slice(0, maxPhotos));
       }
     } finally {
       if (draftGen === draftGenRef.current) {
@@ -217,24 +246,17 @@ export function MomentComposerDialog({
 
   async function handleSubmit(event: React.FormEvent): Promise<void> {
     event.preventDefault();
-    if (submitting || staging) return;
+    if (!canPost) return;
     const trimmed = caption.trim();
-    const chosenPet = petOptions.find((pet) => `${pet.source}:${pet.id}` === selectedPetKey);
-    if (!trimmed && attachments.length === 0 && !chosenPet) {
-      setError(t("cc.feed.composer.emptyError"));
-      return;
-    }
-
     setSubmitting(true);
     setError(null);
-    const targetChallengeSlug = enterChallenge
-      ? (defaultEnterChallengeSlug || activeMomentChallenge?.slug || undefined)
-      : undefined;
     const result = await onCreateMoment({
       caption: trimmed,
       attachmentHandles: attachments.map((item) => item.handle),
       ...(chosenPet ? { petRef: { source: chosenPet.source, id: chosenPet.id } } : {}),
-      ...(targetChallengeSlug ? { enterChallengeSlug: targetChallengeSlug } : {}),
+      ...(picturedPet && backdrop ? { backdrop } : {}),
+      ...(canPose ? { pose } : {}),
+      ...(selectedChallenge ? { challenge: selectedChallenge } : {}),
     });
     setSubmitting(false);
     if (!result.ok) {
@@ -250,7 +272,24 @@ export function MomentComposerDialog({
     onClose();
   }
 
-  const canPost = !submitting && !staging && (caption.trim().length > 0 || attachments.length > 0 || Boolean(selectedPetKey));
+  const hasContent = inPhotoContest
+    ? attachments.length === 1
+    : caption.trim().length > 0 || attachments.length > 0 || chosenPet !== null;
+  const canPost = hasContent && !submitting && !staging;
+  const captionRoom = STUDIO_FEED_LIMITS.captionMax - caption.length;
+  let photoLabelKey = "cc.feed.composer.photos";
+  if (inPhotoContest) {
+    photoLabelKey = canSwapPhoto ? "cc.feed.challenges.changePhoto" : "cc.feed.challenges.pickPhoto";
+  }
+  let hintKey = "cc.feed.composer.pasteHint";
+  if (inPhotoContest) {
+    hintKey = "cc.feed.composer.challenge.photoOnly";
+  } else if (selectedChallenge?.myEntry) {
+    hintKey = "cc.feed.composer.challenge.replaces";
+  } else if (attachments.length > 0) {
+    hintKey = "cc.feed.composer.privacyTip";
+  }
+  const postLabel = selectedChallenge ? t("cc.feed.composer.challenge.post") : t("cc.feed.composer.post");
 
   return (
     <AccessibleDialog
@@ -258,16 +297,13 @@ export function MomentComposerDialog({
       onClose={onClose}
       titleId={titleId}
       isBusy={submitting}
-      closeOnBackdropClick={caption.trim().length === 0 && attachments.length === 0}
-      className="cc-feed-dialog cc-feed-composer-modal"
+      closeOnBackdropClick={caption.trim().length === 0 && attachments.length === 0 && backdrop === null}
+      className="cc-feed-dialog cc-composer"
     >
-      <div className="cc-feed-dialog-header">
-        <div>
-          <h2 id={titleId} className="cc-feed-dialog-title">
-            {t("cc.feed.composer.title")}
-          </h2>
-          <p className="cc-feed-dialog-subtitle">{t("cc.feed.composer.subtitle")}</p>
-        </div>
+      <div className="cc-composer-head">
+        <h2 id={titleId} className="cc-feed-dialog-title">
+          {t("cc.feed.composer.title")}
+        </h2>
         <button
           type="button"
           className="cc-feed-icon-btn"
@@ -280,7 +316,7 @@ export function MomentComposerDialog({
       </div>
 
       <form
-        className={`cc-feed-dialog-body cc-feed-composer-form ${dragActive ? "is-drag-active" : ""}`}
+        className={`cc-composer-form ${dragActive ? "is-drag-active" : ""}`}
         onPaste={(event) => void handlePaste(event)}
         onDragOver={(event) => {
           event.preventDefault();
@@ -290,99 +326,110 @@ export function MomentComposerDialog({
         onDrop={(event) => void handleDrop(event)}
         onSubmit={(event) => void handleSubmit(event)}
       >
-        <textarea
-          className="cc-feed-composer-textarea"
-          rows={4}
-          data-initial-focus
-          maxLength={STUDIO_FEED_LIMITS.captionMax}
-          value={caption}
-          aria-label={t("cc.feed.composer.title")}
-          placeholder={t("cc.feed.composer.placeholder")}
-          disabled={submitting}
-          onChange={(event) => setCaption(event.target.value)}
-        />
+        <div className="cc-composer-body">
+          <textarea
+            className="cc-composer-text"
+            data-initial-focus
+            maxLength={STUDIO_FEED_LIMITS.captionMax}
+            value={caption}
+            aria-label={t("cc.feed.composer.title")}
+            placeholder={t(inPhotoContest ? "cc.feed.challenges.photoCaptionPlaceholder" : "cc.feed.composer.placeholder")}
+            disabled={submitting}
+            onChange={(event) => setCaption(event.target.value)}
+          />
 
-        <div className="cc-feed-composer-meta">
-          <span className="cc-feed-muted">{t("cc.feed.composer.pasteHint")}</span>
-          <span className="cc-feed-char-count">
-            {caption.length}/{STUDIO_FEED_LIMITS.captionMax}
-          </span>
-        </div>
+          {attachments.length > 0 && (
+            <div className="cc-feed-composer-thumbs">
+              {attachments.map((image) => (
+                <div key={image.handle} className="cc-feed-composer-thumb">
+                  <img src={image.previewDataUrl} alt={image.name} />
+                  <button
+                    type="button"
+                    className="cc-feed-thumb-remove"
+                    aria-label={t("cc.feed.composer.removeImage")}
+                    disabled={submitting}
+                    onClick={() => void handleRemoveAttachment(image.handle)}
+                  >
+                    <IconX size={13} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
 
-        <p className="cc-feed-composer-privacy-tip">{t("cc.feed.composer.privacyTip")}</p>
-
-        {activeMomentChallenge && (
-          <label className={`cc-feed-challenge-toggle ${resolveChallengeArt(activeMomentChallenge).toneClass}`}>
-            <input
-              type="checkbox"
-              checked={enterChallenge}
+          {picturedPet && (
+            <PostPictureFields
+              pet={picturedPet}
+              canPose={canPose}
+              backdrop={backdrop}
+              pose={pose}
               disabled={submitting}
-              onChange={(event) => setEnterChallenge(event.target.checked)}
-            />
-            <img src={resolveChallengeArt(activeMomentChallenge).imageUrl} alt="" />
-            <span>{t("cc.feed.composer.enterChallengeToggle", { title: activeMomentChallenge.title })}</span>
-          </label>
-        )}
-
-        {attachments.length > 0 && (
-          <div className="cc-feed-composer-thumbs">
-            {attachments.map((image) => (
-              <div key={image.handle} className="cc-feed-composer-thumb">
-                <img src={image.previewDataUrl} alt={image.name} />
-                <button
-                  type="button"
-                  className="cc-feed-thumb-remove"
-                  aria-label={t("cc.feed.composer.removeImage")}
-                  disabled={submitting}
-                  onClick={() => void handleRemoveAttachment(image.handle)}
-                >
-                  <IconX size={13} />
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-
-        <div className="cc-feed-composer-toolbar">
-          <Button
-            type="button"
-            variant="secondary"
-            size="compact"
-            icon={<IconPhotoPlus size={15} />}
-            disabled={submitting || staging || remainingSlots <= 0}
-            onClick={() => void handlePickClick()}
-          >
-            {staging
-              ? t("cc.feed.composer.attaching")
-              : t("cc.feed.composer.addPhotos", { remaining: String(remainingSlots) })}
-          </Button>
-
-          {petOptions.length > 0 && (
-            <Select<string>
-              label={t("cc.feed.composer.tagPet")}
-              icon={<IconPaw size={14} />}
-              value={selectedPetKey}
-              disabled={submitting}
-              options={[
-                { value: "", label: t("cc.feed.composer.noPetTag") },
-                ...petOptions.map((pet) => ({
-                  value: `${pet.source}:${pet.id}`,
-                  label: pet.displayName,
-                })),
-              ]}
-              onChange={setSelectedPetKey}
+              onBackdropChange={setBackdrop}
+              onPoseChange={setPose}
             />
           )}
+
+          {error && <PageNotice tone="error">{error}</PageNotice>}
         </div>
 
-        {error && <PageNotice tone="error">{error}</PageNotice>}
+        <footer className="cc-composer-foot">
+          <div className="cc-post-picks">
+            <button
+              type="button"
+              className={`cc-post-pick ${attachments.length > 0 ? "is-picked" : ""}`}
+              disabled={submitting || staging || (remainingSlots <= 0 && !canSwapPhoto)}
+              onClick={() => void handlePickClick()}
+            >
+              <PostPickArt isPicked={attachments.length > 0}>
+                {attachments.length > 0
+                  ? attachments.map((image) => <img key={image.handle} src={image.previewDataUrl} alt="" />)
+                  : samplePhotoIds.slice(0, maxPhotos).map((id) => <img key={id} src={postBackdropThumbnailUrl(id)} alt="" />)}
+              </PostPickArt>
+              <span className="cc-post-pick-label">{staging ? t("cc.feed.composer.attaching") : t(photoLabelKey)}</span>
+            </button>
 
-        <footer className="cc-feed-composer-footer">
-          <span />
-          <div className="cc-feed-composer-submit-row">
-            <Button type="button" variant="secondary" size="compact" disabled={submitting} onClick={onClose}>
-              {t("cc.feed.cancel")}
-            </Button>
+            {petOptions.length > 0 && !inPhotoContest && (
+              <div className={`cc-post-pick-slot ${chosenPet ? "is-picked" : ""}`}>
+                <Select<string>
+                  label={t("cc.feed.composer.tagPet")}
+                  placeholder={t("cc.feed.composer.pet")}
+                  icon={
+                    <PostPickArt isPicked={Boolean(chosenPet)}>
+                      {(chosenPet ? [chosenPet] : petOptions.slice(0, 3)).map((pet) => (
+                        <PostPickPet key={`${pet.source}:${pet.id}`} pet={pet} />
+                      ))}
+                    </PostPickArt>
+                  }
+                  value={selectedPetKey || null}
+                  disabled={submitting}
+                  options={[
+                    { value: "", label: t("cc.feed.composer.noPetTag") },
+                    ...petOptions.map((pet) => ({
+                      value: `${pet.source}:${pet.id}`,
+                      label: pet.displayName,
+                      picture: <PostPickPet pet={pet} />,
+                    })),
+                  ]}
+                  onChange={setSelectedPetKey}
+                />
+              </div>
+            )}
+
+            {challenges.length > 0 && (
+              <div className={`cc-post-pick-slot ${selectedChallenge ? "is-picked" : ""}`}>
+                <PostChallengeSelect
+                  challenges={challenges}
+                  selected={selectedChallenge}
+                  disabled={submitting}
+                  onChange={setChallengeSlug}
+                />
+              </div>
+            )}
+          </div>
+
+          <div className="cc-composer-send">
+            <p>{t(hintKey)}</p>
+            {captionRoom <= 100 && <span className="cc-feed-char-count">{captionRoom}</span>}
             <Button
               type="submit"
               variant="primary"
@@ -390,7 +437,7 @@ export function MomentComposerDialog({
               icon={<IconSend size={14} />}
               disabled={!canPost}
             >
-              {submitting ? t("cc.feed.composer.posting") : t("cc.feed.composer.post")}
+              {submitting ? t("cc.feed.composer.posting") : postLabel}
             </Button>
           </div>
         </footer>

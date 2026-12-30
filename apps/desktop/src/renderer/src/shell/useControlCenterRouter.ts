@@ -2,11 +2,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ControlCenterApi } from "../../../ipc/control-center-ipc-contract.js";
 import {
   normalizeControlCenterRouteTarget,
+  type ControlCenterPetTab,
   type ControlCenterRouteTarget,
 } from "../../../control-center/control-center-route.js";
 import type { FeedDeepLink } from "../feed/FeedPage.js";
 import type { FeedbackDeepLink } from "../feedback/FeedbackPage.js";
 import type { AgentsTab } from "../integrations/AgentsPage.js";
+import type { NotificationsTabId } from "../feed/NotificationsPage.js";
 import type { PluginsDeepLink } from "../plugins/PluginsPage.js";
 import type { StudioDeepLink } from "../studio/StudioPage.js";
 import type { ShellRoute } from "./AppShell.js";
@@ -25,6 +27,11 @@ export interface DetailReturnTarget {
   readonly petId?: string;
 }
 
+export interface PetTabLink {
+  readonly petId: string;
+  readonly tab: ControlCenterPetTab;
+}
+
 /** The open page of someone who made gallery pets, and where it was opened from. */
 export interface OpenPetMaker {
   readonly name: string;
@@ -32,7 +39,7 @@ export interface OpenPetMaker {
 }
 
 function resolveShellRoute(target: ControlCenterRouteTarget): ShellRoute {
-  if (target.route === "whats-new") return "feed";
+  if (target.route === "whats-new") return "notifications";
   if (target.route === "ai-setup") return "integrations";
   return target.route;
 }
@@ -46,6 +53,7 @@ function initialControlCenterRoute(): ControlCenterRouteTarget {
       route: params.get("route"),
       assistantTab: params.get("assistantTab"),
       petId: params.get("petId"),
+      petTab: params.get("petTab"),
       feedFilter: params.get("feedFilter"),
       feedCompose: rawFeedCompose === "1" || rawFeedCompose === "true",
       challengeSlug: params.get("challengeSlug"),
@@ -60,6 +68,11 @@ function initialControlCenterRoute(): ControlCenterRouteTarget {
   } catch {
     return { route: "pets" };
   }
+}
+
+function petTabLinkOf(target: ControlCenterRouteTarget): PetTabLink | null {
+  if (target.route !== "pets" || !target.petId || !target.petTab) return null;
+  return { petId: target.petId, tab: target.petTab };
 }
 
 /**
@@ -92,8 +105,13 @@ export function useControlCenterRouter(options: {
   ));
   const [assistantTab, setAssistantTab] = useState<"providers" | undefined>(initialTarget.assistantTab);
   const [selectedId, setSelectedId] = useState(initialTarget.route === "pets" ? initialTarget.petId ?? "" : "");
+  /** A pet page tab that a link asked for; the page clears it once open. */
+  const [petTabLink, setPetTabLink] = useState<PetTabLink | null>(() => petTabLinkOf(initialTarget));
   const [detailReturnTarget, setDetailReturnTarget] = useState<DetailReturnTarget | null>(null);
   const [openMaker, setOpenMaker] = useState<OpenPetMaker | null>(null);
+  const [notificationsTab, setNotificationsTab] = useState<NotificationsTabId>(
+    initialTarget.route === "whats-new" ? "whats-new" : "for-you",
+  );
   const [pluginsDeepLink, setPluginsDeepLink] = useState<PluginsDeepLink | null>(null);
   const [feedbackDeepLink, setFeedbackDeepLink] = useState<FeedbackDeepLink | null>(() => (
     initialTarget.route === "feedback"
@@ -139,6 +157,9 @@ export function useControlCenterRouter(options: {
     setAssistantTab(undefined);
     setSelectedId("");
     setOpenMaker(null);
+    if (route === "notifications") {
+      setNotificationsTab("for-you");
+    }
   }, []);
 
   const openAgentsTab = useCallback((tab: AgentsTab): void => {
@@ -180,7 +201,7 @@ export function useControlCenterRouter(options: {
 
   const openPluginsDeepLink = useCallback((target: {
     readonly pluginId?: string;
-    readonly tab?: string;
+    readonly tab?: PluginsDeepLink["tab"];
     readonly returnTarget?: DetailReturnTarget;
   }): void => {
     petDeepLinkGenRef.current += 1;
@@ -190,7 +211,7 @@ export function useControlCenterRouter(options: {
     setSelectedId("");
     setPluginsDeepLink({
       ...(target.pluginId ? { pluginId: target.pluginId } : {}),
-      ...(target.tab === "installed" || target.tab === "browse" ? { tab: target.tab } : {}),
+      ...(target.tab ? { tab: target.tab } : {}),
       seq: ++deepLinkSeqRef.current,
     });
   }, []);
@@ -215,9 +236,11 @@ export function useControlCenterRouter(options: {
     setDetailReturnTarget(target.returnTarget ?? null);
   }, [navigateToRoute]);
 
-  const openFeedUpdatesDeepLink = useCallback((): void => {
-    openFeedDeepLink({ filter: "updates" });
-  }, [openFeedDeepLink]);
+  /** News from OpenPets is a tab of Notifications. */
+  const openWhatsNew = useCallback((): void => {
+    navigateToRoute("notifications");
+    setNotificationsTab("whats-new");
+  }, [navigateToRoute]);
 
   const activatePetDeepLinkState = useCallback(
     (route: "pets" | "get-pets", petId: string, returnTarget: DetailReturnTarget | null = null): number => {
@@ -244,6 +267,7 @@ export function useControlCenterRouter(options: {
   useEffect(() => api.onRouteChange((target) => {
     const normalized = normalizeControlCenterRouteTarget(target);
     if (normalized.route === "whats-new") {
+      openWhatsNew();
       return;
     }
     setDetailReturnTarget(null);
@@ -257,6 +281,7 @@ export function useControlCenterRouter(options: {
       return;
     }
     setCurrentRoute(normalized.route);
+    setPetTabLink(petTabLinkOf(normalized));
     if (normalized.route === "studio" && (normalized.studioProjectId || normalized.studioCreate)) {
       setStudioDeepLink({
         ...(normalized.studioProjectId ? { projectId: normalized.studioProjectId } : {}),
@@ -296,7 +321,14 @@ export function useControlCenterRouter(options: {
       onRouteResetPetFilters?.();
       setSelectedId(normalized.petId);
     }
-  }), [api, onRouteResetPetFilters]);
+  }), [api, onRouteResetPetFilters, openWhatsNew]);
+
+  const clearPetTabLink = useCallback((): void => setPetTabLink(null), []);
+
+  /** Asks the page of a pet to start on this tab, whether it is already open or about to be. */
+  const requestPetTab = useCallback((petId: string, tab: PetTabLink["tab"]): void => {
+    setPetTabLink({ petId, tab });
+  }, []);
 
   const openMakerPage = useCallback((maker: OpenPetMaker): void => {
     navigateToRoute("get-pets");
@@ -312,6 +344,12 @@ export function useControlCenterRouter(options: {
 
   const openCreators = useCallback((returnTarget: DetailReturnTarget): void => {
     navigateToRoute("creators");
+    setDetailReturnTarget(returnTarget);
+  }, [navigateToRoute]);
+
+  /** Without a return target the page has no way back of its own, as when a menu opens it. */
+  const openSupport = useCallback((returnTarget: DetailReturnTarget | null): void => {
+    navigateToRoute("support");
     setDetailReturnTarget(returnTarget);
   }, [navigateToRoute]);
 
@@ -341,6 +379,9 @@ export function useControlCenterRouter(options: {
     assistantTab,
     selectedId,
     setSelectedId,
+    petTabLink,
+    clearPetTabLink,
+    requestPetTab,
     detailReturnTarget,
     openMaker,
     openMakerPage,
@@ -363,7 +404,10 @@ export function useControlCenterRouter(options: {
     openFeedDeepLink,
     openStudioDeepLink,
     openCreators,
-    openFeedUpdatesDeepLink,
+    openSupport,
+    openWhatsNew,
+    notificationsTab,
+    setNotificationsTab,
     activatePetDeepLinkState,
   };
 }

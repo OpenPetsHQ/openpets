@@ -77,6 +77,7 @@ import { studioProjectIdFromDownloadUrl } from "../studio/studio-contract.js";
 import { findStudioAuthLink, type StudioAuthLinkParseResult } from "../studio/studio-auth-link-protocol.js";
 import { findStudioBillingLink, type StudioBillingLinkParseResult } from "../studio/studio-billing-link-protocol.js";
 import { createPetInstallLinkHandler, type PetInstallLinkHandler } from "../pets/pet-install-link-handler.js";
+import { installAndWelcomePet } from "../pets/pet-arrival.js";
 import { installPetFromZipUrlWithResult, setPetInstallationChangeHandler, setPetInstallProgressHandler } from "../pets/pet-installation.js";
 import { resolveDevControlCenterRoute } from "../control-center/control-center-route.js";
 import { getSharedVoiceDeviceService } from "../voice/voice-device-service.js";
@@ -784,11 +785,11 @@ function createDesktopPetInstallLinkHandler(): PetInstallLinkHandler {
       });
       return result.response === 0;
     },
-    installFromZipUrl: (zipUrl) => installPetFromZipUrlWithResult(zipUrl, {
+    installFromZipUrl: (zipUrl) => installAndWelcomePet(() => installPetFromZipUrlWithResult(zipUrl, {
       maxBytes: petInstallLinkMaxZipBytes,
       validateUrl: assertPetInstallZipUrl,
       studioProjectId: studioProjectIdFromDownloadUrl(zipUrl, marketplaceOrigin()),
-    }),
+    })),
     onInstalled: () => {
       // Same follow-up as a Control Center ZIP import, then reveal the Pets view.
       refreshDefaultPetContent();

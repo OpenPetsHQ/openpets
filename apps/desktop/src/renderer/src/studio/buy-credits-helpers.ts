@@ -1,26 +1,22 @@
 import type { StudioCreditPack } from "../../../studio/studio-billing-contract.js";
 
 /**
- * Picks the smallest pack covering `need - balance`, or the middle pack when
- * opening the dialog for a general top-up.
+ * The pack to point out: the smallest that covers what the user is short of,
+ * else the one with the best price per credit.
  */
-export function selectDefaultCreditPack(
+export function recommendCreditPack(
   packs: readonly StudioCreditPack[],
   balance: number,
-  need: number | null | undefined,
+  need: number | null,
 ): string | null {
-  if (packs.length === 0) {
-    return null;
-  }
-  const missing = need !== null && need !== undefined ? Math.max(0, need - balance) : 0;
+  const missing = need === null ? 0 : need - balance;
   if (missing > 0) {
     const covering = packs.find((pack) => pack.credits >= missing);
     if (covering) {
       return covering.id;
     }
   }
-  const middleIndex = Math.floor((packs.length - 1) / 2);
-  return packs[middleIndex]?.id ?? packs[0]?.id ?? null;
+  return findBestValuePackId(packs) ?? packs[0]?.id ?? null;
 }
 
 /**
@@ -42,6 +38,17 @@ export function findBestValuePackId(packs: readonly StudioCreditPack[]): string 
 }
 
 /**
+ * How much cheaper a pack's credits are than in the dearest pack, in whole
+ * percent rounded down.
+ */
+export function packSavingPercent(pack: StudioCreditPack, packs: readonly StudioCreditPack[]): number {
+  const dearest = Math.max(...packs.map((item) => item.amount / item.credits));
+  const saving = 1 - pack.amount / pack.credits / dearest;
+  // The nudge keeps an exact 40% from turning into 39% through rounding.
+  return Math.floor(saving * 100 + 1e-6);
+}
+
+/**
  * Estimates how many complete custom Classic pets a pack can create.
  */
 export function estimatePetsForPack(credits: number, fullPetCost: number): number | null {
@@ -53,6 +60,7 @@ export function estimatePetsForPack(credits: number, fullPetCost: number): numbe
 
 /**
  * Formats an integer amount in the currency's smallest unit (e.g. cents).
+ * Whole amounts go without cents: $20, but $1.50.
  */
 export function formatMinorCurrency(amount: number, currency: string, locale: string): string {
   const code = currency.trim().toUpperCase() || "USD";
@@ -61,6 +69,7 @@ export function formatMinorCurrency(amount: number, currency: string, locale: st
     return new Intl.NumberFormat(locale, {
       style: "currency",
       currency: code,
+      ...(Number.isInteger(value) && { maximumFractionDigits: 0, minimumFractionDigits: 0 }),
     }).format(value);
   } catch {
     return `${value.toFixed(2)} ${code}`;

@@ -119,18 +119,62 @@ export function ExploreAnimationsSection({
 
 export interface ClassicAnimationTile {
   readonly id: string;
-  readonly group: ExploreAnimationGroup;
   readonly state: SpriteFrameState;
   readonly label: string;
   readonly hint?: string;
   /** Shown while the animation itself cannot be. */
   readonly placeholder?: React.ReactNode;
   readonly badge?: React.ReactNode;
-  readonly disabled?: boolean;
 }
 
-/** The animations of a Classic sheet as tiles to try on the stage. Pet pages and Studio share it. */
-export function ClassicAnimationsSection({
+interface GroupedAnimationTile extends ClassicAnimationTile {
+  readonly group: ExploreAnimationGroup;
+}
+
+/** The animations of a Classic sheet as tiles to pick from. Pet pages and Studio share it. */
+export function ClassicAnimationGrid({ tiles, spritesheet, spriteLayout, selectedId, onSelect }: {
+  readonly tiles: readonly ClassicAnimationTile[];
+  readonly spritesheet: string | undefined;
+  readonly spriteLayout?: PetSpriteLayout;
+  readonly selectedId: string | null;
+  readonly onSelect: (id: string) => void;
+}) {
+  return (
+    <div className="cc-anim-grid">
+      {tiles.map((tile) => {
+        const active = tile.id === selectedId;
+        return (
+          <button
+            key={tile.id}
+            type="button"
+            className={`cc-anim-tile ${active ? "active" : ""}`}
+            aria-pressed={active}
+            title={tile.hint}
+            onClick={() => onSelect(tile.id)}
+          >
+            <span className="cc-anim-art">
+              {tile.placeholder ?? (
+                <PetPreviewCard
+                  src={spritesheet}
+                  label={tile.label}
+                  spriteLayout={spriteLayout}
+                  previewFormat="atlas"
+                  state={tile.state}
+                  size="mini"
+                />
+              )}
+              {tile.badge}
+            </span>
+            <span className="cc-anim-name">{tile.label}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** The tiles of an installed Classic pet, by occasion. */
+function ClassicAnimationsSection({
   title,
   hint,
   tiles,
@@ -142,7 +186,7 @@ export function ClassicAnimationsSection({
 }: {
   readonly title: string;
   readonly hint?: string;
-  readonly tiles: readonly ClassicAnimationTile[];
+  readonly tiles: readonly GroupedAnimationTile[];
   readonly spritesheet: string | undefined;
   readonly spriteLayout?: PetSpriteLayout;
   readonly selectedId: string | null;
@@ -189,37 +233,13 @@ export function ClassicAnimationsSection({
         ))}
       </div>
 
-      <div className="cc-anim-grid">
-        {shown.map((tile) => {
-          const active = tile.id === selectedId;
-          return (
-            <button
-              key={tile.id}
-              type="button"
-              className={`cc-anim-tile ${active ? "active" : ""}`}
-              aria-pressed={active}
-              title={tile.hint}
-              disabled={tile.disabled}
-              onClick={() => onSelect(tile.id)}
-            >
-              <span className="cc-anim-art">
-                {tile.placeholder ?? (
-                  <PetPreviewCard
-                    src={spritesheet}
-                    label={tile.label}
-                    spriteLayout={spriteLayout}
-                    previewFormat="atlas"
-                    state={tile.state}
-                    size="mini"
-                  />
-                )}
-                {tile.badge}
-              </span>
-              <span className="cc-anim-name">{tile.label}</span>
-            </button>
-          );
-        })}
-      </div>
+      <ClassicAnimationGrid
+        tiles={shown}
+        spritesheet={spritesheet}
+        spriteLayout={spriteLayout}
+        selectedId={selectedId}
+        onSelect={onSelect}
+      />
     </section>
   );
 }

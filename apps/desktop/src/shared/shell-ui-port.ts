@@ -1,4 +1,4 @@
-import type { ControlCenterRoute, ControlCenterRouteTarget } from "../control-center/control-center-route.js";
+import type { ControlCenterPetTab, ControlCenterRoute, ControlCenterRouteTarget } from "../control-center/control-center-route.js";
 
 /**
  * Dependency-light notification port for domain coordinators that need to
@@ -80,8 +80,8 @@ export function requestOpenControlCenterRoute(route?: ControlCenterRoute): void 
   activeShellUiPort.openControlCenterWindow(route);
 }
 
-export function requestOpenControlCenterPet(petId: string): void {
-  activeShellUiPort.openControlCenterWindowTarget({ route: "pets", petId });
+export function requestOpenControlCenterPet(petId: string, petTab?: ControlCenterPetTab): void {
+  activeShellUiPort.openControlCenterWindowTarget({ route: "pets", petId, ...(petTab ? { petTab } : {}) });
 }
 
 export function requestOpenControlCenterTarget(target: ControlCenterRouteTarget): void {

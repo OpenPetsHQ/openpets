@@ -38,6 +38,7 @@ import { MomentPetPicture } from "./MomentPetPicture.js";
 import { PetLink, type PetLinkTarget } from "./PetLink.js";
 import { PictureLightbox, type LightboxPicture } from "./PictureLightbox.js";
 import { postPictureFit } from "./post-media.js";
+import { PostPetStage } from "./PostPetStage.js";
 import { formatTimeAgo } from "./time-left.js";
 import { petTone } from "../pets/pet-tone.js";
 
@@ -179,10 +180,7 @@ function MomentPets({ moment, onOpenPet }: {
 }) {
   const size = moment.pets.length === 1 ? "detail" : "mini";
   return (
-    <div
-      className={`cc-post-stage scene-${moment.scene ?? "plain"}`}
-      data-pet-tone={moment.pets[0] ? petTone(moment.pets[0]) : undefined}
-    >
+    <PostPetStage scene={moment.scene} tone={moment.pets[0] ? petTone(moment.pets[0]) : undefined}>
       {moment.pets.map((pet, index) => (
         <PetLink
           key={`${pet.source}-${pet.id}-${index}`}
@@ -190,14 +188,14 @@ function MomentPets({ moment, onOpenPet }: {
           className="cc-post-stage-pet"
           onOpenPet={onOpenPet}
         >
-          <MomentPetPicture pet={pet} size={size} />
+          <span className="cc-post-pet-picture"><MomentPetPicture pet={pet} size={size} /></span>
           <span className="cc-feed-moment-pet-pill">
             {pet.name}
             {pet.format === "motion" && <RarityBadge rarity={pet.rarity} edition={pet.edition} showEdition compact />}
           </span>
         </PetLink>
       ))}
-    </div>
+    </PostPetStage>
   );
 }
 

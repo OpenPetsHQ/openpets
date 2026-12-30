@@ -29,7 +29,7 @@ Because those foundations are in place, `v5.0.0` can launch sustainable day-one 
 
 Aligned with [v5.md](v5.md) and [challenges.md](challenges.md):
 
-1. **Zero paywall for belonging:** Free desktop users with `0` credits keep full access to free Motion and Classic pets, default plugins, built-in Fetch, Community (`Feed`, `Challenges`, `Pet Vote`, `Updates`, Profiles, Notifications), and all earned unlocks (`fetch_count`, `pet_choice_vote`, `challenge_won`, `limited_claim`).
+1. **Zero paywall for belonging:** Free desktop users with `0` credits keep full access to free Motion and Classic pets, default plugins, built-in Fetch, Community (`Feed`, `Challenges`, `Pet Vote`, Profiles), Notifications, and all earned unlocks (`fetch_count`, `pet_choice_vote`, `challenge_won`, `limited_claim`).
 2. **Cozy companion tone, never gacha/F2P nagging:** Do not plaster a persistent `0 credits +` wallet across `Companions`, `Community`, `Plugins`, or `Settings`. No pulsing upsell badges, no artificial scarcity timers, and no dark-pattern FOMO countdowns on paid unlocks.
 3. **Honest Classic vs. Motion framing:** `web/studio/studio/engine/` currently generates **Classic spritesheet pets** (8-column 192×208 atlases), while `v5.0.0` leads with **Motion pets**. Every in-app Studio surface and `Get Pets` CTA explicitly labels generated pets as **"Custom Pixel Pets (Classic sprites)"** so paying users never expect Motion video generation before it exists.
 4. **Try-before-you-commit pricing transparency:** Show real pet equivalents (`~N custom pets` per pack, matching `web/app/components/studio/BuyCreditsSheet.vue`) and upfront two-stage costs (`1` credit to preview a look → `11` credits to animate → `12` total; failed generations auto-refunded).
@@ -47,11 +47,11 @@ The table below records the concrete Product Owner review findings that tuned th
 | 1 | **Credits Pill placement** | Global wallet pill always visible across the Control Center shell. | **Contextual Credits Pill only** — shown in `Studio` header, in `Get Pets` / `Pet Detail` / `Outfit Panel` when signed in with `> 0` credits or viewing a `credit_unlock` target, and in the Account/Profile popover. | Protects the cozy, uncluttered feel of `Companions`, `Community`, `Plugins`, and `Settings` for free users. |
 | 2 | **Buy Credits shortfall flow** | Generic pack picker modal. | **Shortfall-aware modal (`need` parameter) + post-purchase resume** — mirrors `BuyCreditsSheet.vue`: auto-selects the smallest pack covering `need - balance`, displays `~N custom pets` and a `Best Value` tag, and offers a 1-click **"Continue & Unlock"** / **"Continue & Animate"** CTA after purchase confirmation. | Eliminates mental math and drop-off when a user is 2 credits short mid-action. |
 | 3 | **Creation pricing honesty** | Shows the look cost (`1–3 credits`) on the create form, revealing animation cost only after look selection. | **Eliminate the 1-credit bait-and-switch** — the create form's button carries the price of the looks, and the line beside it names what animating costs later (`costs.animate`, currently `11` credits). Every button that spends credits shows its price. | Builds trust on the very first purchase and prevents frustrated refund requests. |
-| 4 | **`0`-credit Studio empty state** | Standard empty grid + disabled create button. | **Welcoming `0`-credit onboarding state** — shows what Studio creates, transparent 2-step pricing, primary **"Get Credits to Start"** CTA, a quiet link to free credit earning (`openpets.dev/studio/earn`), and a path back to free catalog pets (`Get Pets`). | Turns a cold paywall into an encouraging invitation with clear expectations. |
+| 4 | **`0`-credit Studio empty state** | Standard empty grid + disabled create button. | **Welcoming `0`-credit onboarding state** — shows what Studio creates, transparent 2-step pricing, primary **"Get Credits to Start"** CTA, ways to earn free credits on the Credits page, and a path back to free catalog pets (`Get Pets`). | Turns a cold paywall into an encouraging invitation with clear expectations. |
 | 5 | **Paid Motion outfit gating** | Validate `credit_unlock` on the outfit target key independently. | **Parent-pet prerequisite guard** — reject purchasing a `credit_unlock` outfit in both `POST /api/motion-unlocks/purchase` and desktop UI when its parent Motion pet is locked and unowned. | Prevents users from paying credits for an outfit they cannot equip. |
 | 6 | **Checkout resilience** | Rely mainly on `openpets://studio-billing` deep link returning to the app. | **Handle real-world Windows/macOS edge cases** — manual **"Return to OpenPets"** button on `/studio/desktop-billing` when browsers block custom schemes; throttled window-focus balance refresh for 15 minutes while checkout is pending (backed by Stripe webhooks) for closed-tab buyers; calm processing state for async `pending` payments; pending checkout bound to `accountId` and cleared on logout/account switch. | Avoids "I paid and nothing happened" support tickets across browsers and OSes. |
 | 7 | **Sidebar IA & badge discipline** | Unspecified indicator behavior for the new `Studio` nav item. | **6th primary sidebar item** right after `Get Pets` (updating `docs/desktop.md` and noting the evolution from 5 to 6 primary items in `docs/challenges.md`). Badge-free except for one quiet dot when the user's own active generation job transitions to `awaiting_approval` or `ready` (clears on visit). | Keeps navigation calm while notifying users when their paid generation needs attention. |
-| 8 | **Desktop vs. Web Studio boundary** | Ambiguous boundary on how far in-app editing goes. | **Pet generation is in the app and never hands off to the website.** Studio holds only the generation process; anything else belongs elsewhere in the app. The pixel-level tools (frame picking, strip repainting), custom outfits, Classic activities, ZIP import/remix and multi-pet scenes are not part of the app, and the app does not link to them. | Users finish a pet where they started it. |
+| 8 | **Desktop vs. Web Studio boundary** | Ambiguous boundary on how far in-app editing goes. | **Pet generation is in the app and never hands off to the website.** Studio holds only the generation process; anything else belongs elsewhere in the app. The pixel-level tools (frame picking, strip repainting), Classic activities, ZIP import and multi-pet scenes are not part of the app, and the app does not link to them. | Users finish a pet where they started it. |
 | 9 | **`credit_unlock` launch scope** | Unclear whether paid pets ship hardcoded in `v5.0.0`. | **Engine-ready rollout** — ship the complete contract, atomic endpoint, and desktop UI in `v5.0.0` with **zero hardcoded paid pets in code**. Entries in `motion/catalog.v1.json` enable paid Motion pets/outfits dynamically without an app release. | Decouples engineering ship date from art/pricing merchandising decisions. |
 
 ---
@@ -102,21 +102,82 @@ flowchart LR
 | **Desktop Studio contracts** | `apps/desktop/src/studio/studio-contract-types.ts`, `apps/desktop/src/studio/studio-contract.ts` | Add `"insufficient_credits"` (HTTP `402`) to `StudioErrorKind`. Add credits/costs (`StudioSessionSnapshot.credits`, `.costs`), billing (`packs`, `checkout`, `confirm`, `purchases`), `claimedReasons` on `StudioMotionUnlocksSnapshot`, and slim Studio Project contracts matching `web/studio/studio/engine/summary.py` (`STUDIO_PROJECT_LIMITS`: 40-char name, 600-char concept, 3 photos, 3 looks, 8 style presets). |
 | **Desktop Studio HTTP client** | `apps/desktop/src/studio/studio-client.ts` | Map HTTP `402` → `insufficient_credits`; parse `credits` and `costs` from `GET /api/auth/me`; add billing (`getBillingPacks`, `startBillingCheckout`, `confirmBillingCheckout`, `getBillingPurchases`), `purchaseMotionUnlock`, and project methods (`listProjects`, `getProject`, `createProject`, `moreProjectLooks`, `retryProjectLook`, `approveProjectLook`, `redoProjectAnimation`, `updateProjectDetails`, `setProjectSharing`, `deleteProject`). |
 | **Desktop Motion unlock coordinator** | `apps/desktop/src/studio/motion-unlocks-service.ts` | Add `purchaseUnlock(targetKey)` calling `client.purchaseMotionUnlock()`, updating cached Studio unlocks, persisting offline `MotionUnlockedRecord` (`reason: "credit_unlock"`), notifying listeners, and celebrating on newly unlocked targets. |
-| **Desktop Studio & billing IPC** | `apps/desktop/src/control-center/control-center-studio-ipc.ts` | Dedicated IPC owner (keeps `control-center-feed-ipc.ts` focused on feed/auth/social). Owns billing IPC (validating `https://checkout.stripe.com/` host before `openExternal`), `completeDesktopBillingLink()` broadcasting `openpets:studio-credits-changed` and `openpets:studio-billing-result`, `openpets:purchase-motion-unlock`, bounded reference photo staging (max 3), Studio project CRUD, 1-click install reusing `installCommunityPetFromZipUrl()` on `${origin}/api/projects/${id}/download?${assetQuery}`, redoing one animation, and renaming a pet or editing its description. |
+| **Desktop Studio & billing IPC** | `apps/desktop/src/control-center/control-center-studio-ipc.ts` | Dedicated IPC owner (keeps `control-center-feed-ipc.ts` focused on feed/auth/social). Owns billing IPC (validating `https://checkout.stripe.com/` host before `openExternal`), `completeDesktopBillingLink()` broadcasting `openpets:studio-credits-changed` and `openpets:studio-billing-result`, `openpets:purchase-motion-unlock`, bounded reference photo staging (max 3), Studio project CRUD, 1-click install reusing `installCommunityPetFromZipUrl()` on `${origin}/api/projects/${id}/download?${assetQuery}`, redoing one animation, reading and changing the frames of its versions (`openpets:studio-animation-*`), and renaming a pet or editing its description. |
 | **Desktop shell & deep-link wiring** | `control-center-route.ts`, `control-center-ipc-contract.ts`, `control-center-preload.ts`, `control-center-ipc.ts`, `control-center-window.ts`, `lifecycle.ts`, `main.ts` | Register `"studio"` route (with optional `studioProjectId` / `studioCreate`), declare/expose typed invoke channels and events, wire `openpets://studio-billing` in macOS `open-url`, Windows/Linux `second-instance`, and cold-start `argv`, and clear staged Studio photos on window close. |
-| **Control Center UI** | `apps/desktop/src/renderer/src/shell/*`, `studio/*`, `pets/*` | Add `Studio` sidebar nav item (right after `Get Pets`), quiet completion dot, contextual `use-studio-credits.ts` pill, shortfall-aware `BuyCreditsDialog.tsx` (with `need`, `~N custom pets`, `Best Value`, purchase history, waiting/pending states, and post-purchase resume), `motion-rarity.tsx` + `GetPetsPage.tsx` / `PetDetailPage.tsx` / `PetOutfitPanel.tsx` `credit_unlock` UI + parent-pet guard + **"Create Custom Pixel Pet"** CTA, and the Studio page described [below](#the-studio-page). |
+| **Control Center UI** | `apps/desktop/src/renderer/src/shell/*`, `studio/*`, `pets/*` | Add `Studio` sidebar nav item (right after `Get Pets`), quiet completion dot, contextual `use-studio-credits.ts` pill, shortfall-aware `BuyCreditsDialog.tsx` (with `need`, `~N custom pets`, `Best Value`, purchase history, waiting/pending states, and post-purchase resume), `motion-rarity.tsx` + `GetPetsPage.tsx` / `PetDetailPage.tsx` / `PetOutfitsTab.tsx` `credit_unlock` UI + parent-pet guard + **"Create Custom Pixel Pet"** CTA, and the Studio page described [below](#the-studio-page). |
 | **Localization** | `apps/desktop/src/i18n/locales/*.ts` | Add `cc.studio.*`, `cc.credits.*`, and `cc.unlock.credit*` keys in `en.ts` and backfill all 8 shipped locales (`es-419`, `fr`, `ja`, `ko`, `pt-BR`, `ru`, `zh-Hans`, `zh-Hant`) for 100% parity. |
 
 ### The Studio page
 
 `apps/desktop/src/renderer/src/studio/`, styled by `studio.css`.
 
-- **Home** (`StudioPage.tsx`): pets still being made as rows, with the ones waiting for the user marked, then finished pets as cards. Without any pets, or signed out, `StudioWelcome` explains what Studio does and costs.
+- **Home** (`StudioPage.tsx`): pets still being made, then finished pets, all on the card and grid Get pets uses. A pet waiting for the user has a Continue button, one being drawn has a progress bar. The header shows the balance, which opens Credits. Without any pets, or signed out, `StudioWelcome` explains what Studio does and costs.
 - **Create** (`CreatePetDialog.tsx`): one form with photos, description, name, style and number of looks. Short on credits, it opens Buy credits and returns to the filled-in form; it never sends the order by itself.
-- **One pet** (`StudioProjectDetailView.tsx`): the same page as any other pet, built from the same parts: the pet page's header, `pets/PetStage.tsx`, the About panel and the animation tiles (`ClassicAnimationsSection`), with the same animation names. Studio adds only what is its own: progress steps until the pet is ready, choosing and drawing looks (`LookStage`), redoing one animation with an optional note, and sharing (`AnimationStage`). The left run is a free mirror of the right run, so when both failed only the right one is redone. Both looking directions are one animation, `eyes`.
+- **One pet** (`StudioProjectDetailView.tsx`): the pet page's header with progress steps until the pet is ready. Choosing and drawing looks happens on the shared `pets/PetStage.tsx` (`LookStage`). After that the page is a workspace (`AnimationWorkspace`): every animation on one side and the picked one beside them, with what can be done about it ([below](#putting-an-animation-right)). It is deliberately not the page an installed pet has, which is for enjoying a pet, but the tiles and animation names are the same (`ClassicAnimationGrid`). While a pet is worked on it stands on transparent squares; its own backdrop color is for finished pets, on cards and when shared. The left run is a free mirror of the right run, so when both failed only the right one is redone. Both looking directions are one animation, `eyes`.
 - **State** (`use-studio-projects.ts`, `studio-project-state.ts`): polls while anything is being drawn, extra looks included. Studio signs its picture links anew in every answer, so an unchanged picture keeps its old link until shortly before that expires; otherwise it would reload on every poll.
 - **Paid actions** (`use-project-actions.ts`): Studio refuses to approve, retry or redo work that is already running. Creating a pet has no such guard, so after an unclear answer the app looks for the new pet instead of ordering again.
 - **Balance**: unknown (`null`) is not zero. A failed balance request never sends anyone to Buy credits.
+
+### Outfits and remixes
+
+The other two things credits make. `studio/pet-makeover.ts` decides, for a pet on any page, which of them it can get:
+
+| Pet | New outfit | Remix |
+|---|---|---|
+| The user's own finished Studio pet, up to 16 outfits | Yes | No, they can edit it |
+| Official Classic pet, installed or not | Yes, through their own copy | Yes |
+| Someone else's shared pet | No, only its maker can | Yes |
+| Motion pets, the built-in pet, pets from a file | No | No |
+
+- **An outfit** is a Studio project of its own (`outfitOf`), with looks and then animations like a pet's, on `StudioOutfitView.tsx`. The list of pets leaves these projects out, so `use-outfit-project.ts` loads the open one.
+- **An official pet** is dressed through the user's own free copy (`importedFrom`), which the main process makes on the first outfit and reuses after that. When they add that copy to the desktop it takes the official pet's place, because both have the same pet id. Nobody else's pet can do that.
+- **A remix** is a new pet that starts from another (`CreatePetDialog` with `remix`). Studio draws from the description alone, so what should be different is added to the original description (`describeRemix`).
+- **Where they are offered:** the Outfits tab, with ideas (`outfit-ideas.ts`) for a pet that has none; under the animations of an official pet that is not installed; a Remix button in the pet page's header; the Outfits row of a pet in Studio; and one tile under My pets and in Studio. Pet cards carry no such buttons.
+- **Credits:** ideas show the price of the first look before the click. Signed out, a click asks to sign in and goes on. Short of credits, the button becomes Get credits and the filled-in form stays.
+
+`PetMakeoverDialogs.tsx` holds both dialogs and `use-pet-makeover.ts` the request; `shell/ControlCenterRoutes.tsx` opens them from every page and goes to Studio once drawing has started.
+
+### Putting an animation right
+
+Studio keeps every version of an animation, so trying something never costs what was already there. `AnimationPanel.tsx` offers, for the picked animation:
+
+- **Versions** (`animation-versions.ts`), once there is more than one: Original, Redrawn with the note it was drawn with, or Edited by you. They play side by side, and clicking one puts it in the pet, for free. Both rows of looking around are drawn as a set, so they are only offered and used together; when their histories differ no pair is certain and none is offered. An animation the website mixed from several versions shows as Mixed. The mirrored left run points to the right run instead.
+- **Redo**: a new drawing, for credits, with an optional note.
+- **Fix a frame** (`FixFrameDialog.tsx`), for free: makes a single frame smaller or larger with the feet in place, or takes that frame from another version (not for looking around), and saves the result as a new version. With only one drawing the window says so and offers the redo that gives a second one. The arithmetic is in `frame-size.ts` and the pixels in `frame-canvas.ts`. The main process fetches and sends the frames, because the page itself may not read Studio's pictures.
+
+When Studio's own check finds something odd, the way to put it right is highlighted and says what, such as "Frame 3 looks smaller than the others". A frame of the wrong size opens already matched to the others. Studio's warnings are about its newest drawing, so one is dropped once those frames are no longer in use.
+
+Drawing frames by hand stays on the website.
+
+**The pet on the desktop** does not follow these changes by itself. The app remembers which version of the pictures it installed (`atlasVersion` in the pet's `studio` source) and which finished outfits came with it (`outfitVersions`, because a new outfit does not change the pet's own version); when Studio has something newer, the pet's page says so and its card offers Update. A pet installed before the app kept versions gets a plain Update button on its page instead, and nothing is claimed about it.
+
+### Sharing a pet
+
+A finished pet is private until its maker shares it. Its card and its page say so: Private with a lock, Public with a globe, or Hidden when a moderator took it out of the Community. A public pet's card also counts its hearts.
+
+Share, on the card and on the pet's page, opens `ShareStudioPetDialog.tsx`. It makes a private pet public; Studio itself adds "shared a pet" to the feed the first time. For a public pet it writes a post with the pet in it, copies the link, or makes the pet private again. Posts can show any public pet of the user's own, on this desktop or not (`sharedStudioPetOptions`).
+
+### Credits
+
+Buying credits has two places, because it is two different jobs. Both use `CreditPackPicker.tsx` and `use-credit-packs.ts`.
+
+- **Credits page** (`CreditsPage.tsx`, from the profile menu and the balance in Studio's header): the balance and what it is enough for, what things cost, the packs, [free credits](#free-credits), help, and past purchases.
+- **Top-up dialog** (`BuyCreditsDialog.tsx`): opens only when someone is short of credits in the middle of something, so that work is still there afterwards. It holds the packs and nothing else, and after paying it offers the one button that goes on with what they were doing.
+
+A pack shows as many pets as it is good for (`PetGang.tsx`), what one pet comes to, and how much is saved against the dearest pack. Credits only make Classic pets for now, and the picker says so. Every pack has its own buy button with the price. Only one pack stands out: the smallest that covers what is missing, else the best value. Checkout opens in the browser.
+
+### Free credits
+
+Studio pays only for things it sees happen by itself, so nobody sends proof and nobody reviews it. Links to videos and posts, follows and GitHub stars used to pay too and brought spam, so they are gone. The rules and amounts live in `web/studio/studio/accounts/earn.py`; the app shows what `GET /api/earn` says and leaves out rewards that service does not pay.
+
+`EarnCredits.tsx` on the Credits page lists the ways, each with where to go:
+
+- **Invite a friend:** the user's link with a Copy button. Both sides are paid when the friend buys their first pack.
+- **Make a pet people love:** the first shared pet, then 10, 50 and 200 hearts on any shared pet, and every remix someone shares. It shows how far the user's most loved pet is.
+- **Win a challenge:** the running Community challenge with a credit prize and the time left.
+- **Publish a plugin:** opens the Build tab of Plugins. The first published version pays, once per plugin.
+
+Under the packs, `FriendInvite.tsx` lets a new account that never bought anything add a friend's invite by its link or code (`src/studio/earn-contract.ts`), and afterwards reminds it of the extra credits its first pack brings. Every reward sends a notification that says what it was for and opens the Credits page.
 
 ---
 
@@ -183,3 +244,5 @@ Key new automated coverage:
    - Click **Create Custom Pixel Pet** in `Get Pets` → lands in the `Studio` create form, with the price of the looks on the button and the cost of animating beside it.
    - Create a pet with prompt + optional reference photo → review look → approve & animate → observe live row progress and quiet `Studio` completion dot if navigated away → click **Install to Desktop** when `ready` → verify pet appears on desktop.
    - Redo one animation with a note → verify only that animation is redrawn and the price matches the button.
+   - Click its original version, then use **Fix a frame** to take one frame from the redrawn one and save → verify no credits were used and the pet's page offers to update the desktop pet.
+   - Adjust the size of one frame and save → verify a new "Edited by you" version is in use → update the desktop pet and verify it shows the change.

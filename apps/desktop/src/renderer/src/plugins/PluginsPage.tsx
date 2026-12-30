@@ -100,7 +100,7 @@ function pluginGroupFor(plugin: SafePluginRecord): PluginGroupKey {
 
 export type PluginsDeepLink = {
   readonly pluginId?: string;
-  readonly tab?: "installed" | "browse";
+  readonly tab?: "installed" | "browse" | "build";
   readonly seq: number;
 };
 
@@ -167,7 +167,7 @@ export function PluginsPage({
     } else if (deepLink.pluginId) {
       setTab("browse");
       setSelected({ id: deepLink.pluginId, origin: "browse" });
-    } else if (deepLink.tab === "browse" || deepLink.tab === "installed") {
+    } else if (deepLink.tab) {
       setTab(deepLink.tab);
       setSelected(null);
     }

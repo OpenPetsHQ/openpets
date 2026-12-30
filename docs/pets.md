@@ -129,21 +129,30 @@ distribution, and compatibility rules live in [Wardrobe](/wardrobe).
 ## Pet detail page
 
 Control Center → **Pets** opens each pet as a full page (`pets/PetDetailPage.tsx`).
-The top shows a compact avatar idling in the previewed outfit, next to the pet's
-name, desktop visibility, rename and favorite. Below it, the preview stage plays
+The page is the same before and after installing, so nothing disappears once a pet
+is yours: header, preview, **About** beside it, animations below. Installing only
+adds to it: desktop visibility, rename and remove in the header, scenes on the
+preview, and the Outfits, Personality and Behavior tabs. A gallery pet has just its
+animations below. The header has no
+picture of its own: the preview stage right below is the one picture. It plays
 the selected animation; its previous, pause and next buttons step through the same
 order as the list (`orderPetAnimations`) and wrap around, for pets you have and
-for gallery pets. The **Outfits** panel beside it owns what the pet wears.
-For catalog pets the header also has a small **Rate** button that opens the five
-paws in a popover; one click saves the rating, and only then does it ask what
-stands out. A gallery pet has the paws in its About panel, where that question opens
-in a card floating over the page, so rating moves nothing; the mood beside the paws
-shows the picked tags and opens the card again. **What {name} can do** lists everything the pet can show in plain
+for gallery pets. **About** (`PetAboutPanel.tsx`) says who made the pet, what it is,
+its numbers and what it includes. Everyone's score is one of those numbers; the only
+row of paws is the user's own rating, for published pets. One
+click saves the rating and asks nothing more; **Clear** above the paws removes it.
+The **Outfits** tab (`PetOutfitsTab.tsx`) owns what the pet wears and only shows for
+pets that have outfits, or whose catalog version has new ones; *Edit Wardrobe…* in
+the pet's menu opens the page on it (`petTab: "outfits"` in the route target). The
+catalog has no outfit names or pictures, so a gallery pet only says that it
+includes outfits. The **Animations** tab lists everything the pet can show in plain
 groups: just hanging out (idle variants), walking (including `held` while
 dragged, when declared), when you click (`greet`), games (fetch), reactions
 (`acknowledge`, `celebrate`, `error`, plus optional `eat` and `petted`), while busy
 (companion states: listening, thinking/`processing`, speaking, focusing and
-resting) and tricks (the pet's own activities). Every tile plays its animation while it is on screen (an
+resting) and tricks (the pet's own activities). A Classic pet lists all nine rows of its
+sheet: the ones beyond idle and walking are what it plays while a coding agent
+works, with the names the gallery uses. Every tile plays its animation while it is on screen (an
 IntersectionObserver stops off-screen tiles decoding) and falls back to the
 first-frame poster under reduced motion. Several animations for one moment
 (variants the runtime picks between at random) each get their own numbered tile.
@@ -522,6 +531,15 @@ also accepts local ZIP/folder imports and website install links.
 4. Extraction is atomic (temp dir → rename) into `userData/pets/{id}/`, and
    `installPetState()` records it in app state.
 
+**A pet you add shows up.** When the user adds a pet they did not have (Get pets,
+Community, Studio, a ZIP or folder import, or a website link),
+`pet-arrival.ts` turns its companion's **On desktop** on, stands it clear of the
+pets already there (`findFreePetPosition` in `platform/display.ts`) and has it
+wave once its artwork is on screen. The user stays on the page they added it from,
+and the primary pet does not change. Installing again, updating or getting pet
+extras keeps the pet's current visibility. Team pets start hidden, and
+`openpets pet install` only shows the pet with `--show`.
+
 The stable journal/schema, naming, and recovery-classification protocol lives in
 `pet-install-transaction-protocol.ts`; `pet-install-transaction.ts` remains the
 filesystem and side-effect orchestrator. The final promotion has a private per-pet journal under
@@ -577,8 +595,12 @@ owner's signed download or, for pets shared in the Studio Community, at the
 public `/api/community/{id}/download`; both serve that same pack, so the app
 treats them alike. A pet installed from either, or from Get pets, Community or
 Studio inside the app, keeps `source: { kind: "studio", projectId }`, which is how
-every page knows it is already added. Installing it again replaces it, but it never
-replaces a built-in, catalog, team or Codex pet that happens to share its id.
+every page knows it is already added. Added from Studio, it also keeps the
+`atlasVersion` of its pictures and the `outfitVersions` that came with it, so Studio
+can tell when it has something newer (see [Studio](./studio.md#putting-an-animation-right)).
+Installing it again replaces it, but it never replaces a built-in, team or Codex pet
+that happens to share its id. It replaces a catalog pet only when it is the user's
+own Studio copy of that pet (see [Studio](./studio.md#outfits-and-remixes)).
 
 - `pet-install-link-protocol.ts` (pure) accepts only `openpets://install` with a
   `url` that is `https:`, or `http:` on a loopback host (`localhost`,
@@ -596,8 +618,8 @@ replaces a built-in, catalog, team or Codex pet that happens to share its id.
   ZIP buffer → extract → validate → `runPetInstallTransaction()` path as a local
   ZIP import. The download stays in memory; the staging candidate is removed on
   every failure path.
-- Success refreshes the default pet and pinned pets and opens the Control
-  Center on **Pets**; failure shows an error dialog with the reason.
+- Success shows a new pet on the desktop, refreshes the default pet and pinned
+  pets and opens the Control Center on **Pets**; failure shows an error dialog with the reason.
 - Logs (`pet.install` scope) record the download host and outcome only, never
   the full (signed) URL.
 
@@ -605,12 +627,8 @@ Links arrive through macOS `open-url`, the second-instance argv on
 Windows/Linux, or the cold-start argv; a link received before startup finishes
 is held and handled once the app is ready.
 
-The Pets page links back to Studio: a full-width **Make your own pet** banner
-(the Studio hero art, bundled as `renderer/public/studio/studio-hero.webp`)
-leads the grid on the All and Installed filters, and replaces an empty search
-result (retitled "Can't find it? Make it"). It opens `openpets.dev/studio` through the
-`openpets:open-studio` handler with `utm_source=openpets-desktop` so Studio
-sign-ups from the app can be told apart.
+"Create a pet" in My pets opens Studio inside the app. What Studio can make from a pet
+that already exists is described in [Studio](./studio.md#outfits-and-remixes).
 
 ### Standalone installer (`install-pet`)
 

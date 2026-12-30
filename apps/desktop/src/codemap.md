@@ -165,7 +165,8 @@ pet-installation.ts
 ├── installPet() → getCatalogPet() → downloadPetZip() → extractPetZip()
 ├── installPetFromZipFile()/installPetFromFolder() → local validation/staging
 ├── installPetFromZipUrlWithResult() → bounded caller-validated download → same ZIP buffer path as a local ZIP import;
-│   a Studio download records source { kind: "studio", projectId } and never replaces another source's pet with the same id
+│   a Studio download records source { kind: "studio", projectId, atlasVersion?, outfitVersions? } and never replaces another source's pet with the same id,
+│   except the official pet when it is the user's own copy of it
 └── all paths → runPetInstallTransaction()
 
 openpets://install?url=…&name=… (lifecycle.ts open-url / second-instance, main.ts cold-start argv)
@@ -332,6 +333,7 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `manager-check-in-service.ts`: Bundled weekly Manager Check-ins lifecycle; synchronizes organization settings/history, computes local-week due state, presents a history-free pet snapshot, owns explicit submission and idempotent retry behavior, and keeps pause state device-private
 - `manager-check-in-state.ts`: Atomic local Manager Check-ins state with bounded history, pending client-generated submission identity, local-week offer/submission markers, and scheduled-offer pause
 - `creators/creator-request.ts` / `creators/creator-request-contract.ts`: an idea from a creator, artist or brand, checked and posted to the openpets.dev creator form endpoint for review
+- `support/support-contract.ts`: the conversation with the OpenPets team as main and renderer share it: parsing, message limits, and the details line that goes with a message
 - `team-access-request.ts` / `team-access-request-contract.ts`: a company's request for OpenPets Teams, checked and posted to the openpets.dev form endpoint; the pure contract also gives the Control Center form its choices and limits
 - `team-api-client.ts` / `manager-check-in-contract.ts`: Teams enrollment, Team Pack, and Manager Check-ins API adapter; `manager-check-in-contract.ts` owns pure Manager Check-ins types, recurrence/feeling validators, and submission/sync response contracts
 - `atomic-json-store.ts`: Shared atomic filesystem primitive (`writeAtomicBytes`, `writeAtomicJson`, `readBoundedFile`, `readBoundedJson`, `createAtomicJsonStore`) with unique temp filenames, `0o600` default mode, symlink/`O_NOFOLLOW` + `fstat` dev/ino verification, bounded reads, orphan temp cleanup, and Windows `EPERM`/`EBUSY` rename retries.
@@ -360,12 +362,14 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `control-center-remote-ipc.ts`: Injected fixed Control Center remote-control IPC registrations, sender authorization, request validation, snapshot composition, and RemoteControlService delegation
 - `control-center-whats-new-ipc.ts`: Injected Electron-free Control Center What's new IPC registrations: pending entries for the running version, mark seen, and opening only changelog-declared links by id
 - `control-center-feedback-ipc.ts`: Injected Control Center Feedback IPC registrations (`openpets:feedback-*`) owning anonymous `deviceId` lookup, locally saved `feedbackDisplayName`, and main-assembled allowlisted bug diagnostics
+- `control-center-support-ipc.ts`: Help & support IPC (`openpets:support-*`) for the signed-in account through `studio/studio-client.ts`; adds the app and system version and never logs message text
 - `feedback-contract.ts`: Pure Feedback & Requests domain types, bounds, diagnostics allowlist, and strict response parsers
 - `feedback-client.ts`: Bounded main-process HTTPS client for `studio-api.openpets.dev` (`/api/feedback/*`) with `X-OpenPets-Device` forwarding, timeouts, byte caps, and error classification
 - `control-center-feed-ipc.ts` / `control-center-feed-helpers.ts`: Authorized Control Center Community Hub & Studio Auth IPC (`openpets:studio-*`, `openpets:feed-*`) owning staged image upload handles (bounded regular-file reads + magic-byte checks; `control-center-feed-helpers.ts`), challenge entry/photo endpoints, creator profile/preferences/cover endpoints, notification endpoints, origin-locked community pet ZIP installs, canonical share links, and PKCE desktop OAuth handoff completion
-- `control-center-studio-ipc.ts`: Authorized Control Center Credits, Stripe Checkout (`https://checkout.stripe.com/` host guard + `sessionGeneration`-guarded confirmation), Motion `credit_unlock` purchase, bounded 3-photo staging (with failed-pick rollback), Studio project CRUD, look and animation redos, name and description edits, and trusted-origin 1-click desktop install
+- `control-center-studio-ipc.ts`: Authorized Control Center Credits, Stripe Checkout (`https://checkout.stripe.com/` host guard + `sessionGeneration`-guarded confirmation), Motion `credit_unlock` purchase, bounded 3-photo staging (with failed-pick rollback), Studio project CRUD, look and animation redos, versions and edited frames of an animation, name and description edits, and trusted-origin 1-click desktop install
 - `studio-billing-link-protocol.ts`: Pure parser for `openpets://studio-billing?status=success&session_id=cs_...` and `?status=cancelled` deep links
 - `studio-billing-contract.ts`: Pure billing, credit balance/costs, Motion `credit_unlock` purchase, slim Studio Project types/parsers, and `isValidStripeCheckoutUrl()` guard
+- `earn-contract.ts`: free credits as main and renderer share them: what the account earned, what each way pays, and reading an invite link or code
 - `studio-contract.ts` / `studio-contract-types.ts`: Pure Studio Community Hub, Challenges, Entries, Creator Profiles, Keepsakes, Notifications, Pet Choice, Comments, `claimedReasons`, `insufficient_credits` (`402`), and Auth contract types (`studio-contract-types.ts`), strict runtime parsers, Studio origin-pinned `/api/` media URL validation, and canonical `openpets.dev` share-link builders
 - `studio-auth-link-protocol.ts`: Pure parser for `openpets://studio-auth?code=...&nonce=...` deep links
 - `studio-session.ts`: Encrypted OS-keychain (`safeStorage`) Studio bearer token store (`openpets-studio-session.bin`), token-matched invalidation/updates (incl. mid-session `@username` rebind), and 10-minute PKCE verifier/nonce state
@@ -390,7 +394,7 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `app-launcher-runtime.ts`: Local launcher persistence, native file picker, OS icon lookup, and detached process startup.
 - `preference-patch.ts`: Pure validation of Control Center preference patches (`validatePreferencePatch`/`PreferencePatch`) for the `update-preferences` IPC path, including waiting animation duration, idle cursor gaze, cartoon effects, `petCrossDisplayEnabled`, and Pet Assistant personality fields; consumed by `windows.ts`
 - `assets.ts`: Tray icon loading with generated fallback
-- `display.ts`: Screen geometry helpers, pet window positioning
+- `display.ts`: Screen geometry helpers, pet window positioning, a free spot for a new pet
 - `pet-window-shape.ts`: Shared pet hit-padding, pinned-HUD lift, speech-bubble size limits and capped scale geometry plus pure Linux pet hit-shape calculation, including input masks for the compact carrier and the bottom-anchored expanded attached chat panel
 - `default-pet-chat.ts`: Window-bound persistent carrier surfaces and selected-carrier chat coordinator, handling independent session geometry, selected-only conversation/Talk IPC and subscriptions, check-in state, and panel height synchronization.
 - `default-pet-chat-geometry.ts`: Bijective coordinate mappings and anchor-preserving window bounds for collapsed, expanded-chat (420x640), and pet-scale-derived session carrier states, plus bottom-relative panel positioning and session orb/window sizing calculations
@@ -436,6 +440,7 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `pet-window-interaction.ts`: Per-window interaction controller owning mouse passthrough, drag and renderer lifecycle IPC, recovery/watchdog timers, dragging state, and process-wide speech-completion subscriptions
 - `wayland-layer-backend.ts`: Electron adapter that owns the native helper process/socket, reconnect generations, timers, frame scheduling, `NativeImage` conversion, renderer pointer replay, drag/menu behavior, and patched pet-window methods
 - `wayland-layer-protocol.ts`: Electron-free layer-shell wire encoders, incremental helper-message decoder, transparent BGRA cropping, and pointer button/coordinate mapping
+- `pet-arrival.ts`: Wraps the installs a user asks for in the app; a pet they did not have yet is shown beside the others and waves, one they had keeps its visibility
 - `pet-click-greeting.ts`: Built-in click response — one cooldown-limited `greet` through the companion presentation engine.
 - `pet-petting-response.ts`: Built-in rub response — one preemptible `petted` at a time while the rubbing lasts.
 - `pet-auto-sleep.ts`: Injected-clock controller that holds `resting` on every free companion after 10 idle minutes and releases it when the user is back; carriers supply their own `sleeper` port.
@@ -501,7 +506,7 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `installed-pet-layout.ts`: Bounded installed-manifest reader shared by pet windows and Control Center sprite previews, preserving metadata such as gaze anchors; resolves and validates manifest-selected atlas bytes/MIME (base or one declared outfit) and manifest-declared Motion clips (animated WebP or first-frame PNG poster) for image protocols
 - `catalog-remote.ts`: Shared V3 client adapter, Motion catalog v1 fetch/compat adapter, V3-to-V2 conversion, and V2 fallback cache
 - `catalog.ts`: Public catalog façade with V3 pagination/search composition, optional Motion catalog v1 loading (also included in `openFreshCatalogV3LookupSession()` for auto-updates), V3-only curated visibility, all-pet V2/fixture fallback, lookup (rejecting pets whose `minOpenPetsVersion` is newer than the app, and marking them `requiresOpenPetsVersion` for the UI), and V1/V2 sprite metadata conversion
-- `pet-rating-contract.ts`: Pure shared contract for 1–5 paw ratings, the curated 6-tag vibe allowlist (max 3), tag normalization, card visibility threshold, and Bayesian rating score
+- `pet-rating-contract.ts`: Pure shared contract for 1–5 paw ratings, card visibility threshold, and Bayesian rating score
 - `pet-insights-snapshot.ts`: Types of the public pet numbers, the catalog-or-Studio rating target, and applying a new rating to a snapshot; shared with the renderer
 - `pet-catalog-insights.ts`: Cached public stats client (`/api/insights/summary?period=all`), deduplicated best-effort view recording (`/api/insights/views`), device-keyed hearts (`/device-heart`) and paw ratings for catalog and Studio pets (`/device-rating`), and catalog slug extraction
 - `@open-pets/pet-format/catalog-validation`: Shared catalog validation (v2, v3, and Motion v1) and compat adapters, imported directly by desktop catalog consumers

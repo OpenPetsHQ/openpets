@@ -29,6 +29,16 @@ import type {
 import type { MotionUnlockedRecord } from "@open-pets/pet-format/motion-unlocks";
 import type { PetWardrobePreferences } from "@open-pets/pet-format/wardrobe";
 
+/** Made in OpenPets Studio, by the user or by another creator. */
+export interface StudioPetSource {
+  readonly kind: "studio";
+  readonly projectId: string;
+  /** Which version of the project's pictures is installed; unknown for pets added from elsewhere. */
+  readonly atlasVersion?: number;
+  /** The Studio outfits installed with it, as `listOutfitVersions` names them. */
+  readonly outfitVersions?: readonly string[];
+}
+
 export interface InstalledPetState {
   readonly id: string;
   readonly displayName: string;
@@ -46,11 +56,7 @@ export interface InstalledPetState {
   } | {
     readonly kind: "codex";
     readonly path: string;
-  } | {
-    /** Made in OpenPets Studio, by the user or by another creator. */
-    readonly kind: "studio";
-    readonly projectId: string;
-  } | {
+  } | StudioPetSource | {
     readonly kind: "team";
     readonly organizationId: string;
     readonly itemId: string;
@@ -183,7 +189,7 @@ export interface OpenPetsStateV1 {
     readonly enabledPetActivityIds?: Readonly<Record<string, readonly string[]>>;
     /** Pet IDs the user hearted / saved as favorites in Control Center. */
     readonly favoritePetIds?: readonly string[];
-    /** Per-pet paw ratings (1-5) and optional vibe tags submitted from Control Center. */
+    /** Per-pet paw ratings (1-5) submitted from Control Center. */
     readonly petRatings?: Readonly<Record<string, PersistedPetRating>>;
     /** Local Motion unlock counters and provenance records (offline-safe). */
     readonly motionProgress?: PersistedMotionProgress;

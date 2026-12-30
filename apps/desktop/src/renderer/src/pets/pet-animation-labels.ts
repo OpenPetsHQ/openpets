@@ -1,4 +1,5 @@
 import type { PetAnimationEntry, PetAnimationGroup, PetAnimationSubject } from "../../../pets/pet-animation-catalog-types.js";
+import { catalogClassicExploreAnimations } from "./pet-browser-helpers.js";
 
 type Translate = (key: string, vars?: Record<string, string | number>) => string;
 
@@ -19,9 +20,17 @@ function subjectKey(subject: PetAnimationSubject): string | null {
   return null;
 }
 
+/** Agent reactions of Classic pets carry the names the gallery gives them before installing. */
+function classicReaction(subject: PetAnimationSubject) {
+  if (subject.kind !== "classic-reaction") return undefined;
+  return catalogClassicExploreAnimations.find((animation) => animation.state === subject.state);
+}
+
 /** Short name, e.g. "Greet" or a pet's own trick name. */
 export function petAnimationName(subject: PetAnimationSubject, t: Translate): string {
   if (subject.kind === "trick") return subject.displayName;
+  const reaction = classicReaction(subject);
+  if (reaction) return t(reaction.labelKey);
   return t(`pets.anim.name.${subjectKey(subject)}`);
 }
 
@@ -34,5 +43,7 @@ export function petAnimationLabel(entry: PetAnimationEntry, t: Translate): strin
 /** When the pet shows this animation, in plain words. */
 export function petAnimationWhen(subject: PetAnimationSubject, t: Translate): string {
   if (subject.kind === "trick") return t("pets.anim.when.trick");
+  const reaction = classicReaction(subject);
+  if (reaction) return t(reaction.whenKey);
   return t(`pets.anim.when.${subjectKey(subject)}`);
 }

@@ -13,15 +13,16 @@ import type {
 } from "../../../studio/studio-contract.js";
 import { ConfirmDialog } from "../components/ui/AccessibleDialog.js";
 import { Button } from "../components/ui/Button.js";
+import { RowSkeletons } from "../components/ui/Loading.js";
 import { useEscapeBack } from "../hooks/useEscapeBack.js";
 import { useLatestRequest } from "../hooks/useLatestRequest.js";
 import { useI18n } from "../i18n.js";
 import { IllustratedEmpty, LoadFailed, Segmented } from "../shell/page-kit.js";
 import { useErrorToast } from "../shell/toasts.js";
 import { ChallengeFacts } from "./ChallengeFacts.js";
-import { ChallengePoster } from "./ChallengePoster.js";
-import { EntryTile } from "./EntryTile.js";
-import { FeedCardSkeletons } from "./FeedCardSkeletons.js";
+import { ChallengeHeader } from "./ChallengeHeader.js";
+import { EntryRow } from "./EntryRow.js";
+import { isPhotoContest } from "./post-challenges.js";
 import { PetLink, type PetLinkTarget } from "./PetLink.js";
 import { PictureLightbox, type LightboxPicture } from "./PictureLightbox.js";
 
@@ -33,7 +34,8 @@ function entryTitle(entry: StudioChallengeEntry): string {
   return "";
 }
 
-const PODIUM_MIN_ENTRIES = 5;
+/** A challenge with fewer entries shows no places, so nobody comes last in a room of three. */
+const MIN_RANKED_ENTRIES = 5;
 
 /** Entries that are a pet or plugin open its page; posts keep plain text. */
 function EntryTitle({ entry, onOpenPet, onOpenPlugin }: {
@@ -166,7 +168,7 @@ export function ChallengeDetailView({
           <IconArrowLeft size={15} aria-hidden="true" />
           {backLabel ?? t("cc.feed.challenges.backToAll")}
         </button>
-        <FeedCardSkeletons count={2} />
+        <RowSkeletons count={5} label={t("cc.feed.loading")} />
       </div>
     );
   }
@@ -184,31 +186,26 @@ export function ChallengeDetailView({
   }
 
   const isActive = detail.status === "active" && nowSeconds < detail.endsAt;
+  const canReplaceEntry = isActive && !isPhotoContest(detail);
   const isOpenOrNext = isActive || detail.status === "upcoming";
-  const showPodium = sort === "hearts" && detail.entryCount >= PODIUM_MIN_ENTRIES && detail.items.length >= 3;
-  const podiumEntries = showPodium ? detail.items.slice(0, 3) : [];
-  // Do not repeat the top three at the start of the gallery below them.
-  const galleryEntries = showPodium ? detail.items.slice(3) : detail.items;
+  const showRanks = sort === "hearts" && detail.entryCount >= MIN_RANKED_ENTRIES;
 
   const myEntryRank = sort === "hearts" && detail.myEntry
     ? detail.items.findIndex((item) => item.user.username === detail.myEntry!.user.username) + 1
     : 0;
 
-  const renderEntry = (entry: StudioChallengeEntry, rank?: 1 | 2 | 3) => {
+  const renderEntry = (entry: StudioChallengeEntry, index: number) => {
     const { pet, moment } = entry;
     const subject = pet ?? moment;
     const kind = pet ? "pet" : "moment";
     const isMine = pet?.mine ?? moment?.mine ?? false;
     return (
-      <EntryTile
+      <EntryRow
         key={`${entry.user.username}:${entry.kind}:${subject?.id ?? entry.plugin?.id ?? ""}`}
-        pet={pet}
-        moment={moment}
+        entry={entry}
+        rank={showRanks ? index + 1 : undefined}
         title={entryTitle(entry)}
         titleLink={<EntryTitle entry={entry} onOpenPet={onOpenPet} onOpenPlugin={onOpenPlugin} />}
-        author={entry.user}
-        rank={rank}
-        hearts={entry.hearts}
         heartBusy={subject !== undefined && heartBusyKey === `${kind}:${subject.id}`}
         onToggleHeart={onToggleHeart}
         onOpenComments={onOpenComments}
@@ -239,7 +236,7 @@ export function ChallengeDetailView({
             <IconFlag size={15} />
           </button>
         )}
-      </EntryTile>
+      </EntryRow>
     );
   };
 
@@ -260,13 +257,13 @@ export function ChallengeDetailView({
         </Button>
       </div>
 
-      <ChallengePoster challenge={detail} nowSeconds={nowSeconds} onOpenCreator={onOpenCreator}>
+      <ChallengeHeader challenge={detail} nowSeconds={nowSeconds} onOpenCreator={onOpenCreator}>
         {isActive && !detail.myEntry && (
           <Button variant="primary" onClick={() => onEnterChallenge(detail)}>
             {t("cc.feed.challenges.enter")}
           </Button>
         )}
-      </ChallengePoster>
+      </ChallengeHeader>
 
       <div className={`cc-challenge-body ${isOpenOrNext ? "has-facts" : ""}`}>
         {isOpenOrNext && <ChallengeFacts challenge={detail} nowSeconds={nowSeconds} />}
@@ -286,7 +283,7 @@ export function ChallengeDetailView({
                       })
                     : t("cc.feed.challenges.yourEntryHearts", { hearts: String(detail.myEntry.hearts) })}
                 </span>
-                {isActive && (
+                {canReplaceEntry && (
                   <small>{t("cc.feed.challenges.replaceHint")}</small>
                 )}
               </div>
@@ -300,9 +297,11 @@ export function ChallengeDetailView({
                   >
                     {t("cc.feed.challenges.shareForHearts")}
                   </Button>
-                  <Button variant="secondary" size="compact" onClick={() => onEnterChallenge(detail)}>
-                    {t("cc.feed.challenges.replaceEntry")}
-                  </Button>
+                  {canReplaceEntry && (
+                    <Button variant="secondary" size="compact" onClick={() => onEnterChallenge(detail)}>
+                      {t("cc.feed.challenges.replaceEntry")}
+                    </Button>
+                  )}
                 </div>
               )}
             </div>
@@ -334,17 +333,7 @@ export function ChallengeDetailView({
             />
           )}
 
-          {showPodium && (
-            <section className="cc-podium" aria-label={t("cc.feed.challenges.podiumTitle")}>
-              {podiumEntries.map((entry, index) => renderEntry(entry, (index + 1) as 1 | 2 | 3))}
-            </section>
-          )}
-
-          {galleryEntries.length > 0 && (
-            <div className="cc-tiles">
-              {galleryEntries.map((entry) => renderEntry(entry))}
-            </div>
-          )}
+          {detail.items.length > 0 && <ol className="cc-entry-rows">{detail.items.map(renderEntry)}</ol>}
         </div>
       </div>
 

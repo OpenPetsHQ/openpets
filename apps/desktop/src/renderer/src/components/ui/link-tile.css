@@ -1,7 +1,11 @@
+/* A line sets the tiles apart from the page above, so they never read as more of its cards. */
 .cc-link-tiles {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
   gap: 14px;
+  margin-top: 12px;
+  padding-top: 28px;
+  border-top: 1px solid var(--cc-line);
 }
 
 .cc-link-tile {
@@ -18,9 +22,21 @@
   cursor: pointer;
 }
 
-/* On its own a tile keeps the width of a pair, so the text stays by the picture. */
-.cc-link-tile:only-child {
-  max-width: 560px;
+/* On its own a tile is as wide as the page, with what it opens at the far end. */
+@media (min-width: 900px) {
+  .cc-link-tile:only-child .cc-link-tile-copy {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-content: center;
+    column-gap: 24px;
+    padding-inline-end: 22px;
+  }
+
+  .cc-link-tile:only-child .cc-link-tile-action {
+    grid-area: 1 / 2 / span 2;
+    align-self: center;
+    margin-top: 0;
+  }
 }
 
 .cc-link-tile:hover {

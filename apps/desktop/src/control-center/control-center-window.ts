@@ -185,6 +185,7 @@ function controlCenterRouteQuery(
   route: string;
   assistantTab?: string;
   petId?: string;
+  petTab?: string;
   feedFilter?: string;
   feedCompose?: string;
   challengeSlug?: string;
@@ -195,6 +196,7 @@ function controlCenterRouteQuery(
     route: target.route,
     ...(target.assistantTab ? { assistantTab: target.assistantTab } : {}),
     ...(target.petId ? { petId: target.petId } : {}),
+    ...(target.route === "pets" && target.petTab ? { petTab: target.petTab } : {}),
     ...(target.route === "feed" && target.feedFilter ? { feedFilter: target.feedFilter } : {}),
     ...(target.route === "feed" && target.feedCompose ? { feedCompose: "1" } : {}),
     ...(target.route === "feed" && target.challengeSlug ? { challengeSlug: target.challengeSlug } : {}),
@@ -208,6 +210,7 @@ function withControlCenterRoute(rawUrl: string, target: ControlCenterRouteTarget
   url.searchParams.set("route", target.route);
   if (target.assistantTab) url.searchParams.set("assistantTab", target.assistantTab);
   if (target.petId) url.searchParams.set("petId", target.petId);
+  if (target.route === "pets" && target.petTab) url.searchParams.set("petTab", target.petTab);
   if (target.route === "feed" && target.feedFilter) url.searchParams.set("feedFilter", target.feedFilter);
   if (target.route === "feed" && target.feedCompose) url.searchParams.set("feedCompose", "1");
   if (target.route === "feed" && target.challengeSlug) url.searchParams.set("challengeSlug", target.challengeSlug);

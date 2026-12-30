@@ -59,6 +59,7 @@ if (Number(process.versions.node.split(".")[0]) < 22) {
   });
   stub("platform/display", {
     defaultPetWindowSize: { width: 200, height: 200 }, getAllDisplayKeys: () => [],
+    findFreePetPosition: () => ({ x: 0, y: 0 }),
     getDefaultPetInitialPosition: () => ({ x: 0, y: 0 }), getDisplayKey: () => "display",
     getDisplayKeyForPosition: () => "display",
   });
@@ -74,7 +75,7 @@ if (Number(process.versions.node.split(".")[0]) < 22) {
   stub("shared/logger", { debug: noop, info: noop, warn: noop });
   stub("i18n/index", { t: noop });
   stub("pets/pet-window", {
-    applyPetBodyReaction: noop, clearTransientReaction: (display: PetTransientDisplay) => display, getCompanionPresentation: noop,
+    applyPetBodyReaction: noop, clearTransientReaction: (display: PetTransientDisplay) => display, getCommittedCompanionAppearance: noop, getCompanionPresentation: noop,
     getCompanionSemanticState: () => null, setPetNeedsYou: (window: FakeWindow, needed: boolean) => { needsYou.set(window.id, needed); }, showPetHearts: noop,
     createPersistentPetWindow: (input: AgentPetWindowOptions) => {
       options.push(input);

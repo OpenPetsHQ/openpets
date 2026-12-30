@@ -43,19 +43,6 @@
 
 /* Prices */
 
-.cc-credit-cost {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-variant-numeric: tabular-nums;
-  font-weight: 700;
-}
-
-.cc-credit-cost img {
-  width: 14px;
-  height: 14px;
-}
-
 .cc-studio-priced {
   display: inline-flex;
   align-items: center;
@@ -265,134 +252,14 @@
   font-weight: 600;
 }
 
-/* Unfinished pets */
+/* The looks and eggs on the cards of unfinished pets. */
 
-.cc-studio-rows {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(420px, 100%), 1fr));
-  gap: 12px;
-}
-
-.cc-studio-row {
-  display: grid;
-  grid-template-columns: 76px minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: 14px;
-  width: 100%;
-  padding: 10px 14px 10px 10px;
-  border: 1px solid var(--cc-card-line);
-  border-radius: 16px;
-  background: var(--cc-card);
-  color: var(--cc-muted);
-  text-align: start;
-  cursor: pointer;
-}
-
-.cc-studio-row:hover {
-  border-color: var(--cc-line-strong);
-}
-
-.cc-studio-row.is-waiting {
-  border-color: var(--cc-accent-line);
-}
-
-.cc-studio-row-art {
-  display: grid;
-  place-items: center;
-  width: 76px;
-  height: 76px;
-  border-radius: 11px;
-  background: var(--cc-stage);
-}
-
-.cc-studio-row-art img {
-  max-width: 62px;
-  max-height: 64px;
-}
-
-.cc-studio-row-copy {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-  color: var(--cc-ink-2);
-  font-size: 12.5px;
-}
-
-.cc-studio-row-copy strong {
-  overflow: hidden;
-  color: var(--cc-ink);
-  font-size: 14px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.cc-studio-row-copy .cc-studio-progress {
-  max-width: 220px;
-  margin-top: 3px;
-}
-
-.cc-studio-row-cta {
-  color: var(--cc-accent-ink);
-  font-size: 13px;
-  font-weight: 650;
-}
-
-/* Finished pets */
-
-.cc-studio-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
-  gap: 14px;
-}
-
-.cc-studio-card {
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  border: 1px solid var(--cc-card-line);
-  border-radius: 16px;
-  background: var(--cc-card);
-}
-
-.cc-studio-card:hover {
-  border-color: var(--cc-line-strong);
-}
-
-.cc-studio-card-open {
-  display: grid;
-  place-items: center;
-  height: 168px;
-  border: 0;
-  background: var(--cc-stage);
-  cursor: pointer;
-}
-
-.cc-studio-card-open .sprite-frame {
-  width: 126px;
-  height: auto;
-}
-
-.cc-studio-card-body {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 11px 12px 12px;
-}
-
-.cc-studio-card-body > strong {
-  overflow: hidden;
-  color: var(--cc-ink);
-  font-size: 13.5px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.cc-studio-card-actions {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+.cc-studio .cc-card-art > img {
+  position: absolute;
+  inset: 14% 10% 7%;
+  width: 80%;
+  height: 79%;
+  object-fit: contain;
 }
 
 /* One pet */
@@ -409,6 +276,10 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px 20px;
+}
+
+.cc-studio-detail-nav > .cc-back {
+  margin-bottom: 0;
 }
 
 .cc-studio-steps {
@@ -460,12 +331,6 @@
   outline: none;
 }
 
-.cc-studio-avatar-look {
-  max-width: 52px;
-  max-height: 52px;
-  object-fit: contain;
-}
-
 .cc-stage > .cc-studio-stage-look {
   position: absolute;
   inset: 52px 24px 24px;
@@ -493,37 +358,6 @@
   color: var(--cc-ink-2);
   font-size: 13px;
   line-height: 1.5;
-}
-
-.cc-studio-progress-note {
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
-  padding: 12px 14px;
-  border-radius: 12px;
-  background: var(--cc-surface-2);
-}
-
-.cc-studio-progress-note > strong {
-  color: var(--cc-ink);
-  font-size: 13.5px;
-  font-weight: 650;
-}
-
-.cc-studio-progress-note > p {
-  margin: 0;
-  color: var(--cc-ink-2);
-  font-size: 12.5px;
-  line-height: 1.5;
-}
-
-.cc-studio-progress-note.is-warning {
-  gap: 4px;
-  background: #fef3d6;
-}
-
-body.theme-dark .cc-studio-progress-note.is-warning {
-  background: rgba(245, 158, 11, 0.16);
 }
 
 .cc-studio-use-look {
@@ -661,8 +495,36 @@ button.cc-studio-look:hover {
   box-shadow: none;
 }
 
+/* The paw every loading picture has, breathing while this one is drawn. */
 .cc-studio-tile-wait {
-  color: var(--cc-ink-2);
+  display: grid;
+  place-items: center;
+  width: 34%;
+  color: var(--cc-accent);
+  animation: cc-studio-tile-wait 1.6s ease-in-out infinite alternate;
+}
+
+.cc-studio-tile-wait svg {
+  width: 100%;
+  height: auto;
+  opacity: 1;
+}
+
+@keyframes cc-studio-tile-wait {
+  from {
+    opacity: 0.14;
+  }
+
+  to {
+    opacity: 0.4;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cc-studio-tile-wait {
+    animation: none;
+    opacity: 0.25;
+  }
 }
 
 .cc-studio-tile-failed {
@@ -693,20 +555,148 @@ body.theme-dark :is(.cc-studio-tile-failed > svg, .cc-anim-badge.cc-studio-warn)
 
 /* Who can see a finished pet */
 
-.cc-studio-share {
+/* Who can see a pet */
+
+.cc-visibility {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px 3px 6px;
+  border-radius: 7px;
+  background: #2f3a52;
+  color: #ffffff;
+  font-size: 11.5px;
+  font-weight: 650;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+body.theme-dark .cc-visibility.is-private {
+  background: #4d5b7c;
+}
+
+.cc-visibility.is-public {
+  background: #ffffff;
+  color: #0b6b3a;
+}
+
+.cc-visibility.is-hidden {
+  background: #ffe2d6;
+  color: #8a2f0c;
+}
+
+.cc-pet-meta .cc-visibility.is-public,
+.cc-share-pet-status .cc-visibility.is-public {
+  background: #d3f0de;
+}
+
+.cc-card-art > .cc-visibility {
+  position: absolute;
+  inset-block-start: 7px;
+  inset-inline-end: 7px;
+}
+
+.cc-card-hearts,
+.cc-share-pet-hearts {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cc-card-hearts {
+  margin-inline-start: auto;
+}
+
+.cc-card-byline .cc-card-hearts svg,
+.cc-share-pet-hearts svg {
+  width: 13px;
+  height: 13px;
+  color: #e5484d;
+}
+
+.cc-card-share-btn {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--cc-muted);
+  cursor: pointer;
+}
+
+.cc-card-share-btn:hover {
+  background: var(--cc-accent-soft);
+  color: var(--cc-accent);
+}
+
+.cc-card-share-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+.cc-share-pet {
+  --cc-modal-width: min(400px, calc(100vw - 3rem));
+}
+
+.cc-share-pet-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 190px;
+  margin: -22px -22px 0;
+  background: var(--cc-stage);
+}
+
+.cc-share-pet-stage > .cc-icon-button {
+  position: absolute;
+  inset-block-start: 12px;
+  inset-inline-end: 12px;
+}
+
+.cc-share-pet-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 18px 0;
+  text-align: center;
+}
+
+.cc-share-pet-copy > h2,
+.cc-share-pet-copy > p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.cc-share-pet-copy > p {
+  color: var(--cc-ink-2);
+  font-size: 13.5px;
+  line-height: 1.5;
+  text-wrap: balance;
+}
+
+.cc-share-pet-status {
   display: flex;
   align-items: center;
   gap: 10px;
-  margin-top: auto;
-  padding-top: 12px;
-  border-top: 1px solid var(--cc-line);
-  color: var(--cc-muted);
-  font-size: 13px;
+  color: var(--cc-ink-2);
+  font-size: 12.5px;
 }
 
-.cc-studio-share > span {
-  flex: 1;
-  color: var(--cc-ink-2);
+.cc-share-pet-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.cc-share-pet-actions > .cc-link-button {
+  margin-top: 4px;
 }
 
 /* Forms */

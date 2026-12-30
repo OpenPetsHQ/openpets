@@ -31,7 +31,6 @@ const channels = [
   "openpets:install-pet",
   "openpets:install-local-pet",
   "openpets:open-gallery",
-  "openpets:open-studio",
   "openpets:open-marketplace-page",
   "openpets:remove-pet",
   "openpets:reset-default-pet-position",
@@ -328,7 +327,7 @@ assert.deepEqual([...createHarness().handlers.keys()], channels);
   assert.deepEqual(await getHandler(harness, "openpets:set-pet-favorite")(event, { petId: "personal", favorited: true }), { favoritePetIds: [] });
   await assert.rejects(async () => getHandler(harness, "openpets:set-pet-favorite")(event, { petId: "personal" }), /Invalid favorite pet request/);
   assert.deepEqual(
-    await getHandler(harness, "openpets:set-pet-rating")(event, { petId: "personal", paws: 5, tags: ["cozy_vibe"] }),
+    await getHandler(harness, "openpets:set-pet-rating")(event, { petId: "personal", paws: 5 }),
     { petRatings: {} },
   );
   assert.deepEqual(

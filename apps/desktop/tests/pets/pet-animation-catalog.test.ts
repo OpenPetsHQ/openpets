@@ -99,3 +99,17 @@ test("previews follow the chosen outfit's bindings", () => {
   assert.equal(find("coat", "trick:stretch")?.preview, null, "the trick has no artwork for this outfit");
   assert.equal(find("coat", "fetch"), undefined, "fetch is only offered where the outfit supports it");
 });
+
+test("shows every animation of an installed Classic pet, agent reactions included", () => {
+  const classicPet = {
+    format: "classic",
+    metadata: { id: "fixture-pixel", displayName: "Fixture Pixel", description: "", spritesheetPath: "spritesheet.webp" },
+  } as unknown as PetPackage;
+  const shown = describePetAnimations(classicPet, "default").entries.flatMap((entry) => (
+    entry.preview?.format === "classic-sprite" ? [entry.preview.state] : []
+  ));
+  assert.deepEqual(
+    [...shown].sort(),
+    ["failed", "happy", "idle", "running", "thinking", "wave", "waiting", "walk-left", "walk-right"].sort(),
+  );
+});

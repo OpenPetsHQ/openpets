@@ -12,10 +12,11 @@ const focusRefreshCooldownMs = 2_000;
 /** The user's clock and Studio's may disagree a little about when a purchase happened. */
 const purchaseClockSlackMs = 5 * 60 * 1000;
 
+/** What the user was paying for when their credits ran short, and how to go on with it. */
 export interface OpenBuyCreditsOptions {
-  readonly need?: number;
-  readonly resumeLabel?: string;
-  readonly onResume?: (latestBalance: number) => void;
+  readonly need: number;
+  readonly resumeLabel: string;
+  readonly onResume: (latestBalance: number) => void;
 }
 
 interface PendingCheckoutState {
@@ -33,8 +34,7 @@ export function useStudioCredits(api: ControlCenterApi) {
   const [balance, setBalance] = useState(0);
   const [costs, setCosts] = useState<StudioActionCosts>(defaultStudioActionCosts);
   const [creditsError, setCreditsError] = useState<string | null>(null);
-  const [buyOpen, setBuyOpen] = useState(false);
-  const [buyOptions, setBuyOptions] = useState<OpenBuyCreditsOptions>({});
+  const [buyOptions, setBuyOptions] = useState<OpenBuyCreditsOptions | null>(null);
   const [lastBillingEvent, setLastBillingEvent] = useState<StudioBillingLinkEvent | null>(null);
   const [checkoutPending, setCheckoutPending] = useState(false);
 
@@ -155,14 +155,13 @@ export function useStudioCredits(api: ControlCenterApi) {
     setLastBillingEvent(null);
   }, []);
 
-  const openBuyCredits = useCallback((options: OpenBuyCreditsOptions = {}) => {
+  const openBuyCredits = useCallback((options: OpenBuyCreditsOptions) => {
     setBuyOptions(options);
     setLastBillingEvent(null);
-    setBuyOpen(true);
   }, []);
 
   const closeBuyCredits = useCallback(() => {
-    setBuyOpen(false);
+    setBuyOptions(null);
   }, []);
 
   const dismissBillingEvent = useCallback(() => {
@@ -244,7 +243,6 @@ export function useStudioCredits(api: ControlCenterApi) {
     balance,
     costs,
     creditsError,
-    buyOpen,
     buyOptions,
     lastBillingEvent,
     checkoutPending,

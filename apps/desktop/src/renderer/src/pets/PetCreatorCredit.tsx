@@ -24,10 +24,8 @@ function CreatorAvatar({ name, official, avatarUrl }: {
 }
 
 /** Who made the pet, leading to their page. */
-export function PetCreatorCredit({ pet, compact = false, onOpenCreator, t }: {
+export function PetCreatorCredit({ pet, onOpenCreator, t }: {
   readonly pet: PetDetailPet;
-  /** A small version for the page header. */
-  readonly compact?: boolean;
   readonly onOpenCreator?: (creator: PetCreatorLink) => void;
   readonly t: PetDetailTranslate;
 }) {
@@ -36,12 +34,11 @@ export function PetCreatorCredit({ pet, compact = false, onOpenCreator, t }: {
 
   const link = petCreatorLink(pet);
   const official = isMadeByOpenPets(pet);
-  const className = `cc-creator ${compact ? "is-compact" : ""}`;
   const content = (
     <>
       <CreatorAvatar name={name} official={official} avatarUrl={pet.stats?.creator?.avatarUrl} />
       <span className="cc-creator-text">
-        {!compact && <span className="cc-creator-label">{t("cc.pet.about.createdBy")}</span>}
+        <span className="cc-creator-label">{t("cc.pet.about.createdBy")}</span>
         <span className="cc-creator-name">
           <strong>{name}</strong>
           {official && <IconRosetteDiscountCheckFilled aria-hidden="true" />}
@@ -51,27 +48,20 @@ export function PetCreatorCredit({ pet, compact = false, onOpenCreator, t }: {
   );
 
   if (!link || !onOpenCreator) {
-    return (
-      <div className={className} title={compact ? t("cc.pet.about.creator", { name }) : undefined}>
-        {content}
-      </div>
-    );
+    return <div className="cc-creator">{content}</div>;
   }
 
   return (
     <button
       type="button"
-      className={className}
+      className="cc-creator"
       aria-label={t("cc.pet.about.creator", { name })}
-      title={compact ? t("cc.pet.about.creator", { name }) : undefined}
       onClick={() => onOpenCreator(link)}
     >
       {content}
-      {!compact && (
-        <span className="cc-creator-go" aria-hidden="true">
-          <IconChevronRight />
-        </span>
-      )}
+      <span className="cc-creator-go" aria-hidden="true">
+        <IconChevronRight />
+      </span>
     </button>
   );
 }

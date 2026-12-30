@@ -12,7 +12,6 @@ import type {
   TypedControlCenterRegisterHandle,
 } from "../ipc/control-center-ipc-contract.js";
 import { parsePetInsightsTarget, type PetInsightsTarget } from "../pets/pet-insights-snapshot.js";
-import { normalizePetRatingTags, type PetRatingTagId } from "../pets/pet-rating-contract.js";
 import type { getAppStateSnapshot } from "../state/state-store.js";
 import type { OpenPetsStateV1 } from "../state/app-state-types.js";
 import type { InstalledPetPresentation } from "../pets/installed-pet-layout.js";
@@ -80,7 +79,6 @@ export type ControlCenterPetManagementIpcDependencies = {
   readonly setPetRating?: (
     petId: string,
     paws: number | null,
-    tags: readonly PetRatingTagId[],
     insightsTarget?: PetInsightsTarget,
   ) => Promise<ControlCenterPetRatingResult>;
   readonly setDefaultInstalledPet: (petId: string) => unknown | Promise<unknown>;
@@ -104,9 +102,10 @@ export type ControlCenterPetManagementIpcDependencies = {
   readonly installPetWardrobe: (petId: string) => Promise<OpenPetsStateV1>;
   /** Re-render every window showing this pet after its files changed. */
   readonly refreshPetWindowsForPetId: (petId: string, reason: string) => void;
-  readonly installPet: (petId: string) => Promise<OpenPetsStateV1>;
-  readonly installPetFromFolder: (path: string) => Promise<OpenPetsStateV1>;
-  readonly installPetFromZipFile: (path: string) => Promise<OpenPetsStateV1>;
+  /** The installs the user asks for here also put a new pet on the desktop. */
+  readonly installPet: (petId: string) => Promise<unknown>;
+  readonly installPetFromFolder: (path: string) => Promise<unknown>;
+  readonly installPetFromZipFile: (path: string) => Promise<unknown>;
   readonly removePet: (petId: string) => Promise<OpenPetsStateV1>;
   readonly resetDefaultPetToInitialPosition: () => void;
   readonly logger: ControlCenterPetManagementIpcLogger;
@@ -279,14 +278,11 @@ export function installControlCenterPetManagementIpcHandlers({
     if (paws === undefined) {
       throw new Error("Invalid paw rating: expected null or an integer between 1 and 5.");
     }
-    const tags = paws === null || !("tags" in payload)
-      ? []
-      : normalizePetRatingTags(payload.tags);
     const insightsTarget = "insightsTarget" in payload ? parsePetInsightsTarget(payload.insightsTarget) : undefined;
     if (!setPetRating) {
       return { petRatings: {} };
     }
-    return setPetRating(payload.petId, paws, tags, insightsTarget);
+    return setPetRating(payload.petId, paws, insightsTarget);
   });
 
   registerHandle("openpets:set-default-pet", async (_event, petId: unknown) => {
@@ -400,11 +396,6 @@ export function installControlCenterPetManagementIpcHandlers({
 
   registerHandle("openpets:open-gallery", async () => {
     await openExternal("https://openpets.dev/gallery");
-  });
-
-  registerHandle("openpets:open-studio", async () => {
-    logger.debug("pet studio opened from pets page");
-    await openExternal("https://openpets.dev/studio?utm_source=openpets-desktop&utm_medium=app&utm_campaign=pets-page");
   });
 
   installMarketplacePageIpcHandler({ registerHandle, openExternal, logger });

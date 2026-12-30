@@ -10,14 +10,7 @@ import { randomUUID } from "node:crypto";
 
 import { fetchBoundedResponse } from "../shared/bounded-http.js";
 import { marketplaceOrigin } from "../plugins/plugin-marketplace.js";
-import {
-  isPetRatingTagId,
-  normalizePetRatingTags,
-  type PetRatingDistribution,
-  type PetRatingSummary,
-  type PetRatingTagCount,
-  type PetRatingTagId,
-} from "./pet-rating-contract.js";
+import type { PetRatingDistribution, PetRatingSummary } from "./pet-rating-contract.js";
 
 import {
   parsePetInsightsTarget,
@@ -28,7 +21,7 @@ import {
   type PetInsightsTarget,
 } from "./pet-insights-snapshot.js";
 
-export type { PetRatingDistribution, PetRatingSummary, PetRatingTagCount, PetRatingTagId };
+export type { PetRatingDistribution, PetRatingSummary };
 
 export type { CatalogInsightsSnapshot, CatalogPetCreator, CatalogPetInsights };
 
@@ -56,7 +49,6 @@ export interface PetCatalogInsightsClient {
     target: PetInsightsTarget,
     deviceId: string,
     paws: number | null,
-    tags?: readonly PetRatingTagId[],
   ): Promise<DeviceRatingResult>;
   resetCache(): void;
 }
@@ -249,7 +241,6 @@ export function createPetCatalogInsightsClient(options: {
       requestedTarget: PetInsightsTarget,
       deviceId: string,
       paws: number | null,
-      tags: readonly PetRatingTagId[] = [],
     ): Promise<DeviceRatingResult> {
       const target = parsePetInsightsTarget(requestedTarget);
       const trimmedDeviceId = deviceId.trim();
@@ -258,7 +249,6 @@ export function createPetCatalogInsightsClient(options: {
         return { synced: false };
       }
 
-      const cleanTags = paws === null ? [] : normalizePetRatingTags(tags);
       let lease: Awaited<ReturnType<typeof fetchBoundedResponse>> | null = null;
       try {
         const origin = resolveOrigin();
@@ -275,7 +265,6 @@ export function createPetCatalogInsightsClient(options: {
           body: JSON.stringify({
             deviceId: trimmedDeviceId,
             paws,
-            tags: cleanTags,
           }),
           oversizedMessage: "Insights rating response is too large.",
         });
@@ -321,7 +310,6 @@ export function parseInsightsSummary(value: unknown): CatalogInsightsSnapshot {
     const ratingAverage = parseRatingAverage(rawItem.ratingAverage);
     const ratingCount = parseNonNegativeInt(rawItem.ratingCount);
     const ratingDistribution = parseRatingDistribution(rawItem.ratingDistribution);
-    const topTags = parseTopTags(rawItem.topTags);
     const creator = parseCreator(rawItem.creator);
     const target = rawItem.source === "studio" ? communityItems : items;
     target[petId] = {
@@ -332,7 +320,6 @@ export function parseInsightsSummary(value: unknown): CatalogInsightsSnapshot {
       ratingAverage,
       ratingCount,
       ratingDistribution,
-      topTags,
       creator,
     };
   }
@@ -360,22 +347,6 @@ function parseRatingDistribution(value: unknown): PetRatingDistribution {
   ];
 }
 
-function parseTopTags(value: unknown): readonly PetRatingTagCount[] {
-  if (!Array.isArray(value)) {
-    return [];
-  }
-  const result: PetRatingTagCount[] = [];
-  const seen = new Set<PetRatingTagId>();
-  for (const item of value) {
-    if (!isRecord(item) || !isPetRatingTagId(item.id) || seen.has(item.id)) continue;
-    const count = parseNonNegativeInt(item.count);
-    if (count <= 0) continue;
-    seen.add(item.id);
-    result.push({ id: item.id, count });
-  }
-  return result;
-}
-
 function parseRatingSummary(value: unknown): PetRatingSummary | undefined {
   if (!isRecord(value)) {
     return undefined;
@@ -385,7 +356,6 @@ function parseRatingSummary(value: unknown): PetRatingSummary | undefined {
     average: count > 0 ? parseRatingAverage(value.average) : null,
     count,
     distribution: parseRatingDistribution(value.distribution),
-    topTags: parseTopTags(value.topTags),
   };
 }
 
@@ -433,9 +403,8 @@ export function setPetDeviceRating(
   target: PetInsightsTarget,
   deviceId: string,
   paws: number | null,
-  tags?: readonly PetRatingTagId[],
 ): Promise<DeviceRatingResult> {
-  return defaultClient.setDeviceRating(target, deviceId, paws, tags);
+  return defaultClient.setDeviceRating(target, deviceId, paws);
 }
 
 export function resetCatalogInsightsCache(): void {

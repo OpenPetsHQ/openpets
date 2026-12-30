@@ -1,36 +1,21 @@
-import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import {
-  IconArrowRight,
-  IconChevronDown,
-  IconChevronUp,
-  IconExternalLink,
-  IconRefresh,
-  IconX,
-} from "@tabler/icons-react";
+import React, { useId } from "react";
+import { IconX } from "@tabler/icons-react";
 
 import type { ControlCenterApi } from "../../../ipc/control-center-ipc-contract.js";
-import type {
-  StudioActionCosts,
-  StudioBillingLinkEvent,
-  StudioCreditPack,
-  StudioCreditPurchase,
-} from "../../../studio/studio-billing-contract.js";
+import type { StudioActionCosts, StudioBillingLinkEvent } from "../../../studio/studio-billing-contract.js";
 import { AccessibleDialog } from "../components/ui/AccessibleDialog.js";
 import { Button } from "../components/ui/Button.js";
-import { PawTrail, TileSkeletons } from "../components/ui/Loading.js";
 import { useI18n } from "../i18n.js";
-import { PageNotice } from "../shell/page-kit.js";
-import {
-  estimatePetsForPack,
-  findBestValuePackId,
-  formatMinorCurrency,
-  selectDefaultCreditPack,
-} from "./buy-credits-helpers.js";
-import { creditPackCoinArt, studioArtUrl } from "./studio-art.js";
+import { CheckoutStatus, CreditPackPicker } from "./CreditPackPicker.js";
+import { studioArtUrl } from "./studio-art.js";
+import { useCreditPacks } from "./use-credit-packs.js";
 import type { OpenBuyCreditsOptions } from "./use-studio-credits.js";
 
+/**
+ * A quick top-up for someone who is short of credits in the middle of something. It stays a dialog so
+ * that work is still there afterwards; everything else about credits is on `CreditsPage`.
+ */
 export function BuyCreditsDialog({
-  isOpen,
   api,
   balance,
   costs,
@@ -40,396 +25,82 @@ export function BuyCreditsDialog({
   onClose,
   onCheckoutLaunched,
   onRefreshCredits,
+  onGetHelp,
 }: {
-  readonly isOpen: boolean;
   readonly api: ControlCenterApi;
   readonly balance: number;
   readonly costs: StudioActionCosts;
-  readonly options: OpenBuyCreditsOptions;
+  /** Null when closed. */
+  readonly options: OpenBuyCreditsOptions | null;
   readonly lastBillingEvent: StudioBillingLinkEvent | null;
   readonly checkoutPending: boolean;
   readonly onClose: () => void;
   readonly onCheckoutLaunched: () => void;
   readonly onRefreshCredits: () => Promise<number | null>;
+  readonly onGetHelp: () => void;
 }) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const titleId = useId();
-  const descId = useId();
+  const introId = useId();
+  const isOpen = options !== null;
+  const packs = useCreditPacks({ api, active: isOpen, onCheckoutLaunched });
+  const need = options?.need ?? null;
+  const canResume = need !== null && lastBillingEvent?.status === "paid" && balance >= need;
 
-  const [packs, setPacks] = useState<readonly StudioCreditPack[]>([]);
-  const [enabled, setEnabled] = useState(true);
-  const [loading, setLoading] = useState(false);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [buying, setBuying] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [historyOpen, setHistoryOpen] = useState(false);
-  const [purchases, setPurchases] = useState<readonly StudioCreditPurchase[] | null>(null);
-  const purchasesGenRef = useRef(0);
-
-  const resetPurchases = useCallback(() => {
-    purchasesGenRef.current += 1;
-    setPurchases(null);
-    setHistoryOpen(false);
-  }, []);
-
-  useEffect(() => {
-    return api.onStudioSessionChanged(() => {
-      resetPurchases();
-    });
-  }, [api, resetPurchases]);
-
-  const need = options.need ?? null;
-  const balanceRef = useRef(balance);
-  balanceRef.current = balance;
-  const isShort = need !== null && need > balance;
-  const fullPetCost = costs.look + costs.animate;
-  const bestValueId = useMemo(() => findBestValuePackId(packs), [packs]);
-  const selectedPack = useMemo(
-    () => packs.find((pack) => pack.id === selectedId) ?? null,
-    [packs, selectedId],
-  );
-
-  useEffect(() => {
-    if (!isOpen) {
-      setError(null);
-      setBuying(false);
-      resetPurchases();
-      return;
-    }
-    let cancelled = false;
-    setLoading(true);
-    setError(null);
-    void api.getStudioBillingPacks()
-      .then((result) => {
-        if (cancelled) return;
-        if (!result.ok) {
-          setEnabled(false);
-          setError(result.message);
-          return;
-        }
-        setEnabled(result.data.enabled && result.data.packs.length > 0);
-        setPacks(result.data.packs);
-        setSelectedId(selectDefaultCreditPack(result.data.packs, balanceRef.current, need));
-      })
-      .catch((err) => {
-        if (!cancelled) {
-          setEnabled(false);
-          setError(String((err as Error)?.message ?? err));
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-    // Not the balance: it can change while the dialog is open, and the user's pick must stay.
-  }, [isOpen, api, need]);
-
-  const loadPurchases = useCallback(async () => {
-    const requestId = purchasesGenRef.current + 1;
-    purchasesGenRef.current = requestId;
-    const result = await api.getStudioBillingPurchases().catch(() => null);
-    if (requestId !== purchasesGenRef.current) {
-      return;
-    }
-    if (result && result.ok) {
-      setPurchases(result.data);
-    } else {
-      setPurchases([]);
-    }
-  }, [api]);
-
-  const handleToggleHistory = () => {
-    const next = !historyOpen;
-    setHistoryOpen(next);
-    if (next && purchases === null) {
-      void loadPurchases();
-    }
-  };
-
-  const handleBuy = async () => {
-    if (!selectedPack || buying) return;
-    setBuying(true);
-    setError(null);
-    try {
-      const result = await api.startStudioBillingCheckout(selectedPack.id);
-      if (!result.ok) {
-        setError(result.message);
-        return;
-      }
-      onCheckoutLaunched();
-    } catch (err) {
-      setError(String((err as Error)?.message ?? err));
-    } finally {
-      setBuying(false);
-    }
-  };
-
-  const handleManualRefresh = async () => {
-    setRefreshing(true);
-    try {
-      await onRefreshCredits();
-      if (historyOpen) {
-        await loadPurchases();
-      }
-    } finally {
-      setRefreshing(false);
-    }
-  };
-
-  const canResume = Boolean(
-    options.onResume
-    && lastBillingEvent?.status === "paid"
-    && (need === null || balance >= need),
-  );
+  function resume(): void {
+    onClose();
+    options?.onResume(balance);
+  }
 
   return (
     <AccessibleDialog
       isOpen={isOpen}
       onClose={onClose}
       titleId={titleId}
-      descriptionId={descId}
-      isBusy={buying}
-      className="cc-studio-modal"
+      descriptionId={introId}
+      isBusy={packs.openingId !== null}
+      className="cc-dialog cc-credits-dialog"
     >
-      <div className="cc-studio-modal-hero is-warm">
-        <div className="cc-studio-modal-hero-art">
-          <img
-            src={studioArtUrl("cat-coin.webp")}
-            alt=""
-            width={72}
-            height={60}
-            draggable={false}
-          />
-        </div>
-        <div className="cc-studio-modal-hero-copy">
+      <div className="cc-credits-dialog-head">
+        <img src={studioArtUrl("cat-coin.webp")} alt="" draggable={false} />
+        <div>
           <h2 id={titleId}>
-            {isShort ? t("cc.credits.buy.shortTitle") : t("cc.credits.buy.title")}
+            {canResume
+              ? t("cc.credits.buy.added", { count: lastBillingEvent.purchased ?? 0 })
+              : t("cc.credits.buy.shortTitle")}
           </h2>
-          <p id={descId} className="cc-studio-modal-intro">
-            {isShort
-              ? t("cc.credits.buy.shortIntro", { need, have: balance })
-              : t("cc.credits.buy.intro", { balance, petCost: fullPetCost })}
+          <p id={introId}>
+            {canResume
+              ? t("cc.credits.buy.newBalance", { balance })
+              : t("cc.credits.buy.shortIntro", { need: need ?? 0, have: balance })}
           </p>
         </div>
-        <button
-          type="button"
-          className="cc-icon-button cc-studio-modal-close"
-          aria-label={t("cc.credits.buy.close")}
-          onClick={onClose}
-        >
+        <button type="button" className="cc-icon-button" aria-label={t("cc.credits.buy.close")} onClick={onClose}>
           <IconX size={16} />
         </button>
       </div>
 
-      {loading && packs.length === 0 ? (
-        <TileSkeletons count={3} className="cc-credit-pack-grid" label={t("cc.credits.buy.loading")} />
-      ) : !enabled ? (
-        <div className="cc-studio-empty-inline">{t("cc.credits.buy.unavailable")}</div>
-      ) : (
-        <div className="cc-credit-pack-grid" role="radiogroup" aria-label={t("cc.credits.buy.title")}>
-          {packs.map((pack, index) => {
-            const isSelected = pack.id === selectedId;
-            const isBest = pack.id === bestValueId;
-            const estPets = estimatePetsForPack(pack.credits, fullPetCost);
-            return (
-              <button
-                key={pack.id}
-                type="button"
-                role="radio"
-                aria-checked={isSelected}
-                className={`cc-credit-pack ${isSelected ? "is-selected" : ""}`}
-                onClick={() => setSelectedId(pack.id)}
-              >
-                {isBest && (
-                  <span className="cc-credit-pack-badge">{t("cc.credits.buy.bestValue")}</span>
-                )}
-                <strong className="cc-credit-pack-count">
-                  {t("cc.credits.pill", { count: pack.credits })}
-                </strong>
-                <div className="cc-credit-pack-art">
-                  <img
-                    src={creditPackCoinArt(index, packs.length)}
-                    alt=""
-                    width={96}
-                    height={64}
-                    draggable={false}
-                  />
-                </div>
-                <span className="cc-credit-pack-price">
-                  {formatMinorCurrency(pack.amount, pack.currency, locale)}
-                </span>
-                {estPets !== null && (
-                  <span className="cc-credit-pack-sub">
-                    {t("cc.credits.buy.petsEstimate", { count: estPets })}
-                  </span>
-                )}
-                <span className="cc-credit-pack-unit">
-                  {t("cc.credits.buy.perCredit", {
-                    price: formatMinorCurrency(pack.amount / pack.credits, pack.currency, locale),
-                  })}
-                </span>
-              </button>
-            );
-          })}
+      {canResume ? (
+        <div className="cc-dialog-footer">
+          <Button onClick={resume}>{options?.resumeLabel}</Button>
         </div>
-      )}
-
-      <div className="cc-studio-cost-note">
-        <img
-          src={studioArtUrl("coin.webp")}
-          alt=""
-          width={16}
-          height={16}
-          className="cc-coin-icon"
-          draggable={false}
-        />
-        <span>
-          {t("cc.credits.buy.breakdown", {
-            look: costs.look,
-            animate: costs.animate,
-            total: fullPetCost,
-          })}
-        </span>
-      </div>
-
-      <button
-        type="button"
-        className="cc-studio-earn-strip"
-        onClick={() => void api.openStudioWebPath("/studio/earn")}
-      >
-        <img
-          src={studioArtUrl("coin.webp")}
-          alt=""
-          width={18}
-          height={18}
-          className="cc-coin-icon is-lg"
-          draggable={false}
-        />
-        <span>{t("cc.credits.buy.earnFree")}</span>
-        <IconArrowRight size={15} aria-hidden="true" />
-      </button>
-
-      {lastBillingEvent?.status === "paid" && (
-        <PageNotice
-          tone="success"
-          title={t("cc.credits.buy.added", { count: lastBillingEvent.purchased ?? 0 })}
-          action={canResume && (
-            <Button
-              variant="primary"
-              size="compact"
-              onClick={() => {
-                onClose();
-                options.onResume?.(balance);
-              }}
-            >
-              {options.resumeLabel ?? t("cc.credits.buy.resume")}
-            </Button>
-          )}
-        >
-          {t("cc.credits.buy.newBalance", { balance })}
-        </PageNotice>
-      )}
-
-      {lastBillingEvent?.status === "pending" && (
-        <PageNotice tone="info">{t("cc.credits.buy.pending")}</PageNotice>
-      )}
-
-      {lastBillingEvent?.status === "cancelled" && (
-        <PageNotice tone="info">{t("cc.credits.buy.cancelled")}</PageNotice>
-      )}
-
-      {lastBillingEvent?.status === "error" && lastBillingEvent.message && (
-        <PageNotice tone="error">{lastBillingEvent.message}</PageNotice>
-      )}
-
-      {checkoutPending && lastBillingEvent?.status !== "paid" && (
-        <PageNotice
-          tone="info"
-          icon={<IconExternalLink />}
-          action={(
-            <Button
-              variant="secondary"
-              size="compact"
-              icon={<IconRefresh size={14} />}
-              disabled={refreshing}
-              onClick={() => void handleManualRefresh()}
-            >
-              {t("cc.credits.buy.refresh")}
-            </Button>
-          )}
-        >
-          {t("cc.credits.buy.waiting")}
-        </PageNotice>
-      )}
-
-      {error && <PageNotice tone="error">{error}</PageNotice>}
-
-      <div className="cc-studio-modal-actions">
-        <span className="cc-spacer" />
-        <Button variant="secondary" onClick={onClose}>
-          {t("cc.credits.buy.close")}
-        </Button>
-        <Button
-          variant="primary"
-          icon={<IconExternalLink size={15} />}
-          disabled={!enabled || !selectedPack || buying}
-          onClick={() => void handleBuy()}
-        >
-          {buying
-            ? t("cc.credits.buy.opening")
-            : selectedPack
-              ? t("cc.credits.buy.pay", {
-                  price: formatMinorCurrency(selectedPack.amount, selectedPack.currency, locale),
-                })
-              : t("cc.credits.buy.title")}
-        </Button>
-      </div>
-
-      <div className="cc-studio-history">
-        <button
-          type="button"
-          className="cc-studio-history-toggle"
-          aria-expanded={historyOpen}
-          onClick={handleToggleHistory}
-        >
-          <span>{t("cc.credits.history.title")}</span>
-          {historyOpen ? <IconChevronUp size={15} /> : <IconChevronDown size={15} />}
-        </button>
-        {historyOpen && (
-          <div className="cc-studio-history-list">
-            {purchases === null ? (
-              <PawTrail label={t("cc.credits.buy.loading")} />
-            ) : purchases.length === 0 ? (
-              <p className="cc-studio-muted">{t("cc.credits.history.empty")}</p>
-            ) : (
-              purchases.map((purchase, idx) => (
-                <div key={`${purchase.createdAt}-${idx}`} className="cc-studio-history-row">
-                  <span className="cc-studio-history-credits">
-                    <img
-                      src={studioArtUrl("coin.webp")}
-                      alt=""
-                      width={14}
-                      height={14}
-                      className="cc-coin-icon is-sm"
-                      draggable={false}
-                    />
-                    {t("cc.credits.pill", { count: purchase.credits })}
-                  </span>
-                  <span className="cc-studio-muted">
-                    {new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(
-                      new Date(purchase.createdAt * 1000),
-                    )}
-                  </span>
-                  <strong>{formatMinorCurrency(purchase.amount, purchase.currency, locale)}</strong>
-                </div>
-              ))
-            )}
+      ) : (
+        <>
+          <CheckoutStatus
+            event={lastBillingEvent}
+            pending={checkoutPending}
+            balance={balance}
+            onRefresh={onRefreshCredits}
+          />
+          <CreditPackPicker state={packs} balance={balance} need={need} costs={costs} />
+          <div className="cc-credits-terms">
+            <span>{t("cc.credits.buy.terms")}</span>
+            <button type="button" className="cc-link-button" onClick={onGetHelp}>
+              {t("cc.support.needHelp")}
+            </button>
           </div>
-        )}
-      </div>
+        </>
+      )}
     </AccessibleDialog>
   );
 }

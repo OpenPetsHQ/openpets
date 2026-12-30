@@ -42,21 +42,13 @@ export function CreditUnlockConfirmDialog({
       titleId={titleId}
       descriptionId={descId}
       isBusy={busy}
-      className="cc-studio-modal is-compact"
+      className="cc-dialog cc-credits-dialog is-compact"
     >
-      <div className="cc-studio-modal-hero is-warm">
-        <div className="cc-studio-modal-hero-art is-sm">
-          <img
-            src={studioArtUrl("cat-coin.webp")}
-            alt=""
-            width={64}
-            height={53}
-            draggable={false}
-          />
-        </div>
-        <div className="cc-studio-modal-hero-copy">
+      <div className="cc-credits-dialog-head">
+        <img src={studioArtUrl("cat-coin.webp")} alt="" draggable={false} />
+        <div>
           <h2 id={titleId}>{t("cc.unlock.confirm.title", { name: title })}</h2>
-          <p id={descId} className="cc-studio-modal-intro">
+          <p id={descId}>
             {parentLocked
               ? t("cc.unlock.confirm.parentRequired")
               : canAfford
@@ -66,7 +58,7 @@ export function CreditUnlockConfirmDialog({
         </div>
         <button
           type="button"
-          className="cc-icon-button cc-studio-modal-close"
+          className="cc-icon-button"
           aria-label={t("cc.credits.buy.close")}
           disabled={busy}
           onClick={onClose}
@@ -75,26 +67,9 @@ export function CreditUnlockConfirmDialog({
         </button>
       </div>
 
-      {!parentLocked && (
-        <div className="cc-studio-cost-note">
-          <img
-            src={studioArtUrl("coin.webp")}
-            alt=""
-            width={16}
-            height={16}
-            className="cc-coin-icon"
-            draggable={false}
-          />
-          <span>
-            {t("cc.credits.pill", { count: cost })} · {t("cc.credits.buy.newBalance", { balance })}
-          </span>
-        </div>
-      )}
-
       {error && <PageNotice tone="error">{error}</PageNotice>}
 
-      <div className="cc-studio-modal-actions">
-        <span className="cc-spacer" />
+      <div className="cc-dialog-footer">
         <Button variant="secondary" disabled={busy} onClick={onClose}>
           {t("cc.credits.buy.close")}
         </Button>

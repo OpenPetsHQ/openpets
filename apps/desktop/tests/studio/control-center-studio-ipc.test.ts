@@ -106,6 +106,10 @@ async function main(): Promise<void> {
   const handlers = new Map<string, (event: ControlCenterIpcSenderEvent, ...args: unknown[]) => unknown>();
   const openedUrls: string[] = [];
   const installedUrls: string[] = [];
+  const installs: { readonly outfitVersions?: readonly string[]; readonly replacesOfficialPet: boolean }[] = [];
+  const studioRequests: { readonly route: string; readonly body: unknown }[] = [];
+  let copiedFox: Record<string, unknown> | null = null;
+  const changedRows: string[] = [];
   const billingEvents: StudioBillingLinkEvent[] = [];
   let deliverBillingLive = true;
   let creditsChangedCount = 0;
@@ -129,6 +133,31 @@ async function main(): Promise<void> {
           status: 200,
           headers: { "Content-Type": "application/json" },
         });
+      }
+      if (url.endsWith("/api/projects/import")) {
+        studioRequests.push({ route: "import", body: init?.body });
+        copiedFox = makeProjectPayload({
+          id: "proj_fox",
+          petId: "nightly-fox",
+          importedFrom: { source: "gallery", id: "nightly-fox" },
+        });
+        return Response.json(copiedFox);
+      }
+      if (url.endsWith("/api/projects/proj_fox/outfits")) {
+        studioRequests.push({ route: "outfits", body: init?.body });
+        return Response.json(makeProjectPayload({
+          id: "proj_outfit",
+          status: "creating",
+          atlasVersion: 0,
+          outfitOf: { projectId: "proj_fox", outfitId: "pajamas", displayName: "Pajamas", description: "blue pajamas" },
+        }));
+      }
+      if (url.endsWith("/api/projects/proj_fox")) {
+        const finished = { id: "pajamas", displayName: "Pajamas", projectId: "proj_outfit", status: "ready", atlasVersion: 2 };
+        return Response.json({ ...copiedFox, wardrobe: { outfits: [finished] } });
+      }
+      if (url.endsWith("/api/projects") && (init?.method ?? "GET") === "GET") {
+        return Response.json(copiedFox ? [copiedFox] : []);
       }
       if (url.includes("/api/billing/checkout/") && url.endsWith("/confirm")) {
         if (confirmGate.onStarted) {
@@ -170,6 +199,20 @@ async function main(): Promise<void> {
           headers: { "Content-Type": "application/json" },
         });
       }
+      if (url.endsWith("/files/cells/waving/2.png")) {
+        return new Response(pngHeader, { status: 200, headers: { "Content-Type": "image/png" } });
+      }
+      const rowChange = /\/api\/projects\/proj_123\/rows\/([a-z0-9-]+\/(?:picks|takes))$/.exec(url)?.[1];
+      if (rowChange) {
+        changedRows.push(rowChange);
+        if (rowChange === "idle/picks") {
+          return new Response(JSON.stringify({ detail: "still generating" }), { status: 409 });
+        }
+        return new Response(JSON.stringify(makeProjectPayload()), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
       return new Response(JSON.stringify({ detail: "not found" }), { status: 404 });
     },
   });
@@ -192,8 +235,12 @@ async function main(): Promise<void> {
     sessionStore: session,
     client,
     motionUnlocksService: {} as MotionUnlocksService,
-    installCommunityPetFromZipUrl: async (zipUrl, validateUrl) => {
+    installCommunityPetFromZipUrl: async (zipUrl, validateUrl, options) => {
       validateUrl(zipUrl);
+      installs.push({
+        outfitVersions: options.studioVersion.outfitVersions,
+        replacesOfficialPet: options.replacesOfficialPet,
+      });
       assert.throws(() => validateUrl("https://evil.example/api/projects/proj_123/download?exp=1&sig=x"));
       installedUrls.push(zipUrl);
       return { petId: "mochi-1234", displayName: "Mochi" };
@@ -279,6 +326,36 @@ async function main(): Promise<void> {
   assert.equal(readyInstall.ok, true);
   assert.equal(afterInstallCount, 1);
   assert.equal(installedUrls[0], "https://studio-api.openpets.dev/api/projects/proj_123/download?exp=999999&sig=abc123");
+  assert.deepEqual(installs, [{ outfitVersions: [], replacesOfficialPet: false }]);
+
+  // An official pet is dressed through the user's own copy, which is made once and then reused.
+  const fox = { kind: "gallery", id: "nightly-fox" };
+  const pajamas = { name: "Pajamas", description: "blue pajamas", looks: 1 };
+  type NewOutfitResult = { ok: boolean; data?: { pet: { outfits: readonly { name: string }[] }; outfit: { id: string } } };
+  const beforeOutfits = creditsChangedCount;
+  const firstOutfit = await invoke("openpets:studio-outfit-create", fox, pajamas) as NewOutfitResult;
+  assert.equal(firstOutfit.ok, true);
+  assert.equal(firstOutfit.data?.outfit.id, "proj_outfit");
+  assert.deepEqual(firstOutfit.data?.pet.outfits.map((outfit) => outfit.name), ["Pajamas"]);
+  await invoke("openpets:studio-outfit-create", fox, pajamas);
+  assert.deepEqual(studioRequests.map((request) => request.route), ["import", "outfits", "outfits"]);
+  assert.equal(creditsChangedCount, beforeOutfits + 2);
+
+  // A malformed request never reaches Studio.
+  for (const [target, input] of [
+    [{ kind: "gallery", id: "../me" }, pajamas],
+    [{ kind: "elsewhere", id: "nightly-fox" }, pajamas],
+    [fox, { ...pajamas, description: " " }],
+  ]) {
+    const refused = await invoke("openpets:studio-outfit-create", target, input) as NewOutfitResult;
+    assert.equal(refused.ok, false);
+  }
+  assert.equal(studioRequests.length, 3);
+
+  // The copy may take the official pet's place, and the outfits that come with it are remembered.
+  const copyInstall = await invoke("openpets:studio-project-install", "proj_fox") as { ok: boolean };
+  assert.equal(copyInstall.ok, true);
+  assert.deepEqual(installs.at(-1), { outfitVersions: ["proj_outfit:2"], replacesOfficialPet: true });
 
   // Redoing an animation is paid, so the balance is refreshed; a malformed animation never reaches Studio.
   const beforeRedo = creditsChangedCount;
@@ -287,6 +364,40 @@ async function main(): Promise<void> {
   assert.equal(creditsChangedCount, beforeRedo + 1);
   const badRedo = await invoke("openpets:studio-project-redo", "proj_123", "../approve", "") as { ok: boolean };
   assert.equal(badRedo.ok, false);
+  assert.equal(creditsChangedCount, beforeRedo + 1);
+
+  // Versions: both rows of looking around are changed, the second only if the first went through.
+  const strips = await invoke("openpets:studio-animation-frames", "proj_123", [{ rowId: "waving", takeId: 2 }]) as {
+    ok: boolean;
+    data: readonly Uint8Array[];
+  };
+  assert.deepEqual([...strips.data[0]!], [...pngHeader]);
+  const eyes = [{ rowId: "look-row-9", picks: [1, 1] }, { rowId: "look-row-10", picks: [2, 2] }];
+  const picked = await invoke("openpets:studio-animation-pick", "proj_123", eyes) as { ok: boolean };
+  assert.equal(picked.ok, true);
+  const refused = await invoke("openpets:studio-animation-pick", "proj_123", [
+    { rowId: "idle", picks: [1] },
+    { rowId: "waving", picks: [1] },
+  ]) as { ok: boolean };
+  assert.equal(refused.ok, false);
+  const saved = await invoke("openpets:studio-animation-save-frames", "proj_123", [
+    { rowId: "waving", strip: pngHeader },
+  ]) as { ok: boolean };
+  assert.equal(saved.ok, true);
+  const reachedStudio = ["look-row-9/picks", "look-row-10/picks", "idle/picks", "waving/takes"];
+  assert.deepEqual(changedRows, reachedStudio);
+
+  // Nothing but well-formed rows and PNG frames is passed on.
+  for (const [channel, rows] of [
+    ["openpets:studio-animation-pick", [{ rowId: "../approve", picks: [1] }]],
+    ["openpets:studio-animation-pick", [{ rowId: "waving", picks: ["1"] }]],
+    ["openpets:studio-animation-pick", []],
+    ["openpets:studio-animation-save-frames", [{ rowId: "waving", strip: new Uint8Array(20) }]],
+  ] as const) {
+    const answer = await invoke(channel, "proj_123", rows) as { ok: boolean };
+    assert.equal(answer.ok, false);
+  }
+  assert.deepEqual(changedRows, reachedStudio);
   assert.equal(creditsChangedCount, beforeRedo + 1);
 
   // A pet can be renamed for free, but not to nothing.

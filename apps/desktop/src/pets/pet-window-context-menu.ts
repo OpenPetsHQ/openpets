@@ -205,7 +205,7 @@ async function buildOutfitMenuItem(
       {
         label: t("pet.menu.editWardrobe"),
         click: () => {
-          requestOpenControlCenterPet(petId);
+          requestOpenControlCenterPet(petId, "outfits");
         },
       },
     ],

@@ -93,6 +93,14 @@ export function StudioWelcome({ signedIn, costs, onCreate, onSignIn, onBrowsePet
 
       <LinkTiles>
         <LinkTile
+          art="studio/look-1.webp"
+          tone="lilac"
+          title={t("cc.remix.entry.title")}
+          body={t("cc.remix.entry.body")}
+          action={t("cc.remix.entry.action")}
+          onClick={onBrowsePets}
+        />
+        <LinkTile
           art="creators/brands.webp"
           tone="peach"
           title={t("cc.creators.entry.title")}

@@ -2,7 +2,7 @@ import React from "react";
 
 import type { StudioChallengeSummary } from "../../../studio/studio-contract.js";
 import { useI18n } from "../i18n.js";
-import { challengeWinnerPicture, resolveChallengeArt } from "./challenge-art.js";
+import { resolveChallengeArt } from "./challenge-art.js";
 import { formatDay, formatTimeLeft } from "./time-left.js";
 
 export function prizeText(
@@ -15,7 +15,8 @@ export function prizeText(
   return [challenge.prizeLabel, credits].filter(Boolean).join(" ");
 }
 
-function statusText(
+/** How long is left, or where a challenge that takes no entries stands. */
+export function challengeStatusText(
   challenge: StudioChallengeSummary,
   nowSeconds: number,
   locale: string,
@@ -34,45 +35,28 @@ function statusText(
 }
 
 /**
- * One challenge as an event poster: what to make, what you win, how long is
- * left, and a big trophy. On the challenge's own page it is the opening scene,
- * and once the challenge is decided the winner takes the prize's place.
+ * One running challenge as an event poster: what to make, what you win, how
+ * long is left, and a big trophy.
  */
-export function ChallengePoster({ challenge, nowSeconds, onOpen, onOpenCreator, children }: {
+export function ChallengePoster({ challenge, nowSeconds, onOpen, children }: {
   readonly challenge: StudioChallengeSummary;
   readonly nowSeconds: number;
-  /** Opens the challenge's page; left out on that page itself. */
-  readonly onOpen?: () => void;
-  readonly onOpenCreator?: (username: string) => void;
+  /** Opens the challenge's page. */
+  readonly onOpen: () => void;
   /** The poster's action. */
   readonly children?: React.ReactNode;
 }) {
   const { t, locale } = useI18n();
   const art = resolveChallengeArt(challenge);
   const prize = prizeText(challenge, t);
-  const winner = onOpen ? null : challenge.winner;
-  const winnerPictureUrl = winner ? challengeWinnerPicture(challenge) : undefined;
-  const image = <img src={art.imageUrl} alt="" className={`is-${art.kind}`} />;
 
   return (
-    <article className={`cc-poster ${art.toneClass} ${onOpen ? "" : "is-hero"} ${winnerPictureUrl ? "has-winner" : ""}`}>
+    <article className={`cc-poster ${art.toneClass}`}>
       <div className="cc-poster-body">
-        <span className="cc-poster-status">{statusText(challenge, nowSeconds, locale, t)}</span>
-        <h2>
-          {onOpen
-            ? <button type="button" onClick={onOpen}>{challenge.title}</button>
-            : challenge.title}
-        </h2>
+        <span className="cc-poster-status">{challengeStatusText(challenge, nowSeconds, locale, t)}</span>
+        <h2><button type="button" onClick={onOpen}>{challenge.title}</button></h2>
         <p className="cc-poster-task">{challenge.tagline || challenge.description}</p>
-        {winner && (
-          <p className="cc-poster-prize">
-            <span>{t("cc.feed.challenges.wonBy")}</span>
-            <button type="button" onClick={() => onOpenCreator?.(winner.user.username)}>
-              {winner.user.name || winner.user.username}
-            </button>
-          </p>
-        )}
-        {!winner && prize && (
+        {prize && (
           <p className="cc-poster-prize">
             <span>{t("cc.feed.challenges.youWin")}</span>
             <strong>{prize}</strong>
@@ -89,18 +73,9 @@ export function ChallengePoster({ challenge, nowSeconds, onOpen, onOpenCreator, 
           )}
         </div>
       </div>
-      {onOpen
-        ? (
-          <button type="button" className="cc-poster-art" tabIndex={-1} aria-hidden="true" onClick={onOpen}>
-            {image}
-          </button>
-        )
-        : (
-          <div className="cc-poster-art">
-            {image}
-            {winnerPictureUrl && <img src={winnerPictureUrl} alt="" className="cc-winner-photo" />}
-          </div>
-        )}
+      <button type="button" className="cc-poster-art" tabIndex={-1} aria-hidden="true" onClick={onOpen}>
+        <img src={art.imageUrl} alt="" className={`is-${art.kind}`} />
+      </button>
     </article>
   );
 }

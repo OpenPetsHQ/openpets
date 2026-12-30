@@ -63,7 +63,7 @@ export function FeedStreamTab({
   onBrowseAllPets,
   onOpenChallenge,
   onOpenPetVoteTab,
-  onOpenUpdatesTab,
+  onOpenWhatsNew,
   onOpenCreators,
   onPostMoment,
   onOpenCreator,
@@ -103,7 +103,7 @@ export function FeedStreamTab({
   readonly onBrowseAllPets: () => void;
   readonly onOpenChallenge: (slug: string) => void;
   readonly onOpenPetVoteTab: () => void;
-  readonly onOpenUpdatesTab: () => void;
+  readonly onOpenWhatsNew: () => void;
   readonly onOpenCreators: () => void;
   readonly onPostMoment: () => void;
   readonly onOpenCreator: (username: string) => void;
@@ -234,7 +234,7 @@ export function FeedStreamTab({
           latestUpdate={latestUpdate}
           onOpenPetVote={onOpenPetVoteTab}
           onOpenChallenge={onOpenChallenge}
-          onOpenUpdates={onOpenUpdatesTab}
+          onOpenWhatsNew={onOpenWhatsNew}
           onOpenCreators={onOpenCreators}
         />
       </div>

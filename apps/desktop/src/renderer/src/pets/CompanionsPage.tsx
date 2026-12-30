@@ -5,10 +5,12 @@ import type { PetAnimationCatalog } from "../../../pets/pet-animation-catalog-ty
 import type { CompanionRecord } from "../../../state/companion-state.js";
 import { PetPreviewCard } from "../components/PetSprite.js";
 import { Button } from "../components/ui/Button.js";
+import { LinkTile, LinkTiles } from "../components/ui/LinkTile.js";
 import { PetCardSkeletons } from "../components/ui/Loading.js";
 import { useI18n } from "../i18n.js";
 import type { PetSpriteLayout } from "../pet-preview-state.js";
 import { IllustratedEmpty, LoadFailed, PageHeader } from "../shell/page-kit.js";
+import { listOutfitIdeas, outfitIdeaArtUrl } from "../studio/outfit-ideas.js";
 import {
   MotionPreviewPlaybackContext,
   PetAnimationPreview,
@@ -28,6 +30,12 @@ export interface CompanionMotionPlaybackApi {
   readonly speed: number;
   readonly getPetAnimations: (petId: string, outfitId: string) => Promise<PetAnimationCatalog>;
   readonly getPetAnimationClip: (petId: string, clipId: string) => Promise<Uint8Array>;
+}
+
+/** Where the tile under the pets leads: to a pet that can get an outfit, or to pets that can be remixed. */
+export interface MyPetsMakeover {
+  readonly dressPetName: string | null;
+  readonly onOpen: () => void;
 }
 
 /** One installed pet and its companion identity, as the Companions page shows it. */
@@ -57,7 +65,7 @@ export type CompanionCardPet = {
  * on the desktop before hidden ones, which are faded. Opening a card shows that
  * pet's page; details are never edited here.
  */
-export function CompanionsPage({ pets, status, loadError, onRetry, primaryCompanionId, busy, motionPlaybackApi, onOpen, onToggleVisible, onToggleFavorite, customScenes, onChooseScene, onRemove, onGetPets, onOpenStudio, onImportFile }: {
+export function CompanionsPage({ pets, status, loadError, onRetry, primaryCompanionId, busy, motionPlaybackApi, onOpen, onToggleVisible, onToggleFavorite, customScenes, onChooseScene, onRemove, onGetPets, onOpenStudio, onImportFile, makeover }: {
   readonly pets: readonly CompanionCardPet[];
   /** `pets` is only meaningful once ready; before that an empty list does not mean "no pets". */
   readonly status: "loading" | "ready" | "failed";
@@ -75,6 +83,8 @@ export function CompanionsPage({ pets, status, loadError, onRetry, primaryCompan
   readonly onGetPets: () => void;
   readonly onOpenStudio: () => void;
   readonly onImportFile: () => void;
+  /** What Studio can do for these pets; the tile that leads there is left out while unknown. */
+  readonly makeover: MyPetsMakeover | null;
 }) {
   const { t } = useI18n();
   const reducedMotion = usePrefersReducedMotion();
@@ -191,6 +201,29 @@ export function CompanionsPage({ pets, status, loadError, onRetry, primaryCompan
               </button>
             )}
           </div>
+          {makeover && (
+            <LinkTiles>
+              {makeover.dressPetName === null ? (
+                <LinkTile
+                  art="studio/look-1.webp"
+                  tone="lilac"
+                  title={t("cc.remix.entry.title")}
+                  body={t("cc.remix.entry.body")}
+                  action={t("cc.remix.entry.action")}
+                  onClick={makeover.onOpen}
+                />
+              ) : (
+                <LinkTile
+                  art={outfitIdeaArtUrl(listOutfitIdeas()[0]?.id ?? "pajamas")}
+                  tone="lilac"
+                  title={t("cc.outfits.entry.title", { name: makeover.dressPetName })}
+                  body={t("cc.outfits.entry.body")}
+                  action={t("cc.outfits.entry.action")}
+                  onClick={makeover.onOpen}
+                />
+              )}
+            </LinkTiles>
+          )}
         </>
       )}
 

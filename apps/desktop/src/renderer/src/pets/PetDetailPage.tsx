@@ -1,9 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { IconAdjustmentsHorizontal, IconChevronLeft, IconMoodSmile, IconCirclePlay } from "@tabler/icons-react";
+import { IconAdjustmentsHorizontal, IconChevronLeft, IconCirclePlay, IconMoodSmile, IconShirt } from "@tabler/icons-react";
 
 import type { CatalogMotionPreviewClip } from "@open-pets/pet-format/catalog-validation";
 import type { PetInstallProgress } from "../../../pets/pet-installation.js";
-import type { PetRatingTagId } from "../../../pets/pet-rating-contract.js";
 import type { BubbleLook } from "../../../state/bubble-look-core.js";
 import type { CompanionRecord } from "../../../state/companion-state.js";
 import { logPetsEvent, safePetImage } from "../components/PetSprite.js";
@@ -14,6 +13,7 @@ import { useLatestRequest } from "../hooks/useLatestRequest.js";
 import { useI18n } from "../i18n.js";
 import { PageNotice } from "../shell/page-kit.js";
 import { useErrorToast } from "../shell/toasts.js";
+import { OutfitIdeas } from "../studio/OutfitTiles.js";
 import { describeUnlockProvenance, type MotionUnlockActionHandlers } from "./motion-rarity.js";
 import { OutfitScheduleDialog } from "./OutfitScheduleDialog.js";
 import { PersonalityForm } from "./PersonalityForm.js";
@@ -22,7 +22,8 @@ import { orderPetAnimations } from "./pet-animation-labels.js";
 import { AnimationLibrary, ExploreAnimationsSection } from "./PetAnimationsTab.js";
 import { BehaviorTab } from "./PetBehaviorTab.js";
 import { PetDetailHeader } from "./PetDetailHeader.js";
-import { OutfitPanel } from "./PetOutfitPanel.js";
+import type { RatePet } from "./PetRatingPanel.js";
+import { OutfitsTab } from "./PetOutfitsTab.js";
 import { PreviewPanel } from "./PetPreviewPanel.js";
 import { petTone } from "./pet-tone.js";
 import { MotionPreviewPlaybackContext, type MotionPreviewPlayback } from "./PetAnimationPreview.js";
@@ -31,7 +32,13 @@ import {
   type ExploreClassicAnimation,
   type PetCreatorLink,
 } from "./pet-browser-helpers.js";
-import type { MotionSpeedSettings, PetDetailApi, PetDetailPet, PetTab } from "./pet-detail-types.js";
+import type {
+  MotionSpeedSettings,
+  PetDetailApi,
+  PetDetailPet,
+  PetStudioActions,
+  PetTab,
+} from "./pet-detail-types.js";
 import { useMotionPlaybackSpeed, usePetAnimationCatalog } from "./use-pet-animations.js";
 import { usePetActivities, type PetActivitiesApi } from "./use-pet-activities.js";
 import { usePetWardrobe, type PetWardrobeApi } from "./use-pet-wardrobe.js";
@@ -43,14 +50,17 @@ export type { MotionSpeedSettings, PetDetailApi, PetDetailPet } from "./pet-deta
 
 const petTabs: ReadonlyArray<{ readonly id: PetTab; readonly labelKey: string; readonly icon: React.ReactNode }> = [
   { id: "animations", labelKey: "cc.pet.tab.animations", icon: <IconCirclePlay /> },
+  { id: "outfits", labelKey: "cc.pet.outfit.title", icon: <IconShirt /> },
   { id: "personality", labelKey: "cc.pet.tab.personality", icon: <IconMoodSmile /> },
   { id: "behavior", labelKey: "cc.pet.tab.behavior", icon: <IconAdjustmentsHorizontal /> },
 ];
 
 /**
- * One pet's page. A header names the pet and toggles desktop visibility; top
- * panels show live Preview and Outfit (with schedule dialog for multi-outfit
- * pets); three tabs below hold Animations, Personality, and Behavior.
+ * One pet's page, the same before and after installing: a header, the preview
+ * with the About panel beside it, and the animations below. Installing only adds
+ * to it: desktop visibility in the header, scenes on the preview, and the
+ * Outfits (for pets that have any, or can get one in Studio), Personality and
+ * Behavior tabs.
  */
 export function PetDetailPage({
   pet,
@@ -60,6 +70,8 @@ export function PetDetailPage({
   api,
   wardrobeApi,
   backLabel,
+  requestedTab = null,
+  onRequestedTabOpened,
   onBack,
   onInstall,
   onRemove,
@@ -75,6 +87,7 @@ export function PetDetailPage({
   onToggleFavorite,
   onRatePet,
   installProgress,
+  studio,
   claimingTargetKey = null,
   unlockHandlers,
 }: {
@@ -85,6 +98,9 @@ export function PetDetailPage({
   readonly api: PetDetailApi;
   readonly wardrobeApi: PetWardrobeApi;
   readonly backLabel: string;
+  /** The tab a link asked for, until the page has opened it. */
+  readonly requestedTab?: PetTab | null;
+  readonly onRequestedTabOpened?: () => void;
   readonly onBack: () => void;
   readonly onInstall: () => void;
   readonly onRemove: () => void;
@@ -98,8 +114,9 @@ export function PetDetailPage({
   readonly onOpenAssistantProviders?: () => void;
   readonly onOpenCreator?: (creator: PetCreatorLink) => void;
   readonly onToggleFavorite?: (favorited: boolean) => void;
-  readonly onRatePet?: (paws: number | null, tags: readonly PetRatingTagId[]) => void;
+  readonly onRatePet?: RatePet;
   readonly installProgress?: PetInstallProgress | null;
+  readonly studio: PetStudioActions;
   readonly claimingTargetKey?: string | null;
   readonly unlockHandlers?: MotionUnlockActionHandlers;
 }) {
@@ -223,6 +240,13 @@ export function PetDetailPage({
     setConfirmingRemove(false);
   }, [pet.id]);
 
+  // Runs after the reset above, so a link to a tab wins over the first tab.
+  useEffect(() => {
+    if (!requestedTab) return;
+    setTab(requestedTab);
+    onRequestedTabOpened?.();
+  }, [requestedTab, onRequestedTabOpened]);
+
   useEffect(() => {
     setPreviewPlaying(true);
   }, [selectedEntry?.id, exploreAnimId]);
@@ -309,17 +333,20 @@ export function PetDetailPage({
 
   // Classic outfits are whole atlases, so previews follow the outfit worn.
   const spritesheet = usable && !isMotion ? installedPetSpritesheetUrl(pet.id, outfitId) : pet.spritesheet;
-  const avatarSrc = usable ? installedPetSpritesheetUrl(pet.id, outfitId) : (pet.spritesheet || pet.preview);
-  const hasFailedOutfitWindow = wardrobe.wardrobe?.rendered.some(
-    (rendered) => rendered.status === "failed" && rendered.requestedOutfitId === wardrobe.wardrobe?.requested,
-  ) ?? false;
-  const showOutfitPanel = usable && (
-    wardrobe.wardrobe === undefined
-    || wardrobe.wardrobe === null
-    || wardrobe.wardrobe.outfits.length > 0
-    || Boolean(wardrobe.getCatalogOutfits)
-    || hasFailedOutfitWindow
+  const stillSrc = usable ? installedPetSpritesheetUrl(pet.id, outfitId) : undefined;
+  // Installed pets already know whether they have outfits, so the tab does not wait for the wardrobe.
+  const hasOutfits = Boolean(
+    pet.capabilities?.outfits
+    || wardrobe.wardrobe?.outfits.length
+    || wardrobe.getCatalogOutfits,
   );
+  // Without any, the tab is where a first outfit is made, or a pet of one's own to dress.
+  const showsOutfits = hasOutfits
+    || studio.makeover.project !== null
+    || studio.onNewOutfit !== null
+    || studio.onRemix !== null;
+  const visibleTabs = petTabs.filter((item) => item.id !== "outfits" || showsOutfits);
+  const shownTab = visibleTabs.some((item) => item.id === tab) ? tab : "animations";
   const personalityDirty = Boolean(
     companion
     && personalityDraft
@@ -348,14 +375,11 @@ export function PetDetailPage({
           pet={pet}
           companion={companion}
           name={name}
-          avatarSrc={avatarSrc}
-          wardrobe={wardrobe.wardrobe}
           usable={usable}
           isPrimary={isPrimary}
           isMotion={isMotion}
           petLocked={petLocked}
           canRemove={canRemove}
-          provenanceLine={provenanceLine}
           busy={busy}
           renaming={renaming}
           nameDraft={nameDraft}
@@ -367,11 +391,10 @@ export function PetDetailPage({
           onCancelRenaming={cancelRenaming}
           onCommitRename={commitRename}
           onToggleFavorite={onToggleFavorite}
-          onOpenCreator={onOpenCreator}
-          onRate={usable && supportsRating ? onRatePet : undefined}
           onToggleVisible={onToggleVisible}
           onRequestRemove={() => setConfirmingRemove(true)}
           onInstall={onInstall}
+          onRemix={studio.onRemix ?? undefined}
           t={t}
         />
 
@@ -393,7 +416,7 @@ export function PetDetailPage({
           <PageNotice tone="error">{pet.brokenReason || t("cc.pet.brokenFallback")}</PageNotice>
         )}
 
-        <section className={`cc-showcase ${usable ? "is-installed" : ""} ${usable && !showOutfitPanel ? "is-single" : ""}`}>
+        <section className="cc-showcase">
           <div ref={previewContainerRef} className="cc-showcase-slot">
             <PreviewPanel
               petName={name}
@@ -403,7 +426,7 @@ export function PetDetailPage({
               exploreClassic={selectedExploreClassic}
               exploreMotion={selectedExploreMotion}
               spritesheet={spritesheet}
-              stillSrc={usable ? avatarSrc : undefined}
+              stillSrc={stillSrc}
               playing={previewPlaying && previewVisible}
               pausedByUser={!previewPlaying}
               onTogglePlaying={() => setPreviewPlaying((current) => !current)}
@@ -415,29 +438,16 @@ export function PetDetailPage({
               t={t}
             />
           </div>
-          {usable ? (
-            showOutfitPanel && (
-              <OutfitPanel
-                pet={pet}
-                petName={name}
-                state={wardrobe}
-                claimingTargetKey={claimingTargetKey}
-                unlockHandlers={unlockHandlers}
-                onOpenSchedule={() => setScheduleOpen(true)}
-                t={t}
-              />
-            )
-          ) : (
-            <AboutPanel
-              pet={pet}
-              claimingTargetKey={claimingTargetKey}
-              unlockHandlers={unlockHandlers}
-              provenanceLine={provenanceLine}
-              onOpenCreator={onOpenCreator}
-              onRatePet={supportsRating ? onRatePet : undefined}
-              t={t}
-            />
-          )}
+          <AboutPanel
+            pet={pet}
+            petName={name}
+            claimingTargetKey={claimingTargetKey}
+            unlockHandlers={unlockHandlers}
+            provenanceLine={provenanceLine}
+            onOpenCreator={onOpenCreator}
+            onRatePet={supportsRating ? onRatePet : undefined}
+            t={t}
+          />
         </section>
 
         {!usable && (
@@ -451,23 +461,26 @@ export function PetDetailPage({
             t={t}
           />
         )}
+        {!usable && !pet.broken && studio.onNewOutfit && (
+          <OutfitIdeas petName={name} lookCost={studio.lookCost} onNew={studio.onNewOutfit} />
+        )}
 
         {usable && (
           <>
             <div className="cc-sticky-dock">
               <nav className="cc-tabs" role="tablist" aria-label={t("cc.pet.sectionsLabel", { name })}>
-                {petTabs.map((item) => (
+                {visibleTabs.map((item) => (
                   <button
                     key={item.id}
                     type="button"
                     role="tab"
-                    aria-selected={tab === item.id}
-                    className={`cc-tab ${tab === item.id ? "active" : ""}`}
+                    aria-selected={shownTab === item.id}
+                    className={`cc-tab ${shownTab === item.id ? "active" : ""}`}
                     onClick={() => setTab(item.id)}
                   >
                     {item.icon}
                     {t(item.labelKey)}
-                    {item.id === "personality" && personalityDirty && tab !== "personality" && (
+                    {item.id === "personality" && personalityDirty && shownTab !== "personality" && (
                       <span className="cc-tab-dot" aria-label={t("cc.personality.unsaved")} title={t("cc.personality.unsaved")} />
                     )}
                   </button>
@@ -476,7 +489,7 @@ export function PetDetailPage({
             </div>
 
             <div className="cc-tab-panel" role="tabpanel">
-              {tab === "animations" && (
+              {shownTab === "animations" && (
                 <AnimationLibrary
                   petName={name}
                   entries={entries}
@@ -493,7 +506,19 @@ export function PetDetailPage({
                   t={t}
                 />
               )}
-              {tab === "personality" && companion && (
+              {shownTab === "outfits" && (
+                <OutfitsTab
+                  pet={pet}
+                  petName={name}
+                  state={wardrobe}
+                  studio={studio}
+                  claimingTargetKey={claimingTargetKey}
+                  unlockHandlers={unlockHandlers}
+                  onOpenSchedule={() => setScheduleOpen(true)}
+                  t={t}
+                />
+              )}
+              {shownTab === "personality" && companion && (
                 <PersonalityForm
                   companion={companion}
                   isPrimary={isPrimary}
@@ -506,7 +531,7 @@ export function PetDetailPage({
                   onMakePrimary={onMakePrimary}
                 />
               )}
-              {tab === "behavior" && companion && (
+              {shownTab === "behavior" && companion && (
                 <BehaviorTab
                   companion={companion}
                   isPrimary={isPrimary}

@@ -216,7 +216,127 @@ button.cc-poster-art {
   font-weight: 600;
 }
 
-/* Finished challenges: the trophy on its colour, the winning picture beside it. */
+/* The Hall of Fame: a compact timeline of winners, with their trophies along the line. */
+
+.cc-hall {
+  margin: 0;
+  padding: 8px 16px;
+  border: 1px solid var(--cc-card-line);
+  border-radius: var(--cc-radius);
+  background: var(--cc-card);
+  list-style: none;
+}
+
+.cc-hall-winner {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-block-size: 66px;
+}
+
+/* Runs from this trophy to the next one. */
+.cc-hall-winner:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  inset-block-start: calc(50% + 27px);
+  inset-inline-start: 21px;
+  inline-size: 2px;
+  block-size: 12px;
+  border-radius: 1px;
+  background: var(--cc-line-strong);
+}
+
+.cc-hall-trophy {
+  flex: none;
+  display: grid;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 46px;
+}
+
+.cc-hall-trophy img {
+  inline-size: 44px;
+  block-size: 46px;
+  object-fit: contain;
+}
+
+.cc-hall-trophy img.is-picture {
+  block-size: 44px;
+  border-radius: 10px;
+  object-fit: cover;
+}
+
+.cc-hall-copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  color: var(--cc-muted);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.cc-hall-copy button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.cc-hall-copy .cc-hall-name {
+  overflow-wrap: anywhere;
+  color: var(--cc-ink);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.cc-hall-copy button:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.cc-hall-winner .cc-hall-pet {
+  flex: none;
+  color: var(--cc-accent-ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.cc-hall-winner .cc-hall-pet:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.cc-hall-picture {
+  flex: none;
+  inline-size: 46px;
+  block-size: 46px;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: var(--cc-surface-2);
+  cursor: pointer;
+}
+
+.cc-hall-picture img {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+.cc-hall-winner button:focus-visible {
+  outline: 2px solid var(--cc-accent);
+  outline-offset: 2px;
+}
+
+/* Challenges won, on a profile: the trophy on its colour. */
 
 .cc-trophy-tiles {
   display: grid;
@@ -254,26 +374,6 @@ button.cc-poster-art {
   transform: translateX(-50%);
 }
 
-.cc-trophy-tile-art:has(.cc-winner-photo) > img:first-child {
-  inset-inline-start: 35%;
-}
-
-.cc-winner-photo {
-  position: absolute;
-  border: 4px solid #fff;
-  border-radius: 10px;
-  background: #fff;
-  object-fit: cover;
-  transform: rotate(4deg);
-}
-
-.cc-trophy-tile-art .cc-winner-photo {
-  inset-block-end: 12%;
-  inset-inline-end: 8%;
-  inline-size: 40%;
-  aspect-ratio: 1;
-}
-
 .cc-trophy-tile-copy {
   display: flex;
   flex-direction: column;
@@ -289,75 +389,282 @@ button.cc-poster-art {
   font-weight: 600;
 }
 
-/* A challenge's own page: the poster grown into an opening scene. */
+/* A challenge's own page: a slim header, then the standings. */
 
-.cc-poster.is-hero {
-  min-block-size: 340px;
-  border-radius: 18px;
+.cc-challenge-header {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 18px 22px 18px 18px;
+  border: 1px solid transparent;
+  border-radius: var(--cc-radius);
+  background: var(--tone);
+  color: var(--tone-ink);
 }
 
-.cc-poster.is-hero .cc-poster-prize button {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-size: 20px;
-  font-weight: 700;
-  text-align: left;
-  cursor: pointer;
+.cc-challenge-header.is-over {
+  --tone: var(--cc-card);
+  --tone-ink: var(--cc-ink);
+
+  border-color: var(--cc-card-line);
 }
 
-.cc-poster.is-hero .cc-poster-prize button:hover {
-  text-decoration: underline;
+.cc-challenge-header-art {
+  flex: none;
+  inline-size: 104px;
+  block-size: 112px;
+  object-fit: contain;
 }
 
-.cc-poster.has-winner .cc-poster-body {
-  inline-size: 53%;
-}
-
-.cc-poster.has-winner .cc-poster-art > img:first-child {
-  transform: translateX(-15%);
-}
-
-.cc-poster.has-winner .cc-winner-photo {
-  inset-block-end: 16%;
-  inset-inline-end: 9%;
-  inline-size: 47%;
-  block-size: auto;
-  max-block-size: none;
-  aspect-ratio: 1;
-  border-width: 7px;
-  border-radius: 14px;
+.cc-challenge-header-art.is-picture {
+  block-size: 104px;
+  border-radius: 12px;
   object-fit: cover;
 }
 
-@container (min-width: 700px) {
-  .cc-poster.is-hero .cc-poster-body {
-    padding: 34px 0 32px 36px;
+.cc-challenge-header-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.cc-challenge-header-status {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.is-over .cc-challenge-header-status,
+.is-over .cc-challenge-header-copy p {
+  color: var(--cc-muted);
+}
+
+.cc-challenge-header h2 {
+  margin: 2px 0 4px;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.15;
+}
+
+.cc-challenge-header-copy p {
+  max-inline-size: 60ch;
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+
+.cc-challenge-header-side {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  max-inline-size: 220px;
+  font-size: 13px;
+}
+
+.cc-challenge-winner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.cc-challenge-winner > img {
+  flex: none;
+  inline-size: 52px;
+  block-size: 52px;
+  border-radius: 12px;
+  background: var(--cc-surface-2);
+  object-fit: cover;
+}
+
+.cc-challenge-winner > div,
+.cc-challenge-prize {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.cc-challenge-winner span {
+  color: var(--cc-muted);
+}
+
+.cc-challenge-winner button,
+.cc-challenge-prize strong {
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.cc-challenge-winner button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--cc-ink);
+  font-family: inherit;
+  overflow-wrap: anywhere;
+  text-align: start;
+  cursor: pointer;
+}
+
+.cc-challenge-winner button:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+@container (max-width: 640px) {
+  .cc-challenge-header {
+    flex-wrap: wrap;
   }
 
-  .cc-poster.is-hero h2 {
-    margin: 6px 0 10px;
-    font-size: 42px;
-    line-height: 1.05;
+  .cc-challenge-header-copy {
+    flex-basis: calc(100% - 124px);
   }
 
-  .cc-poster.is-hero .cc-poster-task {
-    font-size: 16px;
+  .cc-challenge-header-side {
+    flex-basis: 100%;
+    max-inline-size: none;
   }
+}
 
-  .cc-poster.is-hero .cc-poster-prize strong {
-    font-size: 19px;
-  }
+/* The entries: one compact row each. */
 
-  .cc-poster.is-hero .cc-poster-art {
-    inline-size: 40%;
-  }
+.cc-entry-rows {
+  margin: 0;
+  padding: 4px 16px;
+  border: 1px solid var(--cc-card-line);
+  border-radius: var(--cc-radius);
+  background: var(--cc-card);
+  list-style: none;
+}
 
-  .cc-poster.is-hero .cc-poster-art img:first-child {
-    max-block-size: 312px;
-  }
+.cc-entry-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-block: 10px;
+}
+
+.cc-entry-row + .cc-entry-row {
+  border-block-start: 1px solid var(--cc-line);
+}
+
+.cc-entry-rank {
+  --medal: transparent;
+  --medal-ink: var(--cc-muted);
+
+  flex: none;
+  display: grid;
+  place-items: center;
+  inline-size: 26px;
+  block-size: 26px;
+  border-radius: 50%;
+  background: var(--medal);
+  color: var(--medal-ink);
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.cc-entry-rank.is-rank-1 { --medal: #ffc93c; --medal-ink: #4a3204; }
+.cc-entry-rank.is-rank-2 { --medal: #ccd5e3; --medal-ink: #26304a; }
+.cc-entry-rank.is-rank-3 { --medal: #e8a26c; --medal-ink: #4c2408; }
+
+.cc-entry-picture {
+  flex: none;
+  inline-size: 60px;
+  block-size: 60px;
+}
+
+.cc-entry-picture > .cc-tile-art {
+  border-radius: 12px;
+  color: var(--cc-muted);
+}
+
+/* Pets are drawn at a fixed size elsewhere; here they fill the small square. */
+.cc-entry-picture svg.sprite-frame {
+  width: 90%;
+  height: 90%;
+}
+
+.cc-entry-picture .pet-preview-image-shell {
+  width: 88% !important;
+  height: 88% !important;
+}
+
+.cc-entry-copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+}
+
+.cc-entry-copy p {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 0;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--cc-ink);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.cc-entry-author {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-inline-size: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--cc-ink-2);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.cc-entry-author:hover {
+  color: var(--cc-accent-ink);
+}
+
+.cc-entry-author > :first-child {
+  flex: none;
+  display: grid;
+  place-items: center;
+  inline-size: 20px;
+  block-size: 20px;
+  border-radius: 50%;
+  background: var(--cc-accent-soft);
+  color: var(--cc-accent-ink);
+  font-size: 10.5px;
+  font-weight: 600;
+  object-fit: cover;
+}
+
+.cc-entry-author > :last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cc-entry-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+}
+
+.cc-entry-hearts {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding-inline: 8px;
+  color: var(--cc-ink-2);
+  font-size: 13px;
 }
 
 .cc-challenge-detail {
@@ -478,11 +785,7 @@ button.cc-poster-art {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .cc-challenge-body.has-facts {
-  grid-template-columns: minmax(0, 1fr) 248px;
-}
-
-.cc-challenge-main {
+  .cc-challenge-main {
     grid-area: auto;
   }
 
@@ -491,7 +794,7 @@ button.cc-poster-art {
   }
 }
 
-/* Entries and posts: the picture is the tile. */
+/* Posts on a profile: the picture is the tile. */
 
 .cc-tiles {
   display: grid;
@@ -545,6 +848,17 @@ button.cc-poster-art {
   object-fit: cover;
 }
 
+/* A pet posted on a backdrop stands on the picture's ground instead of floating in the middle. */
+.cc-tile-art:has(> .cc-post-backdrop) {
+  position: relative;
+}
+
+.cc-tile-art > .cc-post-backdrop ~ * {
+  position: relative;
+  align-self: end;
+  margin-block-end: 9%;
+}
+
 .cc-tile-art.is-words {
   padding: 18px;
   color: var(--cc-ink);
@@ -580,44 +894,6 @@ button.cc-poster-art {
   overflow-wrap: anywhere;
 }
 
-.cc-tile-author {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  max-inline-size: 100%;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--cc-ink-2);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.cc-tile-author:hover {
-  color: var(--cc-accent-ink);
-}
-
-.cc-tile-author > :first-child {
-  flex: none;
-  display: grid;
-  place-items: center;
-  inline-size: 22px;
-  block-size: 22px;
-  border-radius: 50%;
-  background: var(--cc-accent-soft);
-  color: var(--cc-accent-ink);
-  font-size: 11px;
-  object-fit: cover;
-}
-
-.cc-tile-author > :last-child {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .cc-tile-actions {
   display: flex;
   align-items: center;
@@ -635,73 +911,6 @@ button.cc-poster-art {
 .cc-tile-extra {
   display: flex;
   margin-inline-start: auto;
-}
-
-.cc-tile-hearts {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-block-size: 36px;
-  padding-inline: 8px;
-  color: var(--cc-ink-2);
-  font-size: 13px;
-}
-
-/* The top three: first place large, second and third stacked beside it. */
-
-.cc-podium {
-  display: grid;
-  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
-  gap: 14px;
-}
-
-.cc-podium .is-rank-1 {
-  grid-row: span 2;
-}
-
-.cc-podium .is-rank-1 .cc-tile-art {
-  flex: 1;
-  aspect-ratio: auto;
-  min-block-size: 300px;
-}
-
-.cc-podium .is-rank-1 .cc-tile-art.is-words {
-  font-size: 28px;
-}
-
-.cc-podium .is-rank-1 .cc-tile-title {
-  font-size: 16px;
-  font-weight: 600;
-}
-
-.cc-podium :is(.is-rank-2, .is-rank-3) .cc-tile-art {
-  aspect-ratio: 1.45;
-}
-
-.cc-tile-medal {
-  position: absolute;
-  inset-block-start: 10px;
-  inset-inline-start: 10px;
-  display: grid;
-  place-items: center;
-  inline-size: 34px;
-  block-size: 34px;
-  border: 3px solid #fff;
-  border-radius: 50%;
-  background: var(--medal);
-  color: var(--medal-ink);
-  font-size: 15px;
-  font-weight: 800;
-}
-
-.is-rank-1 { --medal: #ffc93c; --medal-ink: #4a3204; }
-.is-rank-2 { --medal: #ccd5e3; --medal-ink: #26304a; }
-.is-rank-3 { --medal: #e8a26c; --medal-ink: #4c2408; }
-
-.is-rank-1 .cc-tile-medal {
-  inline-size: 46px;
-  block-size: 46px;
-  font-size: 21px;
 }
 
 /* Entering a challenge. */

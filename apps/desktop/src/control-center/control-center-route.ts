@@ -12,13 +12,19 @@ export type ControlCenterRoute =
   | "feedback";
 
 export type ControlCenterAssistantTab = "providers";
-export type ControlCenterFeedFilter = "all" | "feed" | "challenges" | "pet-vote" | "updates";
+export type ControlCenterPetTab = "outfits";
+export type ControlCenterFeedFilter = "all" | "feed" | "challenges" | "pet-vote";
 export type ControlCenterFeedbackCategory = "all" | "pet" | "plugin" | "feature" | "bug";
 
 export type ControlCenterRouteTarget =
   | { readonly route: "assistant"; readonly assistantTab?: ControlCenterAssistantTab; readonly petId?: never }
-  /** `petId` opens that pet's detail (e.g. its wardrobe) once the Pets page loads. */
-  | { readonly route: "pets"; readonly petId?: string; readonly assistantTab?: never }
+  /** `petId` opens that pet's page once the Pets page loads, on `petTab` when given. */
+  | {
+      readonly route: "pets";
+      readonly petId?: string;
+      readonly petTab?: ControlCenterPetTab;
+      readonly assistantTab?: never;
+    }
   | {
       readonly route: "feed";
       readonly feedFilter?: ControlCenterFeedFilter;
@@ -70,11 +76,7 @@ export function normalizeControlCenterRoute(route: unknown): ControlCenterRoute 
 
 export function normalizeControlCenterRouteTarget(target: unknown): ControlCenterRouteTarget {
   if (typeof target === "string") {
-    const normalized = normalizeControlCenterRoute(target);
-    if (normalized === "whats-new") {
-      return { route: "feed", feedFilter: "updates" };
-    }
-    return { route: normalized };
+    return { route: normalizeControlCenterRoute(target) };
   }
   if (!target || typeof target !== "object") return { route: "pets" };
 
@@ -82,6 +84,7 @@ export function normalizeControlCenterRouteTarget(target: unknown): ControlCente
     readonly route?: unknown;
     readonly assistantTab?: unknown;
     readonly petId?: unknown;
+    readonly petTab?: unknown;
     readonly feedFilter?: unknown;
     readonly feedCompose?: unknown;
     readonly challengeSlug?: unknown;
@@ -94,15 +97,12 @@ export function normalizeControlCenterRouteTarget(target: unknown): ControlCente
     readonly studioCreate?: unknown;
   };
   const route = normalizeControlCenterRoute(candidate.route);
-  if (route === "whats-new") {
-    return { route: "feed", feedFilter: "updates" };
-  }
   if (route === "feed") {
     const rawFilter = candidate.feedFilter;
     const feedFilter: ControlCenterFeedFilter | undefined =
       rawFilter === "all" || rawFilter === "feed"
         ? "feed"
-        : rawFilter === "challenges" || rawFilter === "pet-vote" || rawFilter === "updates"
+        : rawFilter === "challenges" || rawFilter === "pet-vote"
           ? rawFilter
           : undefined;
     const feedCompose = candidate.feedCompose === true ? true : undefined;
@@ -131,7 +131,11 @@ export function normalizeControlCenterRouteTarget(target: unknown): ControlCente
     return { route, assistantTab: "providers" };
   }
   if (route === "pets" && typeof candidate.petId === "string" && /^[a-z0-9][a-z0-9_-]{0,63}$/.test(candidate.petId)) {
-    return { route, petId: candidate.petId };
+    return {
+      route,
+      petId: candidate.petId,
+      ...(candidate.petTab === "outfits" ? { petTab: "outfits" } : {}),
+    };
   }
   if (route === "feedback") {
     const validCategories = new Set<ControlCenterFeedbackCategory>(["all", "pet", "plugin", "feature", "bug"]);
@@ -179,9 +183,6 @@ export function resolveDevControlCenterRoute(
   isPackaged: boolean,
 ): DevControlCenterRouteResolution {
   if (isPackaged || rawValue === undefined) return null;
-  if (rawValue === "whats-new") {
-    return { kind: "target", target: { route: "feed", feedFilter: "updates" } };
-  }
   if (isControlCenterRoute(rawValue)) return { kind: "route", route: rawValue };
   if (rawValue === "providers") {
     return { kind: "target", target: { route: "assistant", assistantTab: "providers" } };

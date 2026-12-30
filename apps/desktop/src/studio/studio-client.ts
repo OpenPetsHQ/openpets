@@ -7,6 +7,9 @@
 
 import { BoundedHttpError, fetchBoundedResponse } from "../shared/bounded-http.js";
 import { marketplaceOrigin } from "../plugins/plugin-marketplace.js";
+import { parseSupportConversation, type SupportConversation } from "../support/support-contract.js";
+import { parseEarnSnapshot, type EarnSnapshot } from "./earn-contract.js";
+import type { PostBackdropId } from "./post-picture.js";
 import type { ProfileCoverTemplateId } from "./profile-cover-templates.js";
 import {
   parseStudioAccountOverviewFromMe,
@@ -20,9 +23,13 @@ import {
   type StudioBillingConfirmResult,
   type StudioBillingPacksResult,
   type StudioCreditPurchase,
+  type StudioEditedFrames,
+  type StudioFramePicks,
   type StudioMotionUnlockPurchaseResult,
   type StudioProjectSummary,
+  type StudioRemixSource,
   type StudioStyleId,
+  type StudioTakeRef,
 } from "./studio-billing-contract.js";
 import {
   parseChallengeDetail,
@@ -81,9 +88,12 @@ const uploadTimeoutMs = 20_000;
 /** Studio may prepare images before it answers, and giving up early on paid work invites paying twice. */
 const studioWorkTimeoutMs = 60_000;
 const maxResponseBytes = 2 * 1024 * 1024;
+/** The frames of one animation side by side; Studio takes none larger either. */
+const maxStripBytes = 4 * 1024 * 1024;
 
 export interface StudioMomentCreateInput {
   readonly caption: string;
+  readonly scene?: PostBackdropId;
   readonly images?: readonly string[];
   readonly pets?: ReadonlyArray<{
     readonly ref: { readonly source: "catalog" | "community" | "own"; readonly id: string };
@@ -103,6 +113,14 @@ export interface StudioProjectCreateInput {
     readonly filename: string;
     readonly mimeType: string;
   }>;
+  readonly remix?: StudioRemixSource;
+}
+
+export interface StudioOutfitInput {
+  readonly name: string;
+  /** What the pet wears. */
+  readonly description: string;
+  readonly looks: number;
 }
 
 export interface StudioProjectDetailsInput {
@@ -134,6 +152,11 @@ export interface StudioClient {
   ): Promise<StudioResult<{ readonly url: string }>>;
   confirmBillingCheckout(token: string, sessionId: string): Promise<StudioResult<StudioBillingConfirmResult>>;
   getBillingPurchases(token: string): Promise<StudioResult<readonly StudioCreditPurchase[]>>;
+
+  /** Free credits: what the account earned and what each way pays. */
+  getEarn(token: string): Promise<StudioResult<EarnSnapshot>>;
+  /** Records whose invite brought this account; both sides are paid at its first purchase. */
+  joinInvite(token: string, code: string): Promise<StudioResult<EarnSnapshot>>;
 
   getFeed(options?: { readonly before?: number; readonly token?: string | null }): Promise<StudioResult<FeedPage>>;
   /** Pets shared by Studio creators, newest first. */
@@ -193,6 +216,11 @@ export interface StudioClient {
   getUnreadNotificationCount(token: string): Promise<StudioResult<number>>;
   markNotificationsRead(token: string, upTo?: number): Promise<StudioResult<number>>;
 
+  /** The user's private conversation with the OpenPets team. */
+  getSupportConversation(token: string): Promise<StudioResult<SupportConversation>>;
+  sendSupportMessage(token: string, body: string): Promise<StudioResult<SupportConversation>>;
+  markSupportRead(token: string): Promise<StudioResult<number>>;
+
   setHeart(token: string, kind: StudioHeartTargetKind, id: string, on: boolean): Promise<StudioResult<StudioHeartResult>>;
   getComments(kind: StudioCommentTargetKind, id: string, token?: string | null): Promise<StudioResult<StudioCommentThread>>;
   addComment(
@@ -213,6 +241,16 @@ export interface StudioClient {
   listProjects(token: string): Promise<StudioResult<readonly StudioProjectSummary[]>>;
   getProject(token: string, projectId: string): Promise<StudioResult<StudioProjectSummary>>;
   createProject(token: string, input: StudioProjectCreateInput): Promise<StudioResult<StudioProjectSummary>>;
+  /** Copies an official pet, with its outfits, into the user's own pets. Free. */
+  copyGalleryPet(token: string, petId: string): Promise<StudioResult<StudioProjectSummary>>;
+  /** Starts an outfit of a finished pet and answers with the outfit's own project. */
+  createOutfit(
+    token: string,
+    projectId: string,
+    input: StudioOutfitInput,
+  ): Promise<StudioResult<StudioProjectSummary>>;
+  /** Deletes an outfit with its drawings and answers with the pet. */
+  deleteOutfit(token: string, projectId: string, outfitId: string): Promise<StudioResult<StudioProjectSummary>>;
   moreProjectLooks(
     token: string,
     projectId: string,
@@ -234,6 +272,20 @@ export interface StudioClient {
     projectId: string,
     jobId: string,
     note: string,
+  ): Promise<StudioResult<StudioProjectSummary>>;
+  /** The frames of one version of an animation, side by side as a PNG. */
+  getAnimationTake(token: string, projectId: string, take: StudioTakeRef): Promise<StudioResult<Uint8Array>>;
+  /** Chooses which version each frame comes from. Free. */
+  pickAnimationFrames(
+    token: string,
+    projectId: string,
+    row: StudioFramePicks,
+  ): Promise<StudioResult<StudioProjectSummary>>;
+  /** Saves changed frames as a new version and uses it. Free. */
+  saveEditedFrames(
+    token: string,
+    projectId: string,
+    row: StudioEditedFrames,
   ): Promise<StudioResult<StudioProjectSummary>>;
   updateProjectDetails(
     token: string,
@@ -284,15 +336,36 @@ export function createStudioClient(options: {
   const requestTimeout = options.timeoutMs ?? defaultTimeoutMs;
   const imageUploadTimeout = options.uploadTimeoutMs ?? uploadTimeoutMs;
 
-  async function executeRequest<T>(config: {
+  interface StudioRequest {
     readonly method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
     readonly path: string;
     readonly token?: string | null;
     readonly jsonBody?: unknown;
     readonly formData?: FormData;
     readonly timeoutMs?: number;
+  }
+
+  function executeRequest<T>(config: StudioRequest & {
     readonly parse: (raw: unknown, origin: string) => T;
   }): Promise<StudioResult<T>> {
+    return sendRequest(config, async (lease, origin) => {
+      const text = await lease.readText();
+      let parsedJson: unknown = {};
+      if (text.trim()) {
+        try {
+          parsedJson = JSON.parse(text);
+        } catch {
+          throw new Error("Invalid studio response JSON.");
+        }
+      }
+      return config.parse(parsedJson, origin);
+    });
+  }
+
+  async function sendRequest<T>(
+    config: StudioRequest,
+    readAnswer: (lease: Awaited<ReturnType<typeof fetchBoundedResponse>>, origin: string) => Promise<T>,
+  ): Promise<StudioResult<T>> {
     let origin: string;
     try {
       origin = resolveOrigin();
@@ -331,8 +404,8 @@ export function createStudioClient(options: {
         oversizedMessage: "Studio response exceeded size limit.",
       });
       const response = lease.response;
-      const text = await lease.readText();
       if (!response.ok) {
+        const text = await lease.readText();
         const kind = classifyStatus(response.status);
         if (kind === "unauthorized" && config.token) {
           options.onUnauthorized?.(config.token);
@@ -344,15 +417,7 @@ export function createStudioClient(options: {
         };
       }
 
-      let parsedJson: unknown = {};
-      if (text.trim()) {
-        try {
-          parsedJson = JSON.parse(text);
-        } catch {
-          throw new Error("Invalid studio response JSON.");
-        }
-      }
-      return { ok: true, data: config.parse(parsedJson, origin) };
+      return { ok: true, data: await readAnswer(lease, origin) };
     } catch (error) {
       const isAbort =
         (error instanceof BoundedHttpError && (error.kind === "timeout" || error.kind === "aborted"))
@@ -685,6 +750,35 @@ export function createStudioClient(options: {
       });
     },
 
+    getSupportConversation(token) {
+      return executeRequest({
+        method: "GET",
+        path: "/api/support",
+        token,
+        parse: (raw) => parseSupportConversation(raw),
+      });
+    },
+
+    sendSupportMessage(token, body) {
+      return executeRequest({
+        method: "POST",
+        path: "/api/support",
+        token,
+        jsonBody: { body, page: "OpenPets app" },
+        parse: (raw) => parseSupportConversation(raw),
+      });
+    },
+
+    markSupportRead(token) {
+      return executeRequest({
+        method: "POST",
+        path: "/api/support/read",
+        token,
+        jsonBody: {},
+        parse: (raw) => parseUnreadNotificationCount(raw),
+      });
+    },
+
     setHeart(token, kind, id, on) {
       const path =
         kind === "moment"
@@ -772,6 +866,7 @@ export function createStudioClient(options: {
         token,
         jsonBody: {
           caption: input.caption,
+          scene: input.scene ?? null,
           images: input.images ?? [],
           pets: (input.pets ?? []).map((pet) => ({
             ref: pet.ref,
@@ -864,6 +959,25 @@ export function createStudioClient(options: {
       });
     },
 
+    getEarn(token) {
+      return executeRequest({
+        method: "GET",
+        path: "/api/earn",
+        token,
+        parse: (raw) => parseEarnSnapshot(raw),
+      });
+    },
+
+    joinInvite(token, code) {
+      return executeRequest({
+        method: "POST",
+        path: "/api/earn/referral",
+        token,
+        jsonBody: { code },
+        parse: (raw) => parseEarnSnapshot(raw),
+      });
+    },
+
     purchaseMotionUnlock(token, targetKey) {
       return executeRequest({
         method: "POST",
@@ -903,12 +1017,48 @@ export function createStudioClient(options: {
         copy.set(photo.bytes);
         formData.append("photos", new Blob([copy], { type: photo.mimeType }), photo.filename);
       }
+      if (input.remix) {
+        formData.append(input.remix.kind === "gallery" ? "remixCatalog" : "remixOf", input.remix.id);
+      }
       return executeRequest({
         method: "POST",
         path: "/api/projects",
         token,
         formData,
         timeoutMs: studioWorkTimeoutMs,
+        parse: (raw, origin) => parseStudioProjectSummary(raw, origin),
+      });
+    },
+
+    copyGalleryPet(token, petId) {
+      const formData = new FormData();
+      formData.append("catalogId", petId);
+      return executeRequest({
+        method: "POST",
+        path: "/api/projects/import",
+        token,
+        formData,
+        timeoutMs: studioWorkTimeoutMs,
+        parse: (raw, origin) => parseStudioProjectSummary(raw, origin),
+      });
+    },
+
+    createOutfit(token, projectId, input) {
+      return executeRequest({
+        method: "POST",
+        path: `/api/projects/${encodeURIComponent(projectId)}/outfits`,
+        token,
+        jsonBody: { displayName: input.name, description: input.description, looks: input.looks },
+        timeoutMs: studioWorkTimeoutMs,
+        parse: (raw, origin) => parseStudioProjectSummary(raw, origin),
+      });
+    },
+
+    deleteOutfit(token, projectId, outfitId) {
+      return executeRequest({
+        method: "DELETE",
+        path: `/api/projects/${encodeURIComponent(projectId)}/outfits/${encodeURIComponent(outfitId)}`,
+        token,
         parse: (raw, origin) => parseStudioProjectSummary(raw, origin),
       });
     },
@@ -959,6 +1109,41 @@ export function createStudioClient(options: {
         path: `/api/projects/${encodeURIComponent(projectId)}/rows/${encodeURIComponent(jobId)}/redo`,
         token,
         jsonBody: { note },
+        timeoutMs: studioWorkTimeoutMs,
+        parse: (raw, origin) => parseStudioProjectSummary(raw, origin),
+      });
+    },
+
+    getAnimationTake(token, projectId, { rowId, takeId }) {
+      return sendRequest({
+        method: "GET",
+        path: `/api/projects/${encodeURIComponent(projectId)}/files/cells/${encodeURIComponent(rowId)}/${takeId}.png`,
+        token,
+        timeoutMs: imageUploadTimeout,
+      }, async (lease) => new Uint8Array(await lease.readBytes(maxStripBytes)));
+    },
+
+    pickAnimationFrames(token, projectId, { rowId, picks }) {
+      return executeRequest({
+        method: "PUT",
+        path: `/api/projects/${encodeURIComponent(projectId)}/rows/${encodeURIComponent(rowId)}/picks`,
+        token,
+        jsonBody: { picks },
+        timeoutMs: studioWorkTimeoutMs,
+        parse: (raw, origin) => parseStudioProjectSummary(raw, origin),
+      });
+    },
+
+    saveEditedFrames(token, projectId, { rowId, strip }) {
+      const formData = new FormData();
+      const copy = new Uint8Array(strip.byteLength);
+      copy.set(strip);
+      formData.append("strip", new Blob([copy], { type: "image/png" }), `${rowId}.png`);
+      return executeRequest({
+        method: "POST",
+        path: `/api/projects/${encodeURIComponent(projectId)}/rows/${encodeURIComponent(rowId)}/takes`,
+        token,
+        formData,
         timeoutMs: studioWorkTimeoutMs,
         parse: (raw, origin) => parseStudioProjectSummary(raw, origin),
       });

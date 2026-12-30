@@ -12,9 +12,11 @@ import type { CatalogPetInsights } from "../../../pets/pet-insights-snapshot.js"
 import type { PersistedPetRating } from "../../../pets/pet-rating-contract.js";
 import type { CompanionRecord, CompanionSnapshot } from "../../../state/companion-state.js";
 import type { PetSpriteLayout } from "../pet-preview-state.js";
+import type { OutfitIdeaId } from "../studio/outfit-ideas.js";
+import type { PetMakeover } from "../studio/pet-makeover.js";
 
 export type PetDetailTranslate = (key: string, vars?: Record<string, string | number>) => string;
-export type PetTab = "animations" | "personality" | "behavior";
+export type PetTab = "animations" | "outfits" | "personality" | "behavior";
 
 /** The pet facts this page shows; a subset of the Pets view's entry. */
 export interface PetDetailPet {
@@ -55,6 +57,18 @@ export interface PetDetailPet {
   readonly broken?: boolean;
   readonly brokenReason?: string;
   readonly requiresOpenPetsVersion?: string;
+}
+
+/** What the user can make from this pet in Studio. */
+export interface PetStudioActions {
+  readonly makeover: PetMakeover;
+  /** What the first look of an outfit costs. */
+  readonly lookCost: number;
+  /** Null when the pet cannot get outfits. */
+  readonly onNewOutfit: ((idea: OutfitIdeaId | null) => void) | null;
+  /** Null when the pet cannot be remixed. */
+  readonly onRemix: (() => void) | null;
+  readonly onOpenOutfit: (outfitProjectId: string) => void;
 }
 
 /** The slice of Control Center settings read to match Motion preview speed. */

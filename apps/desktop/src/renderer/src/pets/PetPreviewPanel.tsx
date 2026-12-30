@@ -89,13 +89,11 @@ export function PreviewPanel({
     ? (pausedByUser && catalogMotionThumb ? catalogMotionThumb : catalogMotionClip)
     : (pet.spritesheet || pet.preview);
   const stageScene = usable ? scene : plainScene;
-  // The About panel beside a pet that is not installed already has its description.
-  const stageNote = whenHint ?? (usable ? pet.description : undefined);
 
   return (
     <PetStage
       heading={heading}
-      note={stageNote}
+      note={whenHint}
       isLive={usable && playing && !pausedByUser}
       isMotion={pet.format === "motion"}
       isOwnPet={Boolean(stillSrc)}

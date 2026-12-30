@@ -11,7 +11,7 @@ export type NotificationTarget =
   | { readonly type: "creator"; readonly username: string }
   | { readonly type: "plugin"; readonly id: string }
   | { readonly type: "pet-vote" }
-  | { readonly type: "studio" }
+  | { readonly type: "credits" }
   | { readonly type: "plugin-publishing"; readonly pluginId: string | null };
 
 export interface NotificationView {
@@ -31,6 +31,30 @@ function dataText(item: StudioNotification, key: string): string {
 function rewardCredits(item: StudioNotification): number | null {
   const credits = item.data.credits ?? item.data.amount;
   return typeof credits === "number" && credits > 0 ? credits : null;
+}
+
+/** How many credits came in, and what for. */
+function rewardText(item: StudioNotification, petName: string, t: Translate): string {
+  const count = rewardCredits(item);
+  if (count === null) return t("cc.feed.notifications.creditsEarned");
+  switch (dataText(item, "reason")) {
+    case "first-share":
+      return t("cc.feed.notifications.reward.firstShare", { count, name: petName });
+    case "hearts":
+      return t("cc.feed.notifications.reward.hearts", { count, name: petName, hearts: Number(item.data.hearts) });
+    case "remix":
+      return t("cc.feed.notifications.reward.remix", { count });
+    case "plugin":
+      return t("cc.feed.notifications.reward.plugin", { count, name: dataText(item, "name") });
+    case "challenge":
+      return t("cc.feed.notifications.reward.challenge", { count });
+    case "invite":
+      return t("cc.feed.notifications.reward.invite", { count });
+    case "invited":
+      return t("cc.feed.notifications.reward.invited", { count });
+    default:
+      return t("cc.feed.notifications.creditsEarnedCount", { count });
+  }
 }
 
 function petTarget(item: StudioNotification): NotificationTarget | null {
@@ -143,15 +167,8 @@ export function describeNotification(
         creatorTarget(viewerUsername),
       );
     }
-    case "reward": {
-      const credits = rewardCredits(item);
-      return fromOpenPets(
-        credits === null
-          ? t("cc.feed.notifications.creditsEarned")
-          : t("cc.feed.notifications.creditsEarnedCount", { count: credits }),
-        { type: "studio" },
-      );
-    }
+    case "reward":
+      return fromOpenPets(rewardText(item, petName, t), { type: "credits" });
     case "issue":
       return fromOpenPets(t("cc.feed.notifications.petReported", { name: petName }), petTarget(item));
     case "challenge_won":

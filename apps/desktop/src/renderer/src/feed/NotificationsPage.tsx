@@ -11,6 +11,7 @@ import {
   IconMessageCircleFilled,
   IconPawFilled,
   IconPuzzle,
+  IconSpeakerphone,
   IconTrophy,
   IconUserPlus,
   type Icon,
@@ -18,11 +19,13 @@ import {
 
 import type { ControlCenterApi } from "../../../ipc/control-center-ipc-contract.js";
 import type { PetChoiceRound, StudioChallengeSummary, StudioNotification } from "../../../studio/studio-contract.js";
+import type { SupportMessage } from "../../../support/support-contract.js";
+import openPetsAvatarUrl from "../../../../assets/openpets-avatar.webp";
 import { safeStudioMediaUrl } from "../components/PetSprite.js";
 import { Button } from "../components/ui/Button.js";
 import { PawTrail } from "../components/ui/Loading.js";
 import { useI18n } from "../i18n.js";
-import { IllustratedEmpty, LoadFailed, PageHeader } from "../shell/page-kit.js";
+import { IllustratedEmpty, LoadFailed, PageHeader, type PageTab, PageTabs } from "../shell/page-kit.js";
 import { useErrorToast } from "../shell/toasts.js";
 import { resolveChallengeArt } from "./challenge-art.js";
 import { creatorBadgeArt } from "./creator-badges.js";
@@ -32,11 +35,14 @@ import { describeNotification, type NotificationTarget, type NotificationView } 
 import { formatTimeAgo, formatTimeLeft, useMinuteClock } from "./time-left.js";
 import type { CommunityAttention, CommunityEvents } from "./use-community-attention.js";
 import { useNotifications } from "./use-notifications.js";
+import { type OfficialNews, WhatsNewTab } from "./WhatsNewTab.js";
 import "./feed-page.css";
 import "./challenges.css";
 import "./notifications-page.css";
 
 const VOTE_PET_COUNT = 3;
+
+export type NotificationsTabId = "for-you" | "whats-new";
 
 type CommentsTarget = Extract<NotificationTarget, { type: "comments" }>;
 
@@ -68,13 +74,18 @@ const KIND_LOOKS: Readonly<Record<string, KindLook>> = {
 
 const DEFAULT_LOOK: KindLook = { icon: IconBell, tone: "talk" };
 
-/** Open votes and challenges for everyone, and personal activity once signed in. */
+/** For you: open votes and challenges, and personal activity once signed in. What's new: news from OpenPets. */
 export function NotificationsPage({
   api,
   active,
+  tab,
+  onSelectTab,
+  news,
   signedIn,
   viewerUsername,
   attention,
+  supportReply,
+  onOpenSupport,
   onOpenPetVote,
   onOpenTarget,
   onSignIn,
@@ -82,18 +93,25 @@ export function NotificationsPage({
   readonly api: ControlCenterApi;
   /** False while a page opened from here covers this one. */
   readonly active: boolean;
+  readonly tab: NotificationsTabId;
+  readonly onSelectTab: (tab: NotificationsTabId) => void;
+  readonly news: OfficialNews;
   readonly signedIn: boolean;
   readonly viewerUsername: string | null;
   readonly attention: CommunityAttention;
+  /** The newest unread reply from the OpenPets team. */
+  readonly supportReply: SupportMessage | null;
+  readonly onOpenSupport: () => void;
   readonly onOpenPetVote: () => void;
   readonly onOpenTarget: (target: Exclude<NotificationTarget, CommentsTarget>) => void;
   readonly onSignIn: () => void;
 }) {
   const { t } = useI18n();
-  const notifications = useNotifications({ api, enabled: active && signedIn, attention });
+  const showsActivity = active && tab === "for-you";
+  const notifications = useNotifications({ api, enabled: showsActivity && signedIn, attention });
   const [commentsTarget, setCommentsTarget] = useState<CommentsTarget | null>(null);
   const { items, newIds, loaded, error, nextCursor } = notifications;
-  useErrorToast(active && items.length > 0 ? error : null, {
+  useErrorToast(showsActivity && items.length > 0 ? error : null, {
     action: { label: t("common.retry"), onClick: notifications.reload },
   });
   const newItems = items.filter((item) => newIds.has(item.id));
@@ -158,6 +176,22 @@ export function NotificationsPage({
     );
   }
 
+  const waitingForYou = attention.unreadNotifications + attention.unseenEventCount;
+  const tabs: readonly PageTab<NotificationsTabId>[] = [
+    {
+      id: "for-you",
+      label: t("cc.feed.notifications.tab.forYou"),
+      icon: <IconBell />,
+      dot: tab !== "for-you" && (waitingForYou > 0 || supportReply !== null),
+    },
+    {
+      id: "whats-new",
+      label: t("cc.feed.notifications.tab.whatsNew"),
+      icon: <IconSpeakerphone />,
+      dot: tab !== "whats-new" && news.unreadIds.length > 0,
+    },
+  ];
+
   return (
     <div className="cc-page cc-notifications-page">
       <PageHeader
@@ -166,13 +200,23 @@ export function NotificationsPage({
         art="notifications"
       />
 
-      <OpenEvents
-        events={attention.events}
-        onOpenPetVote={onOpenPetVote}
-        onOpenChallenge={(slug) => onOpenTarget({ type: "challenge", slug })}
-      />
+      <PageTabs label={t("cc.nav.notifications")} tabs={tabs} value={tab} onChange={onSelectTab} />
 
-      {renderActivity()}
+      {tab === "whats-new" ? (
+        <WhatsNewTab news={news} active={active} />
+      ) : (
+        <>
+          <OpenEvents
+            events={attention.events}
+            onOpenPetVote={onOpenPetVote}
+            onOpenChallenge={(slug) => onOpenTarget({ type: "challenge", slug })}
+          />
+
+          {supportReply && <SupportReply reply={supportReply} onOpen={onOpenSupport} />}
+
+          {renderActivity()}
+        </>
+      )}
 
       <FeedCommentsDialog
         target={commentsTarget}
@@ -213,6 +257,26 @@ function OpenEvents({ events, onOpenPetVote, onOpenChallenge }: {
         />
       )}
     </section>
+  );
+}
+
+/** It stays here until the conversation is opened, unlike activity, which counts as read once shown. */
+function SupportReply({ reply, onOpen }: { readonly reply: SupportMessage; readonly onOpen: () => void }) {
+  const { t, locale } = useI18n();
+  return (
+    <div className="cc-notif-list">
+      <button type="button" className="cc-notif-row" onClick={onOpen}>
+        <span className="cc-notif-picture" aria-hidden="true">
+          <img src={openPetsAvatarUrl} alt="" />
+          <span className="cc-notif-sign is-talk"><IconMessageCircleFilled size={11} /></span>
+        </span>
+        <span className="cc-notif-copy">
+          <span className="cc-notif-text">{t("cc.support.replied")}</span>
+          <span className="cc-notif-quote">{reply.body}</span>
+        </span>
+        <time className="cc-notif-time">{formatTimeAgo(reply.createdAt, locale)}</time>
+      </button>
+    </div>
   );
 }
 

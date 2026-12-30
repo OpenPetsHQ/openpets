@@ -20,7 +20,7 @@ export function FeedHappeningNow({
   latestUpdate,
   onOpenPetVote,
   onOpenChallenge,
-  onOpenUpdates,
+  onOpenWhatsNew,
   onOpenCreators,
 }: {
   readonly openRound: PetChoiceRound | null;
@@ -29,7 +29,7 @@ export function FeedHappeningNow({
   readonly latestUpdate: ResolvedAnnouncement | null;
   readonly onOpenPetVote: () => void;
   readonly onOpenChallenge: (slug: string) => void;
-  readonly onOpenUpdates: () => void;
+  readonly onOpenWhatsNew: () => void;
   readonly onOpenCreators: () => void;
 }) {
   const { t } = useI18n();
@@ -62,7 +62,7 @@ export function FeedHappeningNow({
       )}
 
       {latestUpdate && (
-        <button type="button" className="cc-feed-now-update" onClick={onOpenUpdates}>
+        <button type="button" className="cc-feed-now-update" onClick={onOpenWhatsNew}>
           <span>{latestUpdate.title}</span>
           <strong>{t("cc.feed.releaseStrip.readNotes")}</strong>
         </button>

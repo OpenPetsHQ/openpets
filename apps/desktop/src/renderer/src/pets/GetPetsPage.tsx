@@ -397,18 +397,7 @@ export function GetPetsPage({
         </p>
       )}
 
-      <section className="cc-group" aria-labelledby={showMotionTab ? "motion-gallery-title" : undefined}>
-        {showMotionTab && (
-          <div className="cc-group-head">
-            <h2 className="cc-group-title" id="motion-gallery-title">
-              <IconCirclePlay className="cc-title-icon motion" aria-hidden="true" />
-              {t("cc.getPets.motion.title")}
-              {motionPets.length > 0 && <span className="cc-count">{motionPets.length}</span>}
-            </h2>
-            <span className="cc-muted cc-group-subtitle">{t("cc.getPets.motion.subtitle")}</span>
-          </div>
-        )}
-
+      <section className="cc-group" aria-label={t(`cc.getPets.tab.${formatTab}`)}>
         {loading ? (
           <PetCardSkeletons count={showMotionTab ? 4 : 10} className="cc-gallery-grid" label={t("cc.getPets.title")} />
         ) : displayedPets.length === 0 ? (

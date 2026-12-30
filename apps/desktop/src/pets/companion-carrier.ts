@@ -374,7 +374,7 @@ export function createPetController(port: PetControllerPort) {
       onPetEvent: (name, payload) => {
         if (name === "pet:clicked") {
           presentationBridge.acknowledgeAgentNeed();
-          presentationBridge.greetOnClick();
+          presentationBridge.greet();
         }
         companionPetEventPublisher?.(port.motionHandleId, name, payload);
       },
@@ -439,6 +439,7 @@ export function createPetController(port: PetControllerPort) {
     sleeper,
     acknowledgeAgentNeed: presentationBridge.acknowledgeAgentNeed,
     getDefaultPetPluginBubbles: presentationBridge.getDefaultPetPluginBubbles,
+    greetOnArrival: presentationBridge.greetOnArrival,
     showDefaultPet,
     showDefaultPetForLan,
     hideDefaultPet,

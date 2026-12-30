@@ -26,20 +26,6 @@ export function studioArtUrl(file: StudioArtFile): string {
 }
 
 /**
- * Picks small, medium, or large coin pile artwork by a pack's position in the
- * sorted pack grid.
- */
-export function creditPackCoinArt(index: number, total: number): string {
-  if (index === 0) {
-    return studioArtUrl("coins-small.webp");
-  }
-  if (total >= 2 && index === total - 1) {
-    return studioArtUrl("coins-large.webp");
-  }
-  return studioArtUrl("coins-medium.webp");
-}
-
-/**
  * Returns the bundled orange-cat style sample artwork for a Studio style id.
  */
 export function studioStyleArtUrl(styleId: StudioStyleId): string {

@@ -1,23 +1,27 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { IconCalendarEvent, IconCheck, IconLock, IconShirt, IconShoppingBag } from "@tabler/icons-react";
+import { IconCalendarEvent, IconCheck, IconLock, IconShoppingBag } from "@tabler/icons-react";
 
 import { Button } from "../components/ui/Button.js";
 import { TileSkeletons } from "../components/ui/Loading.js";
+import { NewOutfitTile, OutfitIdeas, StudioOutfitTile } from "../studio/OutfitTiles.js";
+import { listOutfitsToAdd } from "../studio/pet-makeover.js";
+import { RemixNote } from "../studio/RemixNote.js";
 import {
   RarityBadge,
   UnlockRequirementCallout,
   type MotionUnlockActionHandlers,
 } from "./motion-rarity.js";
 import { OutfitPicture } from "./OutfitPicture.js";
-import type { PetDetailPet, PetDetailTranslate } from "./pet-detail-types.js";
+import type { PetDetailPet, PetDetailTranslate, PetStudioActions } from "./pet-detail-types.js";
 import type { PetWardrobeState } from "./use-pet-wardrobe.js";
 import { defaultOutfitId, outfitDisplayName } from "./wardrobe-state.js";
 
-/** Outfit selector and schedule trigger panel for an installed pet. */
-export function OutfitPanel({
+/** Installed pet Outfits tab: what the pet wears, its outfit schedule, and the way to new outfits. */
+export function OutfitsTab({
   pet,
   petName,
   state,
+  studio,
   claimingTargetKey = null,
   unlockHandlers,
   onOpenSchedule,
@@ -26,6 +30,7 @@ export function OutfitPanel({
   readonly pet: PetDetailPet;
   readonly petName: string;
   readonly state: PetWardrobeState;
+  readonly studio: PetStudioActions;
   readonly claimingTargetKey?: string | null;
   readonly unlockHandlers?: MotionUnlockActionHandlers;
   readonly onOpenSchedule: () => void;
@@ -49,40 +54,69 @@ export function OutfitPanel({
     ? inspectedOutfit.unlockState
     : null;
 
+  const outfitsToAdd = listOutfitsToAdd(studio.makeover.project, new Set(outfitById.keys()));
+  const hasOutfits = outfitById.size > 0 || outfitsToAdd.length > 0;
+  const showsIdeas = wardrobe !== undefined && !hasOutfits && studio.onNewOutfit !== null;
+  const showsRemixNote = !studio.onNewOutfit && !studio.makeover.project && studio.onRemix !== null;
+  // Its usual look alone is nothing to choose from; the way to a first outfit takes its place.
+  const showsOutfits = hasOutfits || !(showsIdeas || showsRemixNote);
+
   useEffect(() => {
     if (inspectedLockedId && !inspectedUnlockState) {
       setInspectedLockedId(null);
     }
   }, [inspectedLockedId, inspectedUnlockState]);
 
-  let summary = wardrobe === undefined ? "" : t("cc.pet.outfit.single", { name: petName });
+  const isOnlyOutfit = wardrobe !== undefined && showsOutfits && outfitsToAdd.length === 0;
+  let summary = isOnlyOutfit ? t("cc.pet.outfit.single", { name: petName }) : "";
   if (wardrobe && wardrobe.outfits.length > 0) {
     summary = scheduleActive
       ? t("cc.pet.outfit.following", { outfit: outfitName(wardrobe.scheduled) })
       : t("cc.pet.outfit.wearing", { outfit: outfitName(wardrobe.choice) });
   }
 
-  return (
-    <div className="cc-panel cc-outfit-panel">
-      <div className="cc-panel-head">
-        <h2>{t("cc.pet.outfit.title")}</h2>
-        <span className="cc-spacer" />
-        {wardrobe && wardrobe.outfits.length > 0 && (
-          <Button
-            variant="secondary"
-            size="compact"
-            icon={<IconCalendarEvent />}
-            onClick={onOpenSchedule}
-          >
-            {t("cc.pet.outfit.schedule")}
-            {scheduleActive && <span className="cc-btn-dot" aria-hidden="true" />}
-          </Button>
-        )}
-      </div>
+  const hasHead = summary !== "" || hasFailedWindow || state.getCatalogOutfits !== null;
 
-      {wardrobe === undefined ? (
+  return (
+    <section className="cc-group">
+      {hasHead && (
+        <div className="cc-outfits-head">
+          {summary && <p className="cc-muted">{summary}</p>}
+          <span className="cc-spacer" />
+          {hasFailedWindow && (
+            <Button variant="secondary" size="compact" disabled={state.saving} onClick={() => void state.retry()}>
+              {t("cc.pet.outfit.retry")}
+            </Button>
+          )}
+          {state.getCatalogOutfits && (
+            <Button
+              variant="secondary"
+              size="compact"
+              icon={<IconShoppingBag />}
+              disabled={state.saving}
+              onClick={() => void state.getCatalogOutfits?.()}
+            >
+              {t("cc.pet.outfit.getNew")}
+            </Button>
+          )}
+          {wardrobe && wardrobe.outfits.length > 0 && (
+            <Button
+              variant="secondary"
+              size="compact"
+              icon={<IconCalendarEvent />}
+              onClick={onOpenSchedule}
+            >
+              {t("cc.pet.outfit.schedule")}
+              {scheduleActive && <span className="cc-btn-dot" aria-hidden="true" />}
+            </Button>
+          )}
+        </div>
+      )}
+
+      {wardrobe === undefined && (
         <TileSkeletons count={3} className="cc-outfit-grid" label={t("cc.schedule.loading")} />
-      ) : (
+      )}
+      {wardrobe !== undefined && showsOutfits && (
         <div className="cc-outfit-grid" role="radiogroup" aria-label={t("cc.pet.outfit.label", { name: petName })}>
           {outfitIds.map((id) => {
             const active = id === wearing;
@@ -124,6 +158,15 @@ export function OutfitPanel({
               </button>
             );
           })}
+          {outfitsToAdd.map((outfit) => (
+            <StudioOutfitTile
+              key={outfit.projectId}
+              outfit={outfit}
+              readyNote={t("cc.outfits.status.ready")}
+              onOpen={() => studio.onOpenOutfit(outfit.projectId)}
+            />
+          ))}
+          {studio.onNewOutfit && hasOutfits && <NewOutfitTile onNew={studio.onNewOutfit} />}
         </div>
       )}
 
@@ -136,26 +179,12 @@ export function OutfitPanel({
         />
       )}
 
-      <div className="cc-panel-foot">
-        {summary && <span className="cc-foot-note"><IconShirt /><span>{summary}</span></span>}
-        <span className="cc-spacer" />
-        {hasFailedWindow && (
-          <Button variant="secondary" size="compact" disabled={state.saving} onClick={() => void state.retry()}>
-            {t("cc.pet.outfit.retry")}
-          </Button>
-        )}
-      </div>
-      {state.getCatalogOutfits && (
-        <button
-          type="button"
-          className="cc-soft-btn"
-          disabled={state.saving}
-          onClick={() => void state.getCatalogOutfits?.()}
-        >
-          <IconShoppingBag aria-hidden="true" />
-          {t("cc.pet.outfit.getNew")}
-        </button>
+      {showsIdeas && studio.onNewOutfit && (
+        <OutfitIdeas petName={petName} lookCost={studio.lookCost} onNew={studio.onNewOutfit} />
       )}
-    </div>
+      {wardrobe !== undefined && showsRemixNote && studio.onRemix && (
+        <RemixNote petName={petName} onRemix={studio.onRemix} />
+      )}
+    </section>
   );
 }

@@ -215,6 +215,8 @@ function MoreLooks({ api, project, busyId, startsOpen, isDrawing, onRun }: LookS
   const cost = count * project.costs.look;
   const locked = busyId !== null || isDrawing;
   const isMissingIdea = !concept.trim() && project.photoCount === 0;
+  // What an outfit is, and the pet wearing it, are settled; there is only another try.
+  const isOutfit = project.outfitOf !== null;
 
   const drawMore = () => {
     const before = project.candidates.length;
@@ -242,25 +244,29 @@ function MoreLooks({ api, project, busyId, startsOpen, isDrawing, onRun }: LookS
       >
         <span>
           <strong>{t("cc.studio.detail.changeTitle")}</strong>
-          <small>{t("cc.studio.detail.changeBody")}</small>
+          <small>{t(isOutfit ? "cc.outfits.view.moreLooks" : "cc.studio.detail.changeBody")}</small>
         </span>
         <IconChevronDown size={17} aria-hidden="true" />
       </button>
       {open && (
         <div id={panelId} className="cc-studio-more-form">
-          <div className="cc-studio-field">
-            <label htmlFor={conceptId}>{t("cc.studio.create.conceptLabel")}</label>
-            <textarea
-              id={conceptId}
-              rows={3}
-              value={concept}
-              maxLength={STUDIO_PROJECT_LIMITS.maxConcept}
-              placeholder={t("cc.studio.create.conceptPlaceholder")}
-              disabled={locked}
-              onChange={(event) => setConcept(event.target.value)}
-            />
-          </div>
-          <StylePicker value={style} disabled={locked} onChange={setStyle} />
+          {!isOutfit && (
+            <>
+              <div className="cc-studio-field">
+                <label htmlFor={conceptId}>{t("cc.studio.create.conceptLabel")}</label>
+                <textarea
+                  id={conceptId}
+                  rows={3}
+                  value={concept}
+                  maxLength={STUDIO_PROJECT_LIMITS.maxConcept}
+                  placeholder={t("cc.studio.create.conceptPlaceholder")}
+                  disabled={locked}
+                  onChange={(event) => setConcept(event.target.value)}
+                />
+              </div>
+              <StylePicker value={style} disabled={locked} onChange={setStyle} />
+            </>
+          )}
           <div className="cc-studio-more-foot">
             <LookCountPicker value={count} costs={project.costs} disabled={locked} onChange={setCount} />
             <Button variant="secondary" disabled={locked || isMissingIdea} onClick={drawMore}>

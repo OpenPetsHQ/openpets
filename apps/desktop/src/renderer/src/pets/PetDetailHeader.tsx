@@ -1,5 +1,6 @@
 import React from "react";
 import {
+  IconBrush,
   IconCheck,
   IconCoins,
   IconCrown,
@@ -15,7 +16,6 @@ import {
 
 import type { PetInstallProgress } from "../../../pets/pet-installation.js";
 import type { CompanionRecord } from "../../../state/companion-state.js";
-import { PetPreviewCard } from "../components/PetSprite.js";
 import { Button } from "../components/ui/Button.js";
 import { RarityBadge, type MotionUnlockActionHandlers } from "./motion-rarity.js";
 import {
@@ -23,29 +23,20 @@ import {
   formatPackageSize,
   getInstallProgressForPet,
   shouldShowPackageSize,
-  petAuthorName,
-  type PetCreatorLink,
 } from "./pet-browser-helpers.js";
-import { PetCreatorCredit } from "./PetCreatorCredit.js";
 import type { PetDetailPet, PetDetailTranslate } from "./pet-detail-types.js";
-import { PetRatingButton } from "./PetRatingButton.js";
-import type { RatePet } from "./PetRatingPanel.js";
 import { PetFormatBadge } from "./PetFormatBadge.js";
-import type { PetWardrobeSnapshot } from "./wardrobe-state.js";
 
-/** Hero header for PetDetailPage: avatar, inline rename, badges, rating, favorite toggle, desktop visibility, and install/remove actions. */
+/** Header for PetDetailPage: inline rename, badges, favorite toggle, desktop visibility, and install/remove actions. */
 export function PetDetailHeader({
   pet,
   companion,
   name,
-  avatarSrc,
-  wardrobe,
   usable,
   isPrimary,
   isMotion,
   petLocked,
   canRemove,
-  provenanceLine,
   busy,
   renaming,
   nameDraft,
@@ -57,24 +48,20 @@ export function PetDetailHeader({
   onCancelRenaming,
   onCommitRename,
   onToggleFavorite,
-  onOpenCreator,
-  onRate,
   onToggleVisible,
   onRequestRemove,
   onInstall,
+  onRemix,
   t,
 }: {
   readonly pet: PetDetailPet;
   readonly companion: CompanionRecord | null;
   readonly name: string;
-  readonly avatarSrc: string | undefined;
-  readonly wardrobe: PetWardrobeSnapshot | null | undefined;
   readonly usable: boolean;
   readonly isPrimary: boolean;
   readonly isMotion: boolean;
   readonly petLocked: boolean;
   readonly canRemove: boolean;
-  readonly provenanceLine: string | null;
   readonly busy: boolean;
   readonly renaming: boolean;
   readonly nameDraft: string;
@@ -86,27 +73,15 @@ export function PetDetailHeader({
   readonly onCancelRenaming: () => void;
   readonly onCommitRename: () => void;
   readonly onToggleFavorite?: (favorited: boolean) => void;
-  readonly onOpenCreator?: (creator: PetCreatorLink) => void;
-  /** Only for pets that can be rated from here; gallery pets are rated in their About panel. */
-  readonly onRate?: RatePet;
   readonly onToggleVisible: () => void;
   readonly onRequestRemove: () => void;
   readonly onInstall: () => void;
+  /** Starts a new pet of the user's own from this one; left out when it cannot be remixed. */
+  readonly onRemix?: () => void;
   readonly t: PetDetailTranslate;
 }) {
   return (
     <header className="cc-pet-head">
-      <span className="cc-pet-avatar" aria-hidden="true">
-        <PetPreviewCard
-          src={avatarSrc}
-          label={name}
-          spriteLayout={pet.spriteLayout}
-          previewFormat={usable ? (wardrobe?.previewFormat ?? (isMotion ? "image" : pet.previewFormat)) : (isMotion ? "image" : pet.previewFormat)}
-          previewWidth={usable ? (wardrobe?.previewWidth ?? pet.previewWidth) : pet.previewWidth}
-          previewHeight={usable ? (wardrobe?.previewHeight ?? pet.previewHeight) : pet.previewHeight}
-          size="mini"
-        />
-      </span>
       <div className="cc-pet-title">
         <div className="cc-pet-title-row">
           {usable && companion && renaming ? (
@@ -189,18 +164,9 @@ export function PetDetailHeader({
             </span>
           )}
           <span className="cc-pet-meta-item"><PetFormatBadge isMotion={isMotion} /></span>
-          {usable && provenanceLine && (
-            <span className="cc-pet-meta-item">{provenanceLine}</span>
-          )}
-          {usable && petAuthorName(pet) && (
-            <span className="cc-pet-meta-item">
-              <PetCreatorCredit pet={pet} compact onOpenCreator={onOpenCreator} t={t} />
-            </span>
-          )}
         </div>
       </div>
       <span className="cc-spacer" />
-      {onRate && <PetRatingButton pet={pet} petName={name} onRate={onRate} t={t} />}
       {onToggleFavorite && (
         <button
           type="button"
@@ -217,6 +183,16 @@ export function PetDetailHeader({
               : t(pet.favorited ? "cc.getPets.heart.favorited" : "cc.getPets.heart.label")}
           </span>
         </button>
+      )}
+      {onRemix && (
+        <Button
+          variant="secondary"
+          icon={<IconBrush />}
+          title={t("cc.remix.hint", { name })}
+          onClick={onRemix}
+        >
+          {t("cc.remix.action")}
+        </Button>
       )}
       {usable && companion && (
         <label className="cc-switch-label cc-pet-visibility">

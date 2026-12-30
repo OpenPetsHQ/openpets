@@ -6,7 +6,7 @@ import { assertPetPackageFiles } from "install-pet/spritesheet";
 import { getAppStateSnapshot } from "../state/state-store.js";
 import { installPetState, removePetState, upsertPetState } from "../state/installed-pets-state.js";
 import { setDefaultPet } from "../state/preferences-state.js";
-import type { OpenPetsStateV1 } from "../state/app-state-types.js";
+import type { OpenPetsStateV1, StudioPetSource } from "../state/app-state-types.js";
 import { fetchBoundedResponse } from "../shared/bounded-http.js";
 import { getCatalogPet } from "./catalog.js";
 import { assertMotionPetUnlocked, syncInstalledMotionPetCatalog, toCachedMotionCatalogMeta } from "../studio/motion-unlocks-service.js";
@@ -291,10 +291,6 @@ export async function updateCatalogPet(
   });
 }
 
-export async function installPetFromZipFile(zipPath: string): Promise<OpenPetsStateV1> {
-  return (await installPetFromZipFileWithResult(zipPath)).state;
-}
-
 export async function installPetFromZipFileWithResult(zipPath: string): Promise<LocalPetInstallResult> {
   const zip = await readBoundedUserPickedFile(zipPath, maxZipDownloadBytes, "pet zip");
   return installPetFromZipBufferWithResult(zip);
@@ -307,6 +303,10 @@ export interface PetZipUrlInstallOptions {
   readonly validateUrl: (value: string) => void;
   /** The Studio project the ZIP comes from, or null for one hosted elsewhere. */
   readonly studioProjectId: string | null;
+  /** Which pictures of the project the ZIP holds, when the caller knows. */
+  readonly studioVersion?: Pick<StudioPetSource, "atlasVersion" | "outfitVersions">;
+  /** The user's own copy of an official pet takes that pet's place; nothing else from Studio may. */
+  readonly replacesOfficialPet?: boolean;
 }
 
 /**
@@ -334,15 +334,26 @@ export async function installPetFromZipUrlWithResult(
       });
     });
     notifyInstallProgress({ petId: projectId, phase: "extracting" });
-    return await installPetFromZipBufferWithResult(zip, projectId);
+    return await installPetFromZipBufferWithResult(zip, {
+      kind: "studio",
+      projectId,
+      ...options.studioVersion,
+    }, options.replacesOfficialPet);
   } finally {
     notifyInstallProgress(null);
   }
 }
 
-/** A Studio pet can carry the id of the official pet it was imported from; never let it replace that one. */
-function assertStudioPetIdAvailable(petId: string): void {
+/**
+ * A Studio pet can carry the id of the official pet it was copied from. Someone
+ * else's must never replace that one; the user's own copy may, when they ask.
+ */
+function assertStudioPetIdAvailable(petId: string, replacesOfficialPet: boolean): void {
   const existing = getAppStateSnapshot().pets.installed.find((pet) => pet.id === petId);
+  const isOfficial = existing?.source !== undefined && "zip" in existing.source;
+  if (isOfficial && replacesOfficialPet && !existing?.builtIn) {
+    return;
+  }
   if (existing?.builtIn || (existing?.source && existing.source.kind !== "studio")) {
     throw new Error(`You already have another version of this pet (${existing.displayName}). Remove it first to add this one.`);
   }
@@ -350,7 +361,8 @@ function assertStudioPetIdAvailable(petId: string): void {
 
 async function installPetFromZipBufferWithResult(
   zip: Buffer,
-  studioProjectId: string | null = null,
+  studioSource: StudioPetSource | null = null,
+  replacesOfficialPet = false,
 ): Promise<LocalPetInstallResult> {
   validateZipMagic(zip);
   const petsRoot = getPetsRoot();
@@ -359,8 +371,8 @@ async function installPetFromZipBufferWithResult(
     await extractPetZip(zip, candidate);
     const petPackage = await readExtractedPetPackage(candidate);
     const { metadata } = petPackage;
-    if (studioProjectId !== null) {
-      assertStudioPetIdAvailable(metadata.id);
+    if (studioSource !== null) {
+      assertStudioPetIdAvailable(metadata.id, replacesOfficialPet);
     }
     const state = await runPetInstallTransaction({
       petsRoot,
@@ -373,7 +385,7 @@ async function installPetFromZipBufferWithResult(
         id: metadata.id,
         displayName: metadata.displayName,
         description: metadata.description,
-        ...(studioProjectId === null ? {} : { source: { kind: "studio", projectId: studioProjectId } }),
+        ...(studioSource === null ? {} : { source: studioSource }),
       }),
     });
     notifyPetInstallationChanged(metadata.id);
@@ -382,10 +394,6 @@ async function installPetFromZipBufferWithResult(
     await rm(candidate, { recursive: true, force: true });
     throw error;
   }
-}
-
-export async function installPetFromFolder(folderPath: string): Promise<OpenPetsStateV1> {
-  return (await installPetFromFolderWithResult(folderPath)).state;
 }
 
 export async function installPetFromFolderWithResult(folderPath: string, expectedId?: string): Promise<LocalPetInstallResult> {

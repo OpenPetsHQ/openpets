@@ -124,6 +124,42 @@ export interface StudioProjectCandidate {
   readonly previewUrl: string | null;
 }
 
+/** One drawing of an animation. Studio keeps every one, and its picture never changes. */
+export interface StudioAnimationTake {
+  readonly id: number;
+  /** What the user asked to change when it was drawn. */
+  readonly note: string;
+  readonly source: "drawn" | "edited";
+  /** Its frames side by side, or null without a signed link. */
+  readonly stripUrl: string | null;
+}
+
+export type StudioAnimationWarningCode = "small-frame" | "large-frame" | "background" | "other";
+
+/** Something Studio's own check found odd in the drawing it finished last. */
+export interface StudioAnimationWarning {
+  readonly code: StudioAnimationWarningCode;
+  /** Counted from 0; null when it is not about one frame. */
+  readonly frame: number | null;
+}
+
+/** Which take each frame of one row comes from. */
+export interface StudioFramePicks {
+  readonly rowId: string;
+  readonly picks: readonly number[];
+}
+
+export interface StudioTakeRef {
+  readonly rowId: string;
+  readonly takeId: number;
+}
+
+/** A row's frames side by side, as a PNG the user changed. */
+export interface StudioEditedFrames {
+  readonly rowId: string;
+  readonly strip: Uint8Array;
+}
+
 export interface StudioProjectRow {
   readonly id: string;
   readonly row: number;
@@ -132,14 +168,56 @@ export interface StudioProjectRow {
   readonly status: StudioProjectJobStatus;
   /** On a finished animation, a failed redo: the earlier version was kept. */
   readonly error: string | null;
-  /** Studio's own check found something odd, such as one frame much smaller than the rest. */
-  readonly flagged: boolean;
+  /** The left run is a free mirror of the right run until it is drawn on its own. */
+  readonly mirrored: boolean;
+  /** Oldest first. */
+  readonly takes: readonly StudioAnimationTake[];
+  /** One take id per frame; empty while the row has none. */
+  readonly picks: readonly number[];
+  readonly warnings: readonly StudioAnimationWarning[];
 }
 
 export interface StudioProjectSharing {
   readonly public: boolean;
   readonly hidden: boolean;
   readonly hearts: number;
+}
+
+/** One outfit of a pet. Studio draws it as a project of its own, with looks and animations like a pet's. */
+export interface StudioProjectOutfit {
+  readonly id: string;
+  readonly name: string;
+  readonly projectId: string;
+  readonly status: StudioProjectStatus;
+  readonly atlasVersion: number;
+  readonly atlasUrl: string | null;
+}
+
+/** The pet an outfit's project belongs to. */
+export interface StudioOutfitOwner {
+  readonly projectId: string;
+  readonly outfitId: string;
+  readonly name: string;
+  readonly description: string;
+}
+
+/** The published pet a remix starts from: one shared from Studio, or an official one. */
+export interface StudioRemixSource {
+  readonly kind: "community" | "gallery";
+  readonly id: string;
+}
+
+/** The pet a new outfit is for: one of the user's own, or an official pet to copy into Studio first. */
+export interface StudioOutfitTarget {
+  readonly kind: "project" | "gallery";
+  readonly id: string;
+}
+
+export interface StudioNewOutfit {
+  /** The user's pet with the new outfit in its list. */
+  readonly pet: StudioProjectSummary;
+  /** The outfit's own project. */
+  readonly outfit: StudioProjectSummary;
 }
 
 export interface StudioProjectSummary {
@@ -161,6 +239,11 @@ export interface StudioProjectSummary {
   readonly rows: readonly StudioProjectRow[];
   readonly sharing: StudioProjectSharing;
   readonly costs: StudioActionCosts;
+  /** The official pet this project is the user's own copy of. */
+  readonly galleryPetId: string | null;
+  readonly outfits: readonly StudioProjectOutfit[];
+  /** Set on an outfit's project; null on a pet. */
+  readonly outfitOf: StudioOutfitOwner | null;
 }
 
 export const STUDIO_PROJECT_LIMITS = {
@@ -168,8 +251,13 @@ export const STUDIO_PROJECT_LIMITS = {
   maxConcept: 600,
   maxDescription: 500,
   maxRedoNote: 300,
+  maxFrames: 8,
+  maxTakes: 60,
   maxPhotos: 3,
   maxLooks: 3,
+  maxOutfits: 16,
+  maxOutfitName: 40,
+  maxOutfitDescription: 300,
 } as const;
 
 const validStyleSet: ReadonlySet<string> = new Set(STUDIO_STYLE_IDS);
@@ -366,6 +454,120 @@ export function parseStudioMotionUnlockPurchase(raw: unknown): StudioMotionUnloc
   };
 }
 
+function parseTakes(raw: unknown, stripUrl: (takeId: number) => string | null): readonly StudioAnimationTake[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.slice(-STUDIO_PROJECT_LIMITS.maxTakes).flatMap((item): StudioAnimationTake[] => {
+    if (!item || typeof item !== "object") return [];
+    const rec = item as Record<string, unknown>;
+    const id = asInt(rec.id, 0);
+    if (id < 1) return [];
+    return [{
+      id,
+      note: asOptionalString(rec.note, STUDIO_PROJECT_LIMITS.maxRedoNote) ?? "",
+      source: rec.source === "edited" ? "edited" : "drawn",
+      stripUrl: stripUrl(id),
+    }];
+  });
+}
+
+function parsePicks(raw: unknown, frames: number, takes: readonly StudioAnimationTake[]): readonly number[] {
+  if (!Array.isArray(raw) || raw.length !== frames) return [];
+  const known = new Set(takes.map((take) => take.id));
+  return raw.every((pick) => known.has(pick)) ? raw : [];
+}
+
+function parseWarnings(raw: unknown, frames: number): readonly StudioAnimationWarning[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.slice(0, 32).map((item) => {
+    const rec = item && typeof item === "object" ? (item as Record<string, unknown>) : {};
+    const frame = asInt(rec.frame, -1);
+    const isAboutFrame = frame >= 0 && frame < frames;
+    const isSize = rec.code === "small-frame" || rec.code === "large-frame";
+    if (isSize && isAboutFrame) {
+      return { code: rec.code as StudioAnimationWarningCode, frame };
+    }
+    return { code: rec.code === "background" ? "background" : "other", frame: null };
+  });
+}
+
+function parseProjectStatus(raw: unknown): StudioProjectStatus {
+  return typeof raw === "string" && validProjectStatuses.has(raw) ? (raw as StudioProjectStatus) : "creating";
+}
+
+function atlasUrlOf(origin: string, projectId: string, atlasVersion: number, assetQuery: string): string | null {
+  if (atlasVersion <= 0 || !assetQuery) return null;
+  return `${origin}/api/projects/${encodeURIComponent(projectId)}/atlas.webp?v=${atlasVersion}&${assetQuery}`;
+}
+
+function parseOutfits(rawWardrobe: unknown, origin: string): readonly StudioProjectOutfit[] {
+  if (!rawWardrobe || typeof rawWardrobe !== "object") return [];
+  const { outfits } = rawWardrobe as Record<string, unknown>;
+  if (!Array.isArray(outfits)) return [];
+  return outfits.slice(0, STUDIO_PROJECT_LIMITS.maxOutfits).flatMap((item): StudioProjectOutfit[] => {
+    if (!item || typeof item !== "object") return [];
+    const rec = item as Record<string, unknown>;
+    const id = asOptionalString(rec.id, 32);
+    const projectId = asOptionalString(rec.projectId, 80);
+    if (!id || !projectId || !STUDIO_PROJECT_ID_PATTERN.test(projectId)) return [];
+    const atlasVersion = Math.max(0, asInt(rec.atlasVersion, 0));
+    return [{
+      id,
+      name: asOptionalString(rec.displayName, STUDIO_PROJECT_LIMITS.maxOutfitName) ?? id,
+      projectId,
+      status: parseProjectStatus(rec.status),
+      atlasVersion,
+      atlasUrl: atlasUrlOf(origin, projectId, atlasVersion, sanitizeAssetQuery(rec.assetQuery)),
+    }];
+  });
+}
+
+function parseOutfitOwner(raw: unknown): StudioOutfitOwner | null {
+  if (!raw || typeof raw !== "object") return null;
+  const rec = raw as Record<string, unknown>;
+  const projectId = asOptionalString(rec.projectId, 80);
+  const outfitId = asOptionalString(rec.outfitId, 32);
+  if (!projectId || !outfitId || !STUDIO_PROJECT_ID_PATTERN.test(projectId)) return null;
+  return {
+    projectId,
+    outfitId,
+    name: asOptionalString(rec.displayName, STUDIO_PROJECT_LIMITS.maxOutfitName) ?? outfitId,
+    description: asOptionalString(rec.description, STUDIO_PROJECT_LIMITS.maxOutfitDescription) ?? "",
+  };
+}
+
+/** A pet as it is once Studio has started this outfit for it. */
+export function withNewOutfit(pet: StudioProjectSummary, outfit: StudioProjectSummary): StudioProjectSummary {
+  if (!outfit.outfitOf || pet.outfits.some((item) => item.projectId === outfit.id)) return pet;
+  const entry: StudioProjectOutfit = {
+    id: outfit.outfitOf.outfitId,
+    name: outfit.outfitOf.name,
+    projectId: outfit.id,
+    status: outfit.status,
+    atlasVersion: outfit.atlasVersion,
+    atlasUrl: outfit.atlasUrl,
+  };
+  return { ...pet, outfits: [...pet.outfits, entry] };
+}
+
+/** Names one version of an outfit's pictures. */
+export function outfitVersion(outfit: StudioProjectOutfit): string {
+  return `${outfit.projectId}:${outfit.atlasVersion}`;
+}
+
+/** The finished outfits a download of this pet holds, each with the version of its pictures. */
+export function listOutfitVersions(pet: StudioProjectSummary): readonly string[] {
+  return pet.outfits
+    .filter((outfit) => outfit.status === "ready")
+    .map(outfitVersion)
+    .sort();
+}
+
+function parseGalleryPetId(rawOrigin: unknown): string | null {
+  if (!rawOrigin || typeof rawOrigin !== "object") return null;
+  const { source, id } = rawOrigin as Record<string, unknown>;
+  return source === "gallery" ? asOptionalString(id, 80) : null;
+}
+
 export function parseStudioProjectSummary(raw: unknown, origin: string): StudioProjectSummary {
   const obj = asRecord(raw, "studio project");
   const id = asString(obj.id, "project id", 80);
@@ -377,9 +579,7 @@ export function parseStudioProjectSummary(raw: unknown, origin: string): StudioP
   const concept = asOptionalString(obj.concept, STUDIO_PROJECT_LIMITS.maxConcept) ?? "";
   const description = asOptionalString(obj.description, 1000) ?? "";
   const style: StudioStyleId = isStudioStyleId(obj.style) ? obj.style : "auto";
-  const status: StudioProjectStatus = typeof obj.status === "string" && validProjectStatuses.has(obj.status)
-    ? (obj.status as StudioProjectStatus)
-    : "creating";
+  const status = parseProjectStatus(obj.status);
   const atlasVersion = Math.max(0, asInt(obj.atlasVersion, 0));
   const assetQuery = sanitizeAssetQuery(obj.assetQuery);
   const baseOrigin = normalizeOrigin(origin);
@@ -422,14 +622,21 @@ export function parseStudioProjectSummary(raw: unknown, origin: string): StudioP
       const rowStatus: StudioProjectJobStatus = typeof rec.status === "string" && validJobStatuses.has(rec.status)
         ? (rec.status as StudioProjectJobStatus)
         : "queued";
+      const frames = Math.min(STUDIO_PROJECT_LIMITS.maxFrames, Math.max(0, asInt(rec.frames, 0)));
+      const takes = parseTakes(rec.takes, (takeId) => (assetQuery
+        ? `${baseOrigin}/api/projects/${encodedId}/files/cells/${encodeURIComponent(rowId)}/${takeId}.png?${assetQuery}`
+        : null));
       rows.push({
         id: rowId,
         row: Math.max(0, asInt(rec.row, 0)),
         label: asOptionalString(rec.label, 80) ?? rowId,
-        frames: Math.max(0, asInt(rec.frames, 0)),
+        frames,
         status: rowStatus,
         error: asOptionalString(rec.error, 300),
-        flagged: Array.isArray(rec.warnings) && rec.warnings.length > 0,
+        mirrored: rec.kind === "mirror",
+        takes,
+        picks: parsePicks(rec.picks, frames, takes),
+        warnings: parseWarnings(rec.warnings, frames),
       });
       if (rows.length >= 32) break;
     }
@@ -439,9 +646,7 @@ export function parseStudioProjectSummary(raw: unknown, origin: string): StudioP
     ? (obj.sharing as Record<string, unknown>)
     : {};
 
-  const atlasUrl = atlasVersion > 0 && assetQuery
-    ? `${baseOrigin}/api/projects/${encodedId}/atlas.webp?v=${atlasVersion}&${assetQuery}`
-    : null;
+  const atlasUrl = atlasUrlOf(baseOrigin, id, atlasVersion, assetQuery);
 
   return {
     id,
@@ -468,6 +673,9 @@ export function parseStudioProjectSummary(raw: unknown, origin: string): StudioP
       hearts: Math.max(0, asInt(sharingRaw.hearts, 0)),
     },
     costs: parseStudioActionCosts(obj.costs),
+    galleryPetId: parseGalleryPetId(obj.importedFrom),
+    outfits: parseOutfits(obj.wardrobe, baseOrigin),
+    outfitOf: parseOutfitOwner(obj.outfitOf),
   };
 }
 

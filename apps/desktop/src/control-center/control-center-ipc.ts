@@ -32,9 +32,10 @@ import {
   syncPinnedPets,
 } from "../pets/companion-carriers.js";
 import { readInstalledPetPresentation } from "../pets/installed-pet-layout.js";
+import { installAndWelcomePet } from "../pets/pet-arrival.js";
 import { getPetActivities, playPetActivity, setPetActivityEnabled } from "../pets/pet-activities.js";
 import { getPetFetchMenuState, startPetFetch } from "../pets/pet-fetch.js";
-import { installPet, installPetFromFolder, installPetFromZipFile, installPetFromZipUrlWithResult, installPetWardrobe, removePet } from "../pets/pet-installation.js";
+import { installPet, installPetFromFolderWithResult, installPetFromZipFileWithResult, installPetFromZipUrlWithResult, installPetWardrobe, removePet, type PetZipUrlInstallOptions } from "../pets/pet-installation.js";
 import { normalizePetPoolOrder } from "../pets/pet-pool.js";
 import { applyRoamingToAllPets } from "../pets/pet-roaming-controller.js";
 import { getPetWardrobeSnapshot, getRequestedPetOutfitId, notifyMotionWardrobeUnlocksChanged, retryPetOutfit, updatePetWardrobe } from "../pets/pet-wardrobe.js";
@@ -116,6 +117,7 @@ import {
   isLaunchAtLoginSupported,
 } from "./control-center-settings-ipc.js";
 import { installControlCenterCreatorsIpcHandlers } from "./control-center-creators-ipc.js";
+import { installControlCenterSupportIpcHandlers } from "./control-center-support-ipc.js";
 import { installControlCenterTeamsIpcHandlers } from "./control-center-teams-ipc.js";
 import { installControlCenterUpdatesIpcHandlers } from "./control-center-updates-ipc.js";
 import { installControlCenterVoiceDevicesIpcHandlers } from "./control-center-voice-devices-ipc.js";
@@ -361,6 +363,11 @@ export async function handleStudioBillingDeepLink(link: StudioBillingLinkParseRe
   focusOrOpenControlCenterWindowTarget({ route: "studio" });
 }
 
+function describeOperatingSystem(): string {
+  const names: Partial<Record<NodeJS.Platform, string>> = { darwin: "macOS", win32: "Windows", linux: "Linux" };
+  return `${names[process.platform] ?? process.platform} ${process.getSystemVersion()}`;
+}
+
 export function installInternalUiHandlers(): void {
   if (internalUiHandlersInstalled) {
     return;
@@ -449,13 +456,13 @@ export function installInternalUiHandlers(): void {
         ...(result.hearts === undefined ? {} : { hearts: result.hearts }),
       };
     },
-    setPetRating: async (petId, paws, tags, insightsTarget) => {
-      const petRatings = persistPetRating(petId, paws === null ? null : { paws, tags });
+    setPetRating: async (petId, paws, insightsTarget) => {
+      const petRatings = persistPetRating(petId, paws === null ? null : { paws });
       if (!insightsTarget) {
         return { petRatings };
       }
       const deviceId = getOrCreateInsightsDeviceId();
-      const result = await setPetDeviceRating(insightsTarget, deviceId, paws, tags);
+      const result = await setPetDeviceRating(insightsTarget, deviceId, paws);
       return {
         petRatings,
         synced: result.synced,
@@ -476,9 +483,12 @@ export function installInternalUiHandlers(): void {
     retryPetOutfit,
     installPetWardrobe,
     refreshPetWindowsForPetId,
-    installPet,
-    installPetFromFolder,
-    installPetFromZipFile,
+    installPet: (petId) => installAndWelcomePet(async () => {
+      await installPet(petId);
+      return { petId };
+    }),
+    installPetFromFolder: (path) => installAndWelcomePet(() => installPetFromFolderWithResult(path)),
+    installPetFromZipFile: (path) => installAndWelcomePet(() => installPetFromZipFileWithResult(path)),
     removePet,
     resetDefaultPetToInitialPosition,
     logger: {
@@ -730,12 +740,17 @@ export function installInternalUiHandlers(): void {
   void motionUnlocksService.warmUp().catch((error: unknown) => {
     warn("ui", "motion unlocks startup warmup failed", { error: String(error) });
   });
-  const installCommunityPetFromZipUrl = async (zipUrl: string, validateUrl: (value: string) => void) => {
-    const result = await installPetFromZipUrlWithResult(zipUrl, {
+  const installCommunityPetFromZipUrl = async (
+    zipUrl: string,
+    validateUrl: (value: string) => void,
+    studioOptions?: Pick<PetZipUrlInstallOptions, "studioVersion" | "replacesOfficialPet">,
+  ) => {
+    const result = await installAndWelcomePet(() => installPetFromZipUrlWithResult(zipUrl, {
       maxBytes: feedCommunityPetMaxZipBytes,
       validateUrl,
       studioProjectId: studioProjectIdFromDownloadUrl(zipUrl, marketplaceOrigin()),
-    });
+      ...studioOptions,
+    }));
     return { petId: result.petId, displayName: result.displayName };
   };
   controlCenterFeedIpc = installControlCenterFeedIpcHandlers({
@@ -759,6 +774,17 @@ export function installInternalUiHandlers(): void {
         warn("ui", "motion unlocks refresh after vote failed", { error: String(error) });
       });
     },
+    logger: {
+      debug: (message, fields) => debug("ui", message, fields),
+      warn: (message, fields) => warn("ui", message, fields),
+    },
+  });
+
+  installControlCenterSupportIpcHandlers({
+    registerHandle,
+    sessionStore: studioSessionStore,
+    client: studioClient,
+    appLabel: `OpenPets ${getCurrentAppVersion()} · ${describeOperatingSystem()}`,
     logger: {
       debug: (message, fields) => debug("ui", message, fields),
       warn: (message, fields) => warn("ui", message, fields),

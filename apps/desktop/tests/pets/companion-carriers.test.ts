@@ -30,6 +30,7 @@ if (Number(process.versions.node.split(".")[0]) < 22) {
   const created: string[] = [];
   const destroyed: string[] = [];
   const effectiveVisibility = new Map<string, boolean>();
+  const greeted: string[] = [];
   const previous: Array<{ id: string; prior: string | undefined; away: boolean }> = [];
   const installed = [{ id: "pet-a", broken: false }, { id: "pet-b", broken: false }];
 
@@ -55,6 +56,7 @@ if (Number(process.versions.node.split(".")[0]) < 22) {
       updateCompanion(id, { position, perMonitorPositions });
     },
   });
+  stub("shared/logger", { debug: () => {}, error: () => {}, info: () => {}, warn: () => {} });
   stub("pets/default-pet-chat", {
     bindDefaultPetChatWindow: (window: BrowserWindow) => { selectedWindow = window; },
     collapseDefaultPetChat: () => { collapseCount += 1; },
@@ -77,6 +79,8 @@ if (Number(process.versions.node.split(".")[0]) < 22) {
           }
         },
         getDefaultPetWindowForPlugins: () => window,
+        getDefaultPetLanPosition: () => window && snapshot.companions.find((item) => item.id === id)?.position,
+        greetOnArrival: () => { greeted.push(id); },
         destroyDefaultPet: () => {
           port.recordPosition({ x: 99, y: 99 }, "display");
           if (window) port.unbindChatWindow(window);
@@ -206,5 +210,40 @@ if (Number(process.versions.node.split(".")[0]) < 22) {
   assert.notEqual(adapter.getCompanionCarrier("a"), a);
   lateBorrow.release();
   assert.ok(adapter.getCompanionCarrier("a"));
+  adapter.disposeCompanionCarriers();
+
+  // Adding a pet in the app: a new one appears beside the others and waves; one the user already had stays as it was.
+  const { _setScreenForTesting } = await import("../../src/platform/display.js");
+  const { installAndWelcomePet } = await import("../../src/pets/pet-arrival.js");
+  const area = { x: 0, y: 0, width: 1920, height: 1080 };
+  const display = { bounds: area, workArea: area };
+  _setScreenForTesting({
+    getAllDisplays: () => [display],
+    getPrimaryDisplay: () => display,
+    getDisplayNearestPoint: () => display,
+  });
+  const corner = { x: 1556, y: 636 };
+  snapshot = { ...snapshot, companions: [{ ...record("a"), position: corner }] };
+  adapter.reconcileCompanionCarriers(snapshot, false);
+  const install = async () => {
+    if (!installed.some((pet) => pet.id === "pet-new")) {
+      installed.push({ id: "pet-new", broken: false });
+      const newcomer = { ...record("new"), visible: false, position: null };
+      snapshot = { ...snapshot, companions: [...snapshot.companions, newcomer] };
+    }
+    return { petId: "pet-new" };
+  };
+  await installAndWelcomePet(install);
+  const arrived = snapshot.companions.find((item) => item.id === "new");
+  assert.equal(effectiveVisibility.get("new"), true);
+  assert.ok(arrived?.position && Math.abs(arrived.position.x - corner.x) >= 200, "the new pet does not cover the current one");
+  assert.equal(snapshot.primaryCompanionId, "a", "the current pet stays the primary one");
+  assert.deepEqual(greeted, ["new"]);
+
+  updateCompanion("new", { visible: false });
+  await installAndWelcomePet(install);
+  assert.equal(snapshot.companions.find((item) => item.id === "new")?.visible, false, "reinstalling keeps a hidden pet hidden");
+  assert.deepEqual(greeted, ["new"]);
+  _setScreenForTesting(null);
   adapter.disposeCompanionCarriers();
 }

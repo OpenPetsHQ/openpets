@@ -3,9 +3,12 @@ import test from "node:test";
 
 import {
   findCreatedProject,
+  isDesktopPetOutdated,
+  isOnDesktop,
   isStudioProjectWorking,
   keepLoadedPictures,
   listStudioAnimations,
+  sharedStudioPetOptions,
 } from "../../src/renderer/src/studio/studio-project-state.js";
 import { parseStudioProjectSummary } from "../../src/studio/studio-billing-contract.js";
 
@@ -95,4 +98,50 @@ test("the left run asks for no paid redo of its own when the right run it copies
     listStudioAnimations(rowsWith(right)).find((animation) => animation.jobId === "running-left");
   assert.equal(leftRun("failed")?.follows, "running-right");
   assert.equal(leftRun("done")?.follows, null);
+});
+
+test("a post can show the user's pets only while others can see them", () => {
+  const finished = { status: "ready", atlasVersion: 1 };
+  const pets = [
+    project({ ...finished, id: "proj_private", sharing: { public: false } }),
+    project({ ...finished, id: "proj_public", sharing: { public: true } }),
+    project({ ...finished, id: "proj_hidden", sharing: { public: true, hidden: true } }),
+  ];
+  assert.deepEqual(sharedStudioPetOptions(pets).map((pet) => pet.id), ["proj_public"]);
+});
+
+test("a pet on the desktop is only called outdated when its version is known", () => {
+  const ready = project({ status: "ready", atlasVersion: 5 });
+  const installed = (atlasVersion: number) => ({ atlasVersion, outfitVersions: [] });
+  assert.equal(isDesktopPetOutdated(ready, installed(4)), true);
+  assert.equal(isDesktopPetOutdated(ready, installed(5)), false);
+  assert.equal(isDesktopPetOutdated(ready, undefined), false);
+  assert.equal(isDesktopPetOutdated(project({ status: "generating", atlasVersion: 5 }), installed(4)), false);
+});
+
+test("a finished, redrawn or deleted outfit makes the pet on the desktop outdated, an unfinished one does not", () => {
+  const dressed = (status: string, atlasVersion: number) => project({
+    status: "ready",
+    atlasVersion: 5,
+    wardrobe: { outfits: [{ id: "rain", displayName: "Rainy day", projectId: "proj_rain", status, atlasVersion }] },
+  });
+  const plain = { atlasVersion: 5, outfitVersions: [] };
+  assert.equal(isDesktopPetOutdated(dressed("generating", 0), plain), false);
+  assert.equal(isDesktopPetOutdated(dressed("ready", 1), plain), true);
+
+  const withRain = { atlasVersion: 5, outfitVersions: ["proj_rain:1"] };
+  assert.equal(isDesktopPetOutdated(dressed("ready", 1), withRain), false);
+  assert.equal(isDesktopPetOutdated(dressed("ready", 2), withRain), true);
+  assert.equal(isDesktopPetOutdated(project({ status: "ready", atlasVersion: 5 }), withRain), true);
+});
+
+test("the official pet does not count as the user's own copy of it being on the desktop", () => {
+  const copy = project({
+    status: "ready",
+    atlasVersion: 1,
+    petId: "nightly-fox",
+    importedFrom: { source: "gallery", id: "nightly-fox" },
+  });
+  assert.equal(isOnDesktop(copy, new Set(["nightly-fox"])), false);
+  assert.equal(isOnDesktop(copy, new Set(["nightly-fox", copy.id])), true);
 });

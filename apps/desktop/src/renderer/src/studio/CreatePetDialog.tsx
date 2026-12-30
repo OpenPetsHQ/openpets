@@ -14,11 +14,18 @@ import { useI18n } from "../i18n.js";
 import { PageNotice } from "../shell/page-kit.js";
 import { CreditCost } from "./CreditCost.js";
 import { LookCountPicker } from "./LookCountPicker.js";
+import { MakeoverPet } from "./MakeoverPet.js";
+import { describeRemix, type RemixRequest } from "./pet-makeover.js";
 import { PhotoField } from "./PhotoField.js";
 import { StylePicker } from "./StylePicker.js";
 import { findCreatedProject } from "./studio-project-state.js";
 import type { OpenBuyCreditsOptions } from "./use-studio-credits.js";
 import { useStagedPhotos } from "./use-staged-photos.js";
+
+import "./studio.css";
+
+/** Leaves room for the description of the pet that is remixed. */
+const maxRemixChange = 300;
 
 const suggestedNames = [
   "Mochi",
@@ -33,13 +40,17 @@ const suggestedNames = [
   "Sprout",
 ] as const;
 
-/** Everything a new pet needs on one form: a photo, a description or both, then a style. */
+/**
+ * Everything a new pet needs on one form: a photo, a description or both, then a
+ * style. A remix starts from a published pet instead, and asks what should differ.
+ */
 export function CreatePetDialog({
   isOpen,
   api,
   balance,
   costs,
   projects,
+  remix = null,
   onClose,
   onCreated,
   onOpenBuyCredits,
@@ -50,6 +61,7 @@ export function CreatePetDialog({
   readonly balance: number | null;
   readonly costs: StudioActionCosts;
   readonly projects: readonly StudioProjectSummary[];
+  readonly remix?: RemixRequest | null;
   readonly onClose: () => void;
   readonly onCreated: (project: StudioProjectSummary) => void;
   readonly onOpenBuyCredits: (options: OpenBuyCreditsOptions) => void;
@@ -60,7 +72,10 @@ export function CreatePetDialog({
   const nameId = useId();
   const conceptId = useId();
 
-  const [name, setName] = useState("");
+  const remixName = remix
+    ? t("cc.remix.name", { name: remix.petName }).slice(0, STUDIO_PROJECT_LIMITS.maxName)
+    : "";
+  const [name, setName] = useState(remixName);
   const [concept, setConcept] = useState("");
   const [style, setStyle] = useState<StudioStyleId>("auto");
   const [looks, setLooks] = useState(1);
@@ -85,7 +100,7 @@ export function CreatePetDialog({
 
   const looksCost = looks * costs.look;
   const canAfford = balance === null || balance >= looksCost;
-  const hasDraft = name.trim().length > 0 || concept.trim().length > 0 || photos.length > 0;
+  const hasDraft = name.trim() !== remixName || concept.trim().length > 0 || photos.length > 0;
 
   const requestClose = (): boolean => {
     if (busyRef.current) return false;
@@ -118,7 +133,12 @@ export function CreatePetDialog({
       nameInputRef.current?.focus();
       return;
     }
-    if (photos.length === 0 && !concept.trim()) {
+    if (remix && !concept.trim() && style === "auto") {
+      setError(t("cc.remix.needChange"));
+      conceptInputRef.current?.focus();
+      return;
+    }
+    if (!remix && photos.length === 0 && !concept.trim()) {
       setError(t("cc.studio.create.either"));
       conceptInputRef.current?.focus();
       return;
@@ -133,10 +153,11 @@ export function CreatePetDialog({
     try {
       const result = await api.createStudioProject({
         name: petName,
-        concept: concept.trim(),
+        concept: remix ? describeRemix(remix.description, concept) : concept.trim(),
         style,
         looks,
         photoHandles: photos.map((photo) => photo.handle),
+        ...(remix ? { remix: remix.source } : {}),
       });
       if (result.ok) {
         onCreated(result.data);
@@ -177,8 +198,12 @@ export function CreatePetDialog({
       >
         <header className="cc-studio-create-head">
           <div>
-            <h2 id={titleId}>{t("cc.studio.create.title")}</h2>
-            <p id={introId}>{t("cc.studio.create.either")}</p>
+            <h2 id={titleId}>
+              {remix ? t("cc.remix.title", { name: remix.petName }) : t("cc.studio.create.title")}
+            </h2>
+            <p id={introId}>
+              {remix ? t("cc.remix.body", { name: remix.petName }) : t("cc.studio.create.either")}
+            </p>
           </div>
           <button
             type="button"
@@ -202,28 +227,34 @@ export function CreatePetDialog({
         >
           <div className="cc-studio-create-body">
             <div className="cc-studio-create-column">
-              <PhotoField
-                photos={photos}
-                disabled={busy}
-                onPick={() => {
-                  setError(null);
-                  void pick();
-                }}
-                onDropFiles={(files) => {
-                  setError(null);
-                  void addFiles(files);
-                }}
-                onRemove={remove}
-              />
+              {remix ? (
+                <MakeoverPet petName={remix.petName} picture={remix.picture} />
+              ) : (
+                <PhotoField
+                  photos={photos}
+                  disabled={busy}
+                  onPick={() => {
+                    setError(null);
+                    void pick();
+                  }}
+                  onDropFiles={(files) => {
+                    setError(null);
+                    void addFiles(files);
+                  }}
+                  onRemove={remove}
+                />
+              )}
               <div className="cc-studio-field">
-                <label htmlFor={conceptId}>{t("cc.studio.create.conceptLabel")}</label>
+                <label htmlFor={conceptId}>
+                  {t(remix ? "cc.remix.changeLabel" : "cc.studio.create.conceptLabel")}
+                </label>
                 <textarea
                   ref={conceptInputRef}
                   id={conceptId}
                   rows={5}
                   value={concept}
-                  maxLength={STUDIO_PROJECT_LIMITS.maxConcept}
-                  placeholder={t("cc.studio.create.conceptPlaceholder")}
+                  maxLength={remix ? maxRemixChange : STUDIO_PROJECT_LIMITS.maxConcept}
+                  placeholder={t(remix ? "cc.remix.changePlaceholder" : "cc.studio.create.conceptPlaceholder")}
                   disabled={busy}
                   onChange={(event) => {
                     setConcept(event.target.value);

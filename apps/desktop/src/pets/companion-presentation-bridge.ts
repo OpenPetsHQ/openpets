@@ -15,6 +15,7 @@ import { createPetTransientPresentation, type PetTransientPresentation } from ".
 import {
   applyPetBodyReaction,
   clearTransientReaction,
+  getCommittedCompanionAppearance,
   getCompanionPresentation,
   getTransientDisplayDurationMs,
   getTransientReactionAnimationMs,
@@ -53,6 +54,9 @@ export interface CompanionPresentationBridgeDeps {
 
 const managerCheckInBubblePluginId = "openpets.manager-check-ins";
 const busyStatusBadgeMs = 120_000;
+/** How often, and for how long, a pet that just arrived is checked for being on screen. */
+const arrivalCheckMs = 200;
+const arrivalTimeoutMs = 10_000;
 
 function getDefaultTransientReactionAnimationMs(transientDisplay: PetTransientDisplay): number | null {
   return getTransientReactionAnimationMs(transientDisplay);
@@ -65,6 +69,7 @@ function getDefaultTransientDisplayDurationMs(transientDisplay: PetTransientDisp
 export function createCompanionPresentationBridge(deps: CompanionPresentationBridgeDeps) {
   let underlyingBodyContext: MotionContextReaction | "idle" = "idle";
   const clickGreeter = createClickGreeter();
+  let arrivalTimer: ReturnType<typeof setTimeout> | null = null;
   const pettingResponse = createPettingResponse();
   const agentAttention = createAgentAttention();
 
@@ -327,13 +332,43 @@ export function createCompanionPresentationBridge(deps: CompanionPresentationBri
     });
   }
 
-  function greetOnClick(): void {
+  function greet(): void {
     const companionId = deps.motionHandleId;
     void clickGreeter.greet(getInteractionTarget).then((result) => {
-      if (result) debug("pet.default", "click greeting settled", { companionId, status: result.status });
+      if (result) debug("pet.default", "greeting settled", { companionId, status: result.status });
     }).catch((error: unknown) => {
-      warn("pet.default", "click greeting failed", { companionId, error: error instanceof Error ? error.message : String(error) });
+      warn("pet.default", "greeting failed", { companionId, error: error instanceof Error ? error.message : String(error) });
     });
+  }
+
+  function isPetOnScreen(): boolean {
+    const window = deps.getWindow();
+    if (!window || window.isDestroyed()) return false;
+    return getCommittedCompanionAppearance(window, deps.motionHandleId)?.capabilities.available === true;
+  }
+
+  function cancelArrivalGreeting(): void {
+    if (arrivalTimer) clearTimeout(arrivalTimer);
+    arrivalTimer = null;
+  }
+
+  /** A pet that was just added waves once its artwork is on screen; one that never appears stays quiet. */
+  function greetOnArrival(): void {
+    cancelArrivalGreeting();
+    const deadline = Date.now() + arrivalTimeoutMs;
+    const greetWhenReady = (): void => {
+      arrivalTimer = null;
+      if (isPetOnScreen()) {
+        greet();
+        return;
+      }
+      if (Date.now() >= deadline) {
+        debug("pet.default", "arrival greeting skipped", { companionId: deps.motionHandleId, reason: "not-on-screen" });
+        return;
+      }
+      arrivalTimer = setTimeout(greetWhenReady, arrivalCheckMs);
+    };
+    greetWhenReady();
   }
 
   function getRenderedDisplay(): PetTransientDisplay | null {
@@ -375,6 +410,7 @@ export function createCompanionPresentationBridge(deps: CompanionPresentationBri
   }
 
   function dispose(): void {
+    cancelArrivalGreeting();
     transientPresentation.reset();
     try {
       defaultPetBubbleArbiter.dispose();
@@ -398,7 +434,8 @@ export function createCompanionPresentationBridge(deps: CompanionPresentationBri
     applyExternalPetShowMedia,
     applyExternalPetStatusReaction,
     handleBubbleDismissed,
-    greetOnClick,
+    greet,
+    greetOnArrival,
     petOnRub,
     syncNeedsYou,
     acknowledgeAgentNeed,

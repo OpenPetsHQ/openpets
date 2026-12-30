@@ -181,6 +181,9 @@ Opened from **`+ Share feedback`** (or contextual links) via `AccessibleDialog`:
   tab of a Marketplace or bundled plugin): *"Report a problem"* opens the composer
   on `Bugs` with the plugin's name, id and version filled in.
 
+Account, credit and pet problems are private. The tile below the board leads to
+[Help & support](/desktop) instead.
+
 ---
 
 ## System architecture & module ownership

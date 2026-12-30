@@ -1,12 +1,12 @@
 ---
-description: "v5.0.0 cohesive Community Hub IA (Feed, Challenges, Pet Vote, Updates), art-directed Challenges contract, Notifications page, native User Profiles, and Studio Admin authoring."
+description: "v5.0.0 cohesive Community Hub IA (Feed, Challenges, Pet Vote), art-directed Challenges contract, Notifications page, native User Profiles, and Studio Admin authoring."
 ---
 
 # Community Hub: Challenges, Pet Vote, Profiles & Activity (`v5.0.0`)
 
 > **Status: Shipped in `v5.0.0`.** All five implementation phases are complete across `web/studio`, `web/app`, `apps/desktop`, and `docs/`. Note: `/studio/**` routes run with `ssr: false` in `web/nuxt.config.js`, so non-JS link crawlers require an edge/worker OpenGraph HTML handler as a follow-up if full social unfurling is desired for dynamic routes.
 
-OpenPets `v5.0.0` turns Control Center's social home into a cozy, inclusive **Community** hub (**`Feed`** · **`Challenges`** · **`Pet Vote`** · **`Updates`**) paired with a lightweight **Notifications page** and expressive **User Profiles** — backed by a unified contract shared across `web/studio`, `web/app`, and `apps/desktop`, while keeping all administration cleanly inside Web Studio Admin (`/studio/admin`).
+OpenPets `v5.0.0` turns Control Center's social home into a cozy, inclusive **Community** hub (**`Feed`** · **`Challenges`** · **`Pet Vote`**) paired with a lightweight **Notifications page** and expressive **User Profiles** — backed by a unified contract shared across `web/studio`, `web/app`, and `apps/desktop`, while keeping all administration cleanly inside Web Studio Admin (`/studio/admin`).
 
 ---
 
@@ -48,9 +48,8 @@ Top-level Control Center navigation stays focused at six primary items (`Compani
 | **`Feed`** | *"Give me the live pulse of OpenPets."* | No badge. |
 | **`Challenges`** | *"What pet contests can I enter and what can I win?"* | Active consumer challenge count badge when `> 0`. |
 | **`Pet Vote`** | *"Vote on the next official pet and see past winners."* | Subtle dot only while a ballot is open and unvoted. |
-| **`Updates`** | *"What changed in OpenPets? Releases and official news."* | Unread count/dot for unseen official announcements. |
 
-The outer `Community` sidebar item shows a single quiet dot when there is an unread personal activity notification, an unseen official announcement, or a newly opened Pet Vote / Featured Challenge that the user has not visited yet. Opening `Community` clears the unseen-event indicator for the current Pet Vote or Featured Challenge so users are never nagged for 7 days if they choose not to enter or vote; persistent dots are reserved strictly for personal unread Activity Notifications and unseen official announcements.
+The outer `Community` sidebar item shows a single quiet dot when there is a newly opened Pet Vote / Featured Challenge that the user has not visited yet. Opening `Community` clears the unseen-event indicator for the current Pet Vote or Featured Challenge so users are never nagged for 7 days if they choose not to enter or vote; anything about the user, and news from OpenPets, belongs to the `Notifications` sidebar item instead.
 
 ### Placement matrix
 
@@ -60,7 +59,7 @@ The outer `Community` sidebar item shows a single quiet dot when there is an unr
 | **Pet & Showcase Challenges** (Launch, Photo, Creative Theme, Trophy) | **`Community -> Challenges`** | Side column + `challenge_entry` / `challenge_won` cards in stream. |
 | **Plugin Hackathons** (SDK4 / GitHub builder contests) | **`Plugins`** (`/plugins/hackathon` on web) | Kept out of `Community -> Challenges` so everyday pet owners stay focused on companions. |
 | **Pet Voting** (`Pet Choice`) | **`Community -> Pet Vote`** | Side column (or strip in a narrow window) while open. |
-| **Official Releases & News** | **`Community -> Updates`** | Latest release line in the side column. |
+| **Official Releases & News** | **`Notifications -> What's new`** | Latest release line in the side column. |
 | **Activity Notifications** | **`Notifications` page (sidebar)** | Unread count on the sidebar row; clears on open. Each one leads to the Moment, comment, challenge, pet or profile it is about. |
 | **User & Creator Profiles** | **In-app Profile view (`Community` header chip or any `@username`/avatar)** | Accessible anywhere a creator appears across `Feed`, `Challenges`, `Pet Vote`, and comments. |
 | **Motion Pets & Limited Drops** | **`Get Pets`** | Appears in `Community -> Feed` only when a newly released or time-boxed `limited_claim` drop is live and unowned. |
@@ -83,7 +82,7 @@ Structured into clean lanes focused on pet-and-owner contests (`photo`, `moment`
 
 1. **Running challenges:** one poster each, with the challenge's 3D trophy on a solid theme colour, its tagline, what you win, time left, entry count and a single **Enter** button.
 2. **Coming next:** upcoming and judging rounds as short rows with a small trophy.
-3. **Hall of Fame:** finished rounds as tiles with the trophy beside the winning picture, the winner's name and, where one was made, a link to the pet.
+3. **Hall of Fame:** one compact timeline below everything else, newest first. Each row has the small trophy they won on the line, the winner's name, the challenge and date, a link to the pet where one was made, and the winning picture. Big art and theme colours belong to running challenges only, so past winners never compete with them.
 
 Trophies are bundled in `apps/desktop/assets/challenge-trophies/`. A challenge with an uploaded `coverImage` shows that picture instead.
 
@@ -91,18 +90,18 @@ Trophies are bundled in `apps/desktop/assets/challenge-trophies/`. A challenge w
 
 Clicking any challenge card or challenge chip opens an in-app detail view inside Control Center:
 
-- **Opening scene:** the challenge's poster at full width: trophy, title, tagline, prize, time left and **Enter**. Once decided, the winner and their picture take the prize's place.
+- **Header:** one slim band with the trophy, title and tagline, and at its end the prize and **Enter**. It has the challenge's colour while the round runs. Once decided it turns plain, and the winner with a small picture takes the prize's place.
 - **How it works:** numbered rules and a start-to-end bar beside the entries, only while the challenge is open or coming up.
-- **Top 3 (Threshold-Gated):** first place as a large picture with second and third stacked beside it, each with a gold, silver or bronze medal, appear above the grid **only once a round has `>= 5` entries**; smaller early rounds display an equal-footing gallery so the room feels welcoming rather than sparse.
-- **Fair Discovery Sorting:** Entry grids offer **`Most Hearted`** and **`Newest`** sorting so late entries still get discovered and cheered on instead of being buried under day-one posts.
+- **Standings:** entries are one compact list (`feed/EntryRow.tsx`): place, small picture, title, author and hearts. Places, with gold, silver and bronze for the top three, show **only once a round has `>= 5` entries** and only in Most Hearted order, so nobody comes last in a room of three.
+- **Fair Discovery Sorting:** Entries offer **`Most Hearted`** and **`Newest`** sorting so late entries still get discovered and cheered on instead of being buried under day-one posts.
 - **"Your Entry" Status Bar:** When the viewer has entered, displays their live standing, a transparent replace-entry option while open (*clarifying that switching entries uses the new post's hearts while your previous Moment stays safely on your profile*), and a prominent **"Share link to get hearts"** 1-click copy CTA driving external traffic back to `openpets.dev`.
-- **Entry gallery:** pictures first (click to enlarge), text posts shown as their words. Hearts, encouraging comment threads (`FeedCommentsDialog` with warm placeholder copy), clickable creator profiles, **Report**, canonical share links, and 1-click pet installs directly inline.
+- **On each row:** the picture enlarges or opens the pet, and text posts show a small quote mark. Hearts, encouraging comment threads (`FeedCommentsDialog` with warm placeholder copy), clickable creator profiles, **Report**, canonical share links, and 1-click pet installs directly inline.
 
 #### Native 1-step Desktop entry & Pet ↔ Community bridge
 
-- **Desktop Pet right-click `"Share a Moment…"` (`apps/desktop/src/pets/pet-window-context-menu.ts`):** Clicking `"Share a Moment…"` on any desktop companion opens Control Center straight to `MomentComposerDialog` with that pet pre-tagged — and when a compatible Moment challenge is active, surfaces a 1-click *"Enter this week's challenge"* toggle right inside the composer.
+- **Desktop Pet right-click `"Share a Moment…"` (`apps/desktop/src/pets/pet-window-context-menu.ts`):** Clicking `"Share a Moment…"` on any desktop companion opens Control Center straight to `MomentComposerDialog` with that pet pre-tagged. The composer offers every running challenge a post can enter, with none picked by default.
 - **Moment / Showcase (`moment`) with screenshot privacy reassurance:** `"Post & Enter"` mode inside `apps/desktop/src/renderer/src/feed/MomentComposerDialog.tsx` lets desktop users with **0 Studio credits** paste or drop a screenshot (or share a pet-only moment with no desktop screenshot required), preview thumbnails clearly, see a warm reminder (*"Crop to your pet's corner — keep private tabs out of view"*), and create + enter a Moment in one action (`POST /api/moments` → `POST /api/challenges/{slug}/enter`), alongside picking an existing Moment.
-- **Weekly Pet Photo Contest (`photo`):** Honest, warm framing (*"Turn your real-life pet into a custom pixel companion for everyone's desktop"*, showing the polaroid → pixel pet transformation) with native photo drop/pick + caption directly inside the contest card using existing staged upload IPC → `POST /api/challenges/{slug}/photo`.
+- **Weekly Pet Photo Contest (`photo`):** Honest, warm framing (*"Turn your real-life pet into a custom pixel companion for everyone's desktop"*, showing the polaroid → pixel pet transformation) with the shared composer opened on this contest (one photo and a caption) using existing staged upload IPC → `POST /api/challenges/{slug}/photo`.
 - **Shared Pet (`pet`):** In-app picker listing the user's eligible public shared Studio pets, surfacing a Studio web link only when the user has no shared pet yet.
 
 ### `Community -> Pet Vote` (Weekly Pet Choice Hub)
@@ -114,13 +113,13 @@ Gives Pet Choice a dedicated home rather than relying solely on a feed banner an
 3. **Past Winners Archive:** Visual grid of previous Pet Choice winners with **1-click Install** straight to the desktop.
 4. **`Pet Vote` ↔ `Feedback (Pets)` Pipeline Bridge:** A quiet footer link (*"Want to suggest a pet for a future ballot? Share your idea in Feedback →"*) connecting `Feedback -> Pets` (`docs/feedback.md`) directly into the Pet Choice finalist funnel.
 
-### `Community -> Updates` (Official Releases & News)
+### `Notifications -> What's new` (Official Releases & News)
 
-Retains the focused structure of `apps/desktop/src/renderer/src/feed/FeedUpdatesTab.tsx` (app update card, category filters `All` / `Releases` / `Pets` / `Plugins` / `Events`, illustrated announcement cards) and extends announcement navigation actions (`apps/desktop/src/updates/announcements-contract.ts`) with deep-link support for `challengeSlug` and `community` tab targets (`feed`, `challenges`, `pet-vote`, `updates`), alongside `petId` and `pluginId`.
+Community is about people, so news from OpenPets lives beside personal notifications. `apps/desktop/src/renderer/src/feed/WhatsNewTab.tsx` holds it (app update card, category filters `All` / `Releases` / `Pets` / `Plugins` / `Events`, illustrated announcement cards) and extends announcement navigation actions (`apps/desktop/src/updates/announcements-contract.ts`) with deep-link support for `challengeSlug` and `community` tab targets (`feed`, `challenges`, `pet-vote`), alongside `petId` and `pluginId`. Published posts that still name the old `updates` tab open What's new.
 
 ### Notifications (The Comeback Loop)
 
-A page opened from the foot of the sidebar, just above the account. It also lists open votes and challenges, and works signed out. Personal notifications are backed by existing `web/studio/studio/api/social.py` endpoints (`GET /api/notifications/unread`, `GET /api/notifications`, `POST /api/notifications/read`):
+A page opened from the foot of the sidebar, just above the account, with two tabs: **For you** and **What's new**. For you also lists open votes and challenges, and works signed out. The red number on the sidebar item counts only what is waiting in For you; unread news alone shows a quiet dot. Personal notifications are backed by existing `web/studio/studio/api/social.py` endpoints (`GET /api/notifications/unread`, `GET /api/notifications`, `POST /api/notifications/read`):
 
 - **High-signal moments only:** Hearts on your pet/Moment, comments and replies, `@mentions`, playdate tags, earned badges, and challenge wins / Payoff Celebration launches.
 - **Warm action routing:** Clicking a notification opens the exact Moment, comment thread, Challenge detail, or Profile inside Control Center and marks notifications read cleanly.
@@ -227,7 +226,7 @@ Before opening `v5.0.0` to the public, ensure Launch Day feels warm and alive im
 
 1. **One live flagship v5 Launch Challenge** (14-day window, custom hero illustration, `v5 Launch` participation keepsake for every entrant + `legendary` Motion trophy for winners), pre-seeded with 3–4 warm team/early-tester examples so nobody posts first into an empty grid.
 2. **One open Launch Pet Vote** (*"Vote for the next official companion"*).
-3. **One pinned `v5.0.0` Launch Announcement** in `Updates` deep-linking straight into the Launch Challenge.
+3. **One pinned `v5.0.0` Launch Announcement** in `What's new` deep-linking straight into the Launch Challenge.
 
 ---
 
@@ -246,7 +245,7 @@ Before opening `v5.0.0` to the public, ensure Launch Day feels warm and alive im
 - **Zero-login browsing with non-interrupting lazy sign-in:** Signed-out users can browse all four `Community` tabs, open creator profiles, inspect challenge galleries/podiums/comments, copy share links, and 1-click install community pets. Sign-in is requested lazily only on Vote / Enter / Heart / Comment / Post / Edit Profile / Notifications, replays and celebrates the pending action immediately upon completion, and keeps first-time profile setup strictly non-blocking.
 - **Main-process network boundary & CSP safety:** All Studio API calls and multipart uploads (Moments, Challenge Photos, Profile Covers) remain inside `apps/desktop/src/studio/studio-client.ts` behind Control Center IPC; the renderer stays locked to `connect-src 'self'`, and all Studio media URLs (covers, pet avatars, challenge artwork, pet previews) pass the strict Studio media URL allowlist (`PetSprite.tsx` / `studio-contract.ts`).
 - **Web ↔ Desktop 1:1 parity & outward share conversion:** Canonical share URLs (`https://openpets.dev/studio/challenges/<slug>`, `/studio/pet-choice`, `/studio/u/<username>`, `/studio/moments/<id>`) render rich OpenGraph social preview images (`og:image`), the same artwork, profiles, rules, and prize showcase, plus a warm *"Meet [Pet Name] on your desktop"* download CTA so external visitors convert cleanly into `v5.0.0` desktop users.
-- **Unlock & offline resilience:** Voting in Pet Choice or viewing settled challenge wins triggers a Motion unlock refresh so earned `pet_choice_vote` and `challenge_won` rewards become claimable/installable immediately; when offline, `Community -> Updates` and cached/bundled announcements remain usable with a non-blocking retry notice for live community tabs.
+- **Unlock & offline resilience:** Voting in Pet Choice or viewing settled challenge wins triggers a Motion unlock refresh so earned `pet_choice_vote` and `challenge_won` rewards become claimable/installable immediately; when offline, `Notifications -> What's new` and cached/bundled announcements remain usable with a non-blocking retry notice for live community tabs.
 
 ### Implementation guardrails
 
@@ -256,7 +255,7 @@ Before opening `v5.0.0` to the public, ensure Launch Day feels warm and alive im
 - **Profile moderation, reserved handles & EXIF stripping:** Add `POST /api/creators/{username}/report` plus admin cover/bio moderation so Profile reporting works end-to-end; ensure official/staff usernames (`openpets`, `admin`, `official`, `support`, `team`, `studio`, `moderator`, `system`) are reserved; preserve EXIF/GPS metadata stripping (`image.info.clear()` + WebP re-encode, matching `web/studio/studio/api/covers.py`) across all photo contest, Moment, and cover uploads; keep high-stakes prizes on `manual` judging with simple burst-anomaly visibility in Studio Admin for `hearts` contests.
 - **Idle-friendly notification polling:** Never poll `/api/notifications/unread` while Control Center is closed in the tray; fetch only on Control Center open, window focus, post-action refresh, or a gentle `>= 5 min` interval while visible.
 - **Light & Dark Mode theme tokens:** Map every Challenge `theme` token (`launch`, `amber`, `mint`, `violet`, `blue`, `rose`) to paired semantic Light/Dark CSS variables (never bright light-only pastel cards in Dark Mode) and compose starter illustrations to look rich on both backgrounds.
-- **9-locale layout & responsive header:** Keep the header row (`Title`, `+ Post Moment`, `@username` chip) cleanly separated from the full-width 4-tab bar row (`Feed`, `Challenges`, `Pet Vote`, `Updates`) so longer translations (`ru`, `fr`, `pt-BR`, `es-419`) never collide at ~1000 px widths, and translate all new UI strings across all 9 Desktop locales.
+- **9-locale layout & responsive header:** Keep the header row (`Title`, `+ Post Moment`, `@username` chip) cleanly separated from the full-width tab bar row (`Feed`, `Challenges`, `Pet Vote`) so longer translations (`ru`, `fr`, `pt-BR`, `es-419`) never collide at ~1000 px widths, and translate all new UI strings across all 9 Desktop locales.
 - **Motion WebP performance budget:** Render lightweight static thumbnails by default on scrollable grids (`Feed`, `Challenges`, `Trophies & Badges`), animating Motion previews only for the Featured Companion/Hero or on hover/focus.
 - **Cold-open pet right-click deep-link:** Preserve `preTaggedPetId` across cold Control Center window launch *and* across a lazy sign-in detour when triggered from `apps/desktop/src/pets/pet-window-context-menu.ts`.
 - **Account deletion cleanup:** Wire all new `users` columns (pet-avatar ref, optional `companion_outfit_id`) and any `creator_reports` table into `web/studio/studio/accounts/deletion.py` (and `test_account_deletion_data.py`), alongside cover cleanup, so deleted accounts leave zero orphaned data.
@@ -274,7 +273,7 @@ Before opening `v5.0.0` to the public, ensure Launch Day feels warm and alive im
 1. **Phase 1 — Studio Backend & Automation (`web/studio`):** Add schema migration and validation for structured Challenge fields (`coverImage`, `coverFit`, `theme`, `category`, `featured`, `tagline`, `rules`, `prizeLabel`, `rewardTargetKey`, optional participation keepsake), include `topEntries` and `?surface=community|plugins` filtering in `GET /api/challenges`, add guarded `DELETE /api/admin/challenges/{id}`, add `POST /api/creators/{username}/report` + reserved-handle checks + EXIF stripping across photo/moment uploads, upgrade `weekly_challenges.py` with structured taglines/rules/default art, and extend `Preferences` / `creator_view` for pet-only inclusive avatars, optional `companion_outfit_id` support, public keepsakes/trophies from `motion_unlocks.py`, and challenge-wins summary on creator profiles with `pytest` coverage.
 2. **Phase 2 — Starter Artwork, Share Previews & Web Studio / Admin UI (`web/app`):** Produce a cohesive starter pack of ~6–8 challenge illustrations; upgrade `/studio/challenges`, `/studio/challenges/[slug]`, and `PetChallengeFlyer.vue` to render visual poster cards, prize showcases, `Newest` / `Most Hearted` sorting, payoff celebration banners, and threshold-gated podiums (keeping Plugin Hackathons under `/plugins` & `/plugins/hackathon`); add rich OpenGraph `og:image` previews and contextual desktop download bridges on shared Challenge, Moment, and Profile pages; upgrade `EditProfile.vue` for pet-only avatars & Motion companions and `AdminChallenges.vue` with live card preview, cover upload/picker, presets, clone, and delete.
 3. **Phase 3 — Desktop Contracts, Client, IPC, Routing & Pet Menu (`apps/desktop`):** Expand `studio-contract*.ts`, `studio-client.ts`, `control-center-feed-ipc.ts`, `control-center-route.ts`, `pet-window-context-menu.ts`, and `announcements-contract.ts` for full challenge snapshots/details/entries, native entry & photo-contest IPC, creator profile / preferences / cover IPC, Notification Bell endpoints, pet right-click `"Share a Moment…"`, and deep-links to `Community` tabs (`feed` with `"all"` preserved as an alias, `challenges`, `pet-vote`, `updates`), `challengeSlug`, and creator `username`.
-4. **Phase 4 — Control Center `Community` Hub, Notification Bell, Challenges, Pet Vote & Profiles (`apps/desktop/src/renderer`):** Rename sidebar entry to `Community` with the 4-tab shell (`Feed`, `Challenges`, `Pet Vote`, `Updates`), Notification Bell popover, calm visit-cleared dot hygiene, smart yielding Slot 0 + `"Happening Now"` rail + Payoff Celebration cards + selective `MotionDropsCard` in `FeedStreamTab.tsx` / `feed-timeline.ts`, full `Challenges` list/detail/threshold podium/`Newest`+`Most Hearted` sort/rank bar, `"Post & Enter"` + screenshot privacy hint + pre-tagged pet support in `MomentComposerDialog.tsx`, native Photo Contest submission, dedicated `Pet Vote` tab with Past Winners install and `Feedback (Pets)` pipeline footer link, native **User Profile** view (with Desktop Primary Pet auto-sync + Companion & Trophy/Keepsake shelf) + **Edit Profile** dialog + non-blocking post-action welcome banner, `motion-rarity.tsx` deep-links, i18n, and behavior tests.
+4. **Phase 4 — Control Center `Community` Hub, Notification Bell, Challenges, Pet Vote & Profiles (`apps/desktop/src/renderer`):** Rename sidebar entry to `Community` with the 3-tab shell (`Feed`, `Challenges`, `Pet Vote`), Notification Bell popover, calm visit-cleared dot hygiene, smart yielding Slot 0 + `"Happening Now"` rail + Payoff Celebration cards + selective `MotionDropsCard` in `FeedStreamTab.tsx` / `feed-timeline.ts`, full `Challenges` list/detail/threshold podium/`Newest`+`Most Hearted` sort/rank bar, `"Post & Enter"` + screenshot privacy hint + pre-tagged pet support in `MomentComposerDialog.tsx`, native Photo Contest submission, dedicated `Pet Vote` tab with Past Winners install and `Feedback (Pets)` pipeline footer link, native **User Profile** view (with Desktop Primary Pet auto-sync + Companion & Trophy/Keepsake shelf) + **Edit Profile** dialog + non-blocking post-action welcome banner, `motion-rarity.tsx` deep-links, i18n, and behavior tests.
 5. **Phase 5 — Docs Sync, Day-0 Launch Prep & Release Verification:** Update `docs/feed.md`, `docs/motion-rarity.md`, `docs/notifications.md`, and affected folder `codemap.md` files; prepare the Day-0 Launch Readiness items; and run full desktop/studio/docs validation (`pnpm --filter @open-pets/desktop check`, `pnpm --filter @open-pets/desktop test`, `pytest`, `pnpm docs:build`, `git diff --check`).
 
 ### Intentionally deferred to `5.0.x` / `5.0.1` (protect `v5.0.0` focus)
