@@ -12,7 +12,6 @@ import type { CatalogPetInsights } from "../../../pets/pet-insights-snapshot.js"
 import type { PersistedPetRating } from "../../../pets/pet-rating-contract.js";
 import type { CompanionRecord, CompanionSnapshot } from "../../../state/companion-state.js";
 import type { PetSpriteLayout } from "../pet-preview-state.js";
-import type { OutfitIdeaId } from "../studio/outfit-ideas.js";
 import type { PetMakeover } from "../studio/pet-makeover.js";
 
 export type PetDetailTranslate = (key: string, vars?: Record<string, string | number>) => string;
@@ -62,10 +61,8 @@ export interface PetDetailPet {
 /** What the user can make from this pet in Studio. */
 export interface PetStudioActions {
   readonly makeover: PetMakeover;
-  /** What the first look of an outfit costs. */
-  readonly lookCost: number;
   /** Null when the pet cannot get outfits. */
-  readonly onNewOutfit: ((idea: OutfitIdeaId | null) => void) | null;
+  readonly onNewOutfit: (() => void) | null;
   /** Null when the pet cannot be remixed. */
   readonly onRemix: (() => void) | null;
   readonly onOpenOutfit: (outfitProjectId: string) => void;

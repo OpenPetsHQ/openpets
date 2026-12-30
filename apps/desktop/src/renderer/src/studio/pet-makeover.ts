@@ -7,7 +7,6 @@ import {
 } from "../../../studio/studio-billing-contract.js";
 import type { PetSpriteLayout } from "../pet-preview-state.js";
 import type { PetTone } from "../pets/pet-tone.js";
-import type { OutfitIdeaId } from "./outfit-ideas.js";
 
 /** The facts about a pet that decide what Studio can make from it. */
 export interface MakeoverPet {
@@ -121,8 +120,6 @@ export interface NewOutfitRequest {
   readonly target: StudioOutfitTarget;
   readonly petName: string;
   readonly picture: MakeoverPicture;
-  /** The idea the user clicked, already filled in. */
-  readonly idea: OutfitIdeaId | null;
 }
 
 export interface RemixRequest {

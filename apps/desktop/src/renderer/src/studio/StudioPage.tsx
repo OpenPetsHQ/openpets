@@ -11,18 +11,17 @@ import {
 } from "../../../studio/studio-billing-contract.js";
 import { ConfirmDialog } from "../components/ui/AccessibleDialog.js";
 import { Button } from "../components/ui/Button.js";
-import { LinkTile, LinkTiles } from "../components/ui/LinkTile.js";
 import { PetCardSkeletons } from "../components/ui/Loading.js";
 import { useI18n } from "../i18n.js";
 import { LoadFailed, PageHeader } from "../shell/page-kit.js";
 import { useErrorToast, useNewsToast } from "../shell/toasts.js";
+import { CreatePetCard } from "./CreatePetCard.js";
 import { CreatePetDialog } from "./CreatePetDialog.js";
 import { FinishedPetCard, UnfinishedPetCard } from "./StudioPetCards.js";
 import { StudioProjectDetailView } from "./StudioProjectDetailView.js";
 import { ShareStudioPetDialog } from "./ShareStudioPetDialog.js";
 import { studioArtUrl } from "./studio-art.js";
 import { StudioWelcome } from "./StudioWelcome.js";
-import type { OutfitIdeaId } from "./outfit-ideas.js";
 import { isDesktopPetOutdated, isOnDesktop, type InstalledStudioVersion } from "./studio-project-state.js";
 import { StudioOutfitView } from "./StudioOutfitView.js";
 import type { OpenBuyCreditsOptions } from "./use-studio-credits.js";
@@ -100,7 +99,7 @@ export function StudioPage({
   readonly onPostToFeed: (project: StudioProjectSummary) => void;
   readonly onGetHelp: (project: StudioProjectSummary) => void;
   readonly onOpenInstalledPet: (petId: string, tab?: "outfits") => void;
-  readonly onNewOutfit: (project: StudioProjectSummary, idea: OutfitIdeaId | null) => void;
+  readonly onNewOutfit: (project: StudioProjectSummary) => void;
   readonly onOpenSignIn: (reopenCreate?: boolean) => void;
   readonly onPetInstalled: (petId: string) => void;
 }) {
@@ -111,6 +110,8 @@ export function StudioPage({
   const [actionError, setActionError] = useState<string | null>(null);
   const [installingId, setInstallingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  // Going back from an outfit returns to the pet's outfits, not to its animations.
+  const [outfitsOpenFor, setOutfitsOpenFor] = useState<string | null>(null);
   const pageRef = useRef<HTMLDivElement>(null);
   const listPositionRef = useRef<{ readonly projectId: string; readonly scrollTop: number } | null>(null);
 
@@ -162,6 +163,7 @@ export function StudioPage({
     const scrollTop = pageRef.current?.closest(".cc-main")?.scrollTop ?? 0;
     listPositionRef.current = { projectId, scrollTop };
     setActionError(null);
+    setOutfitsOpenFor(null);
     onOpenProject(projectId);
   };
 
@@ -246,7 +248,10 @@ export function StudioPage({
           balance={balance}
           onDesktop={installed?.outfitVersions.includes(outfitVersion(openOutfit)) ?? false}
           installing={installingId === dressedPet.id}
-          onBack={() => onOpenProject(dressedPet.id)}
+          onBack={() => {
+            setOutfitsOpenFor(dressedPet.id);
+            onOpenProject(dressedPet.id);
+          }}
           onInstall={() => void install(dressedPet)}
           onOpenOutfits={() => onOpenInstalledPet(dressedPet.petId, "outfits")}
           onPetUpdated={onProjectUpdated}
@@ -270,6 +275,7 @@ export function StudioPage({
           outdated={isDesktopPetOutdated(openProject, installedStudioVersions.get(openProject.id))}
           versionUnknown={!installedStudioVersions.has(openProject.id)}
           deleting={deletingId === openProject.id}
+          opensOutfits={outfitsOpenFor === openProject.id}
           onBack={() => onOpenProject(null)}
           onDelete={() => void deleteProject(openProject.id)}
           onProjectUpdated={onProjectUpdated}
@@ -277,7 +283,7 @@ export function StudioPage({
           onOpenInstalledPet={() => onOpenInstalledPet(openProject.petId)}
           onOpenBuyCredits={onOpenBuyCredits}
           onOpenOutfit={onOpenProject}
-          onNewOutfit={(idea) => onNewOutfit(openProject, idea)}
+          onNewOutfit={() => onNewOutfit(openProject)}
           onShare={() => setShareTargetId(openProject.id)}
           onGetHelp={() => onGetHelp(openProject)}
         />
@@ -289,6 +295,11 @@ export function StudioPage({
   const finished = projects.filter((project) => project.status === "ready");
   const unfinished = projects.filter((project) => project.status !== "ready");
   const showsWelcome = !isWaiting && !projectsError && projects.length === 0;
+  const createCard = (
+    <li>
+      <CreatePetCard onCreate={() => setCreateOpen(true)} onRemix={onOpenGetPets} />
+    </li>
+  );
 
   return (
     <div ref={pageRef} className="cc-page cc-studio">
@@ -343,6 +354,7 @@ export function StudioPage({
                 onDelete={() => setDeleteTarget(project)}
               />
             ))}
+            {finished.length === 0 && createCard}
           </ul>
         </section>
       )}
@@ -365,21 +377,9 @@ export function StudioPage({
                 onDelete={() => setDeleteTarget(project)}
               />
             ))}
+            {createCard}
           </ul>
         </section>
-      )}
-
-      {!showsWelcome && !isWaiting && (
-        <LinkTiles>
-          <LinkTile
-            art="studio/look-1.webp"
-            tone="lilac"
-            title={t("cc.remix.entry.title")}
-            body={t("cc.remix.entry.body")}
-            action={t("cc.remix.entry.action")}
-            onClick={onOpenGetPets}
-          />
-        </LinkTiles>
       )}
 
       {shareDialog}

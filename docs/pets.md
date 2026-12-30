@@ -142,7 +142,8 @@ its numbers and what it includes. Everyone's score is one of those numbers; the 
 row of paws is the user's own rating, for published pets. One
 click saves the rating and asks nothing more; **Clear** above the paws removes it.
 The **Outfits** tab (`PetOutfitsTab.tsx`) owns what the pet wears and only shows for
-pets that have outfits, or whose catalog version has new ones; *Edit Wardrobe…* in
+pets that have outfits, whose catalog version has new ones, or that can get one in
+[Studio](./studio.md#outfits-and-remixes); *Edit Wardrobe…* in
 the pet's menu opens the page on it (`petTab: "outfits"` in the route target). The
 catalog has no outfit names or pictures, so a gallery pet only says that it
 includes outfits. The **Animations** tab lists everything the pet can show in plain

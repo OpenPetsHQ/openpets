@@ -1,0 +1,80 @@
+/* The card after the user's own pets. Its dashed edge and missing fill set it apart from a pet. */
+
+.cc-create-pet-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: 100%;
+  min-height: 236px;
+  padding-bottom: 16px;
+  border: 1.5px dashed var(--cc-accent-line);
+  border-radius: var(--cc-radius);
+  text-align: center;
+  transition: border-color 70ms ease-out;
+}
+
+.cc-create-pet-card:has(.cc-create-pet-main:hover) {
+  border-color: var(--cc-accent);
+}
+
+.cc-create-pet-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  width: 100%;
+  padding: 20px 14px 12px;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+
+/* Faded, so the user's own pets stand out; it wakes up when pointed at. */
+.cc-create-pet-main > img {
+  height: 104px;
+  opacity: 0.32;
+  filter: saturate(0.6);
+  transition: opacity 140ms ease, filter 140ms ease;
+}
+
+.cc-create-pet-main:is(:hover, :focus-visible) > img {
+  opacity: 1;
+  filter: none;
+}
+
+.cc-create-pet-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px 8px 9px;
+  border-radius: 10px;
+  background: var(--cc-accent-soft);
+  color: var(--cc-accent-ink);
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+.cc-create-pet-main:hover > .cc-create-pet-action {
+  background: color-mix(in srgb, var(--cc-accent) 24%, transparent);
+}
+
+.cc-create-pet-action svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.cc-create-pet-card > .cc-link-button {
+  max-width: calc(100% - 28px);
+  color: var(--cc-remix-ink);
+  text-align: center;
+}
+
+.cc-create-pet-card > .cc-link-button svg {
+  flex: none;
+}

@@ -12,7 +12,6 @@ import type { CommunityAttention } from "../feed/use-community-attention.js";
 import type { GlobalStudioSession } from "../hooks/useGlobalStudioSession.js";
 import type { RemotePairingResult } from "../integrations/connections-types.js";
 import { catalogV2SpriteLayout, installedPetSpritesheetUrl } from "../pet-preview-state.js";
-import type { MyPetsMakeover } from "../pets/CompanionsPage.js";
 import type { PetStudioActions } from "../pets/pet-detail-types.js";
 import { petTone } from "../pets/pet-tone.js";
 import type { PetEntry } from "../pets/pets-catalog-selectors.js";
@@ -130,9 +129,8 @@ export function ControlCenterRoutes(options: {
     };
     return {
       makeover,
-      lookCost: credits.costs.look,
       onNewOutfit: outfitTarget
-        ? (idea) => makeoverRequests.open({ kind: "outfit", target: outfitTarget, petName, picture, idea })
+        ? () => makeoverRequests.open({ kind: "outfit", target: outfitTarget, petName, picture })
         : null,
       onRemix: remixSource
         ? () => makeoverRequests.open({
@@ -144,27 +142,6 @@ export function ControlCenterRoutes(options: {
           })
         : null,
       onOpenOutfit: (projectId) => router.openStudioDeepLink({ projectId }),
-    };
-  }
-
-  /** The tile under My pets: the first pet that can get an outfit, the primary one if possible. */
-  function describeMyPetsMakeover(): MyPetsMakeover {
-    const byPrimary = [...pets.myPets].sort((left, right) => (
-      Number(right.id === pets.defaultId) - Number(left.id === pets.defaultId)
-    ));
-    const dressable = byPrimary.find((card) => {
-      const entry = pets.allPets.find((pet) => pet.id === card.id && pet.installed);
-      return entry && !entry.broken && describePetMakeover(entry, studioProjects.projects).outfitTarget !== null;
-    });
-    if (!dressable) {
-      return { dressPetName: null, onOpen: openPetsToRemix };
-    }
-    return {
-      dressPetName: dressable.companion?.displayName ?? dressable.artworkName,
-      onOpen: () => {
-        router.requestPetTab(dressable.id, "outfits");
-        router.setSelectedId(dressable.id);
-      },
     };
   }
 
@@ -257,7 +234,7 @@ export function ControlCenterRoutes(options: {
           onChooseScene={(petId, sceneId) => void pets.handleChooseScene(petId, sceneId)}
           onRemove={(petId) => void pets.act(t("pets.busy.removing"), () => api.removePet(petId))}
           onGetPets={() => router.navigateToRoute("get-pets")}
-          makeover={describeMyPetsMakeover()}
+          onRemix={openPetsToRemix}
           onOpenStudio={() => router.openStudioDeepLink({ create: true })}
           onImportFile={() => void pets.act(t("pets.busy.importing"), () => api.installLocalPet())}
         />
@@ -606,7 +583,7 @@ export function ControlCenterRoutes(options: {
             openDeepLinkedPet("pets", petId);
             if (tab) router.requestPetTab(petId, tab);
           }}
-          onNewOutfit={(project, idea) => makeoverRequests.open({
+          onNewOutfit={(project) => makeoverRequests.open({
             kind: "outfit",
             target: { kind: "project", id: project.id },
             petName: project.name,
@@ -615,7 +592,6 @@ export function ControlCenterRoutes(options: {
               spriteLayout: catalogV2SpriteLayout,
               tone: petTone(project),
             },
-            idea,
           })}
           onOpenSignIn={(reopenCreate) =>
             globalSession.openSignIn(

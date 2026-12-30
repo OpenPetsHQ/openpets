@@ -13,7 +13,7 @@ import { useLatestRequest } from "../hooks/useLatestRequest.js";
 import { useI18n } from "../i18n.js";
 import { PageNotice } from "../shell/page-kit.js";
 import { useErrorToast } from "../shell/toasts.js";
-import { OutfitIdeas } from "../studio/OutfitTiles.js";
+import { listOutfitsToAdd } from "../studio/pet-makeover.js";
 import { describeUnlockProvenance, type MotionUnlockActionHandlers } from "./motion-rarity.js";
 import { OutfitScheduleDialog } from "./OutfitScheduleDialog.js";
 import { PersonalityForm } from "./PersonalityForm.js";
@@ -340,11 +340,17 @@ export function PetDetailPage({
     || wardrobe.wardrobe?.outfits.length
     || wardrobe.getCatalogOutfits,
   );
-  // Without any, the tab is where a first outfit is made, or a pet of one's own to dress.
-  const showsOutfits = hasOutfits
-    || studio.makeover.project !== null
-    || studio.onNewOutfit !== null
-    || studio.onRemix !== null;
+  const wornOutfits = wardrobe.wardrobe?.outfits ?? [];
+  const outfitsToAdd = listOutfitsToAdd(studio.makeover.project, new Set(wornOutfits.map((outfit) => outfit.id)));
+  // Without any, the tab is where a first outfit is made. A pet that cannot get one has no such tab.
+  const showsOutfits = hasOutfits || outfitsToAdd.length > 0 || studio.onNewOutfit !== null;
+  const outfitCount = wornOutfits.length + outfitsToAdd.length;
+  // "0" would be wrong while the wardrobe loads, or when the catalog has outfits to download.
+  const isOutfitCountKnown = outfitCount > 0 || (wardrobe.wardrobe !== undefined && !wardrobe.getCatalogOutfits);
+  const tabCounts: Partial<Record<PetTab, number>> = {
+    animations: entries.length > 0 ? entries.length : undefined,
+    outfits: isOutfitCountKnown ? outfitCount : undefined,
+  };
   const visibleTabs = petTabs.filter((item) => item.id !== "outfits" || showsOutfits);
   const shownTab = visibleTabs.some((item) => item.id === tab) ? tab : "animations";
   const personalityDirty = Boolean(
@@ -461,9 +467,6 @@ export function PetDetailPage({
             t={t}
           />
         )}
-        {!usable && !pet.broken && studio.onNewOutfit && (
-          <OutfitIdeas petName={name} lookCost={studio.lookCost} onNew={studio.onNewOutfit} />
-        )}
 
         {usable && (
           <>
@@ -480,6 +483,9 @@ export function PetDetailPage({
                   >
                     {item.icon}
                     {t(item.labelKey)}
+                    {tabCounts[item.id] !== undefined && (
+                      <span className="cc-tab-count">{tabCounts[item.id]}</span>
+                    )}
                     {item.id === "personality" && personalityDirty && shownTab !== "personality" && (
                       <span className="cc-tab-dot" aria-label={t("cc.personality.unsaved")} title={t("cc.personality.unsaved")} />
                     )}

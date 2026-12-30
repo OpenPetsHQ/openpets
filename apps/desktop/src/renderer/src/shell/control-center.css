@@ -22,6 +22,7 @@
   --cc-accent-ink: #0b4fe0;
   --cc-accent-soft: #e2edfe;
   --cc-accent-line: #a9c8fc;
+  --cc-remix-ink: #985200;
   --cc-motion: var(--cc-accent-ink);
   --cc-motion-soft: var(--cc-accent-soft);
   --cc-danger: #d93a3a;
@@ -85,6 +86,7 @@ body.theme-dark .cc-shell {
   --cc-accent-ink: #8db4ff;
   --cc-accent-soft: rgba(91, 147, 255, 0.14);
   --cc-accent-line: rgba(91, 147, 255, 0.45);
+  --cc-remix-ink: #ffc766;
   --cc-motion: var(--cc-accent-ink);
   --cc-motion-soft: var(--cc-accent-soft);
   --cc-danger: #ff7b7b;
@@ -1789,30 +1791,6 @@ body.theme-dark .cc-segmented button.active {
   height: 15px;
 }
 
-.cc-card-add {
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 240px;
-  border-style: dashed;
-  border-color: var(--cc-line-strong);
-  background: transparent;
-  color: var(--cc-ink);
-  font: inherit;
-  cursor: pointer;
-}
-
-.cc-card-add-icon {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  margin-bottom: 4px;
-  border-radius: 50%;
-  background: var(--cc-accent-soft);
-  color: var(--cc-accent-ink);
-}
-
 /* Get pets page */
 
 .cc-browser-bar {
@@ -2317,58 +2295,6 @@ button.cc-creator:hover {
 .cc-card-corner-heart.is-hearted:hover {
   border-color: transparent;
   background: var(--cc-surface);
-}
-
-/* Quiet dashed "Add a companion" ghost card shown on My Pets when <= 2 pets installed */
-.cc-card-ghost {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 212px;
-  padding: 20px 16px;
-  border: 1px dashed var(--cc-line-strong);
-  border-radius: var(--cc-radius);
-  background: color-mix(in srgb, var(--cc-surface) 44%, transparent);
-  color: var(--cc-muted);
-  font: inherit;
-  text-align: center;
-  cursor: pointer;
-  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
-}
-
-.cc-card-ghost:hover {
-  border-color: var(--cc-accent-line);
-  background: color-mix(in srgb, var(--cc-accent-soft) 45%, var(--cc-surface));
-  color: var(--cc-accent-ink);
-}
-
-.cc-card-ghost:focus-visible {
-  outline: 2px solid var(--cc-accent);
-  outline-offset: 2px;
-}
-
-.cc-card-ghost-icon {
-  display: inline-grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--cc-accent) 10%, transparent);
-  color: var(--cc-accent-ink);
-}
-
-.cc-card-ghost strong {
-  font-size: 13.5px;
-  font-weight: 600;
-  color: var(--cc-ink);
-}
-
-.cc-card-ghost span {
-  font-size: 12px;
-  color: var(--cc-muted);
-  max-width: 170px;
 }
 
 .cc-heart-btn.cc-heart-header-btn {
@@ -2964,9 +2890,29 @@ button.cc-creator:hover {
   color: var(--cc-accent-ink);
 }
 
-.cc-heart-header-btn + .cc-pet-visibility {
-  padding-left: 14px;
-  border-left: 1px solid var(--cc-line-strong);
+/* One row of controls of the same height; the switch has a box like the buttons beside it. */
+.cc-pet-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+
+.cc-pet-head-actions > .btn {
+  min-height: 34px;
+}
+
+.cc-pet-head-actions > .cc-pet-visibility {
+  height: 34px;
+  padding: 0 8px 0 12px;
+  border: 1px solid var(--cc-line);
+  border-radius: var(--cc-radius-sm);
+  background: var(--cc-surface);
+  color: var(--cc-ink);
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .cc-pet-name-row {
@@ -4670,11 +4616,6 @@ dialog.cc-modal.cc-confirm-dialog {
 
 .cc-card-foot .cc-foot-note svg {
   color: var(--cc-muted);
-}
-
-.cc-card-add-icon svg {
-  width: 20px;
-  height: 20px;
 }
 
 .cc-shell .btn-icon-wrapper svg {

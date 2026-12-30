@@ -25,6 +25,8 @@ interface AnimationWorkspaceProps {
   readonly api: ControlCenterApi;
   readonly project: StudioProjectSummary;
   readonly busyId: string | null;
+  /** A tab above already names the animations and counts them. */
+  readonly underTab?: boolean;
   readonly onRun: (action: StudioProjectAction) => void;
   readonly onProjectUpdated: (project: StudioProjectSummary) => void;
 }
@@ -33,7 +35,7 @@ interface AnimationWorkspaceProps {
  * A pet that has its look: every animation on one side, and beside them the
  * picked one with all that can be done about it.
  */
-export function AnimationWorkspace({ api, project, busyId, onRun, onProjectUpdated }: AnimationWorkspaceProps) {
+export function AnimationWorkspace({ api, project, busyId, underTab = false, onRun, onProjectUpdated }: AnimationWorkspaceProps) {
   const { t } = useI18n();
   const titleId = useId();
   const [pickedJobId, setPickedJobId] = useState<string | null>(null);
@@ -48,6 +50,9 @@ export function AnimationWorkspace({ api, project, busyId, onRun, onProjectUpdat
     ?? animations.find((animation) => animation.status === "done")
     ?? animations[0]
     ?? null;
+
+  const isWorking = isStudioProjectWorking(project);
+  const showsHead = isWorking || !underTab;
 
   const redoCostOf = (animation: StudioAnimation | null) => (
     animation?.jobId === eyesJobId ? project.costs.eyes : project.costs.regenerate
@@ -121,10 +126,13 @@ export function AnimationWorkspace({ api, project, busyId, onRun, onProjectUpdat
       )}
 
       {selected && (
-        <section className="cc-studio-workspace" aria-labelledby={titleId}>
-          {isStudioProjectWorking(project) ? (
-            <WorkingHead titleId={titleId} animations={animations} />
-          ) : (
+        <section
+          className="cc-studio-workspace"
+          aria-labelledby={showsHead ? titleId : undefined}
+          aria-label={showsHead ? undefined : t("cc.studio.detail.animations")}
+        >
+          {isWorking && <WorkingHead titleId={titleId} animations={animations} />}
+          {!isWorking && !underTab && (
             <div className="cc-group-head">
               <h2 className="cc-group-title" id={titleId}>
                 {t("cc.studio.detail.animations")}

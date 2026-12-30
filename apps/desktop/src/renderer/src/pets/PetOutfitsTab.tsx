@@ -3,9 +3,8 @@ import { IconCalendarEvent, IconCheck, IconLock, IconShoppingBag } from "@tabler
 
 import { Button } from "../components/ui/Button.js";
 import { TileSkeletons } from "../components/ui/Loading.js";
-import { NewOutfitTile, OutfitIdeas, StudioOutfitTile } from "../studio/OutfitTiles.js";
+import { AddOutfitTile, StudioOutfitTile } from "../studio/OutfitTiles.js";
 import { listOutfitsToAdd } from "../studio/pet-makeover.js";
-import { RemixNote } from "../studio/RemixNote.js";
 import {
   RarityBadge,
   UnlockRequirementCallout,
@@ -56,10 +55,6 @@ export function OutfitsTab({
 
   const outfitsToAdd = listOutfitsToAdd(studio.makeover.project, new Set(outfitById.keys()));
   const hasOutfits = outfitById.size > 0 || outfitsToAdd.length > 0;
-  const showsIdeas = wardrobe !== undefined && !hasOutfits && studio.onNewOutfit !== null;
-  const showsRemixNote = !studio.onNewOutfit && !studio.makeover.project && studio.onRemix !== null;
-  // Its usual look alone is nothing to choose from; the way to a first outfit takes its place.
-  const showsOutfits = hasOutfits || !(showsIdeas || showsRemixNote);
 
   useEffect(() => {
     if (inspectedLockedId && !inspectedUnlockState) {
@@ -67,8 +62,8 @@ export function OutfitsTab({
     }
   }, [inspectedLockedId, inspectedUnlockState]);
 
-  const isOnlyOutfit = wardrobe !== undefined && showsOutfits && outfitsToAdd.length === 0;
-  let summary = isOnlyOutfit ? t("cc.pet.outfit.single", { name: petName }) : "";
+  const hasNone = wardrobe !== undefined && !hasOutfits && !state.getCatalogOutfits;
+  let summary = hasNone ? t("cc.pet.outfit.none", { name: petName }) : "";
   if (wardrobe && wardrobe.outfits.length > 0) {
     summary = scheduleActive
       ? t("cc.pet.outfit.following", { outfit: outfitName(wardrobe.scheduled) })
@@ -116,7 +111,7 @@ export function OutfitsTab({
       {wardrobe === undefined && (
         <TileSkeletons count={3} className="cc-outfit-grid" label={t("cc.schedule.loading")} />
       )}
-      {wardrobe !== undefined && showsOutfits && (
+      {wardrobe !== undefined && (
         <div className="cc-outfit-grid" role="radiogroup" aria-label={t("cc.pet.outfit.label", { name: petName })}>
           {outfitIds.map((id) => {
             const active = id === wearing;
@@ -166,7 +161,12 @@ export function OutfitsTab({
               onOpen={() => studio.onOpenOutfit(outfit.projectId)}
             />
           ))}
-          {studio.onNewOutfit && hasOutfits && <NewOutfitTile onNew={studio.onNewOutfit} />}
+          {studio.onNewOutfit && (
+            <AddOutfitTile
+              picture={<OutfitPicture pet={pet} wardrobe={wardrobe} outfitId={defaultOutfitId} label="" />}
+              onAdd={studio.onNewOutfit}
+            />
+          )}
         </div>
       )}
 
@@ -177,13 +177,6 @@ export function OutfitsTab({
           claiming={claimingTargetKey === inspectedUnlockState.targetKey}
           handlers={unlockHandlers}
         />
-      )}
-
-      {showsIdeas && studio.onNewOutfit && (
-        <OutfitIdeas petName={petName} lookCost={studio.lookCost} onNew={studio.onNewOutfit} />
-      )}
-      {wardrobe !== undefined && showsRemixNote && studio.onRemix && (
-        <RemixNote petName={petName} onRemix={studio.onRemix} />
       )}
     </section>
   );

@@ -1,25 +1,7 @@
 /*
- * Outfits and remixes made in Studio: the ideas and tiles on a pet's page and in
- * Studio, and the dialogs they open. The tiles are the outfit tiles of the pet
+ * Outfits and remixes made in Studio: the tiles on a pet's page and in Studio, and the dialogs they open. The tiles are the outfit tiles of the pet
  * page; only what differs is here.
  */
-
-.cc-outfit-idea-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(108px, 1fr));
-  gap: 12px;
-}
-
-.cc-outfit-ideas .cc-group-head {
-  align-items: center;
-  justify-content: flex-start;
-}
-
-.cc-outfit-price {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
 
 .cc-outfit-art:has(> img) {
   position: relative;
@@ -38,10 +20,78 @@
   height: 72%;
 }
 
-.cc-outfit-new .cc-outfit-name svg {
-  display: inline-block;
-  margin-inline-end: 3px;
-  vertical-align: -2px;
+/* An empty place among the outfits: no fill, a dashed edge, and only the shape of the pet. */
+
+.cc-outfit-add {
+  background: transparent;
+  outline: 1.5px dashed var(--cc-accent-line);
+  outline-offset: -1.5px;
+}
+
+.cc-outfit-add:hover:not(:disabled) {
+  background: var(--cc-accent-soft);
+  outline-color: var(--cc-accent);
+  box-shadow: none;
+}
+
+.cc-outfit-add-shape {
+  filter: brightness(0);
+  opacity: 0.1;
+}
+
+body.theme-dark .cc-outfit-add-shape {
+  filter: brightness(0) invert(1);
+}
+
+.cc-outfit-add-plus {
+  position: absolute;
+  top: calc(50% - 12px);
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--cc-accent);
+  color: #fff;
+  translate: -50% -50%;
+}
+
+.cc-outfit-add .cc-outfit-name {
+  color: var(--cc-accent-ink);
+  font-weight: 650;
+}
+
+/* A pet's usual look in Studio, where there is nothing to open. */
+.cc-outfit.is-usual {
+  cursor: default;
+}
+
+.cc-outfit.is-usual:hover {
+  box-shadow: none;
+}
+
+.cc-outfits-none {
+  margin: 0;
+  font-size: 13px;
+}
+
+/* The tabs of a finished pet in Studio, with the way to a new outfit at their end. */
+
+.cc-studio-pet-tabs {
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--cc-line);
+}
+
+.cc-studio-pet-tabs > .cc-tabs {
+  flex: 1;
+  border-bottom: 0;
+}
+
+.cc-studio-pet-tabs > .btn {
+  flex: none;
+  margin-bottom: 6px;
 }
 
 .cc-outfit-status {
@@ -54,49 +104,6 @@
 .cc-outfit-status.is-waiting {
   color: var(--cc-accent-ink);
   font-weight: 600;
-}
-
-/* Someone else's pet: only its maker can dress it. */
-
-.cc-remix-note {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-  padding: 14px 18px;
-  border-radius: 14px;
-  background: var(--cc-art);
-}
-
-.cc-remix-note > img {
-  flex: none;
-  width: 76px;
-}
-
-.cc-remix-note > div {
-  flex: 1;
-  min-width: 0;
-}
-
-.cc-remix-note strong {
-  font-size: 14px;
-  font-weight: 650;
-}
-
-.cc-remix-note p {
-  margin: 3px 0 0;
-  color: var(--cc-ink-2);
-  font-size: 13px;
-  line-height: 1.45;
-}
-
-.cc-remix-note > .btn {
-  flex: none;
-}
-
-@media (max-width: 720px) {
-  .cc-remix-note {
-    flex-wrap: wrap;
-  }
 }
 
 /* The dialogs */
@@ -115,8 +122,13 @@
   aspect-ratio: 144 / 156;
 }
 
-.cc-studio-create .cc-studio-create-column > .cc-studio-field:has(.cc-outfit-idea-picks) {
-  flex: none;
+.cc-makeover-stage .cc-makeover-pet:only-child {
+  flex: 1;
+  min-height: 260px;
+}
+
+.cc-makeover-stage .cc-makeover-pet:only-child .sprite-frame {
+  height: min(78%, 260px) !important;
 }
 
 .cc-makeover-fields .cc-studio-field.is-tall,
@@ -124,39 +136,56 @@
   flex: 1;
 }
 
-.cc-outfit-idea-picks {
+/* Small helpers that fill in the text above them; big pictures would look like the only choices. */
+
+.cc-outfit-ideas {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+  gap: 6px;
 }
 
-.cc-outfit-idea-pick {
+.cc-outfit-ideas > span {
+  grid-column: 1 / -1;
+  color: var(--cc-muted);
+  font-size: 12.5px;
+}
+
+.cc-outfit-idea {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
   min-width: 0;
-  padding: 8px 6px 7px;
+  min-height: 42px;
+  padding: 3px 8px 3px 5px;
   border: 0;
-  border-radius: 12px;
+  border-radius: 10px;
   background: var(--cc-art);
   color: var(--cc-ink);
   font: inherit;
   font-size: 12px;
   font-weight: 500;
-  line-height: 1.25;
-  text-align: center;
+  line-height: 1.2;
+  text-align: start;
   cursor: pointer;
 }
 
-.cc-outfit-idea-pick img {
-  height: 58px;
+.cc-outfit-idea img {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
 }
 
-.cc-outfit-idea-pick:hover:not(:disabled) {
+.cc-outfit-idea span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.cc-outfit-idea:hover:not(:disabled) {
   box-shadow: 0 0 0 2px var(--cc-accent-line);
 }
 
-.cc-outfit-idea-pick[aria-pressed="true"] {
-  box-shadow: 0 0 0 2px var(--cc-accent);
+.cc-outfit-idea:disabled {
+  opacity: 0.45;
+  cursor: default;
 }

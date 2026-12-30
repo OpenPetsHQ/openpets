@@ -4,6 +4,8 @@ export const buttonVariantClass = {
   primary: "btn-primary",
   secondary: "btn-secondary",
   danger: "btn-danger",
+  /** Only for remixing a pet, which has a color of its own; blue adds the pet as it is. */
+  remix: "btn-remix",
 } as const;
 
 export type ButtonVariant = keyof typeof buttonVariantClass;

@@ -5,8 +5,6 @@ import type { StudioProjectOutfit, StudioProjectStatus } from "../../../studio/s
 import { SpriteFrame } from "../components/PetSprite.js";
 import { useI18n } from "../i18n.js";
 import { catalogV2SpriteLayout } from "../pet-preview-state.js";
-import { CreditCost } from "./CreditCost.js";
-import { listOutfitIdeas, outfitIdeaArtUrl, type OutfitIdeaId } from "./outfit-ideas.js";
 import { studioArtUrl } from "./studio-art.js";
 import { studioStatusLabelKeys } from "./studio-labels.js";
 
@@ -44,53 +42,18 @@ export function StudioOutfitTile({ outfit, readyNote, onOpen }: {
   );
 }
 
-/** The last tile of a pet's outfits: the way to one more. */
-export function NewOutfitTile({ onNew }: { readonly onNew: (idea: OutfitIdeaId | null) => void }) {
-  const { t } = useI18n();
-  const [idea] = listOutfitIdeas();
-  return (
-    <button type="button" className="cc-outfit cc-outfit-new" onClick={() => onNew(null)}>
-      <span className="cc-outfit-art">
-        {idea && <img src={outfitIdeaArtUrl(idea.id)} alt="" draggable={false} />}
-      </span>
-      <span className="cc-outfit-name">
-        <span>
-          <IconPlus size={14} aria-hidden="true" />
-          {t("cc.outfits.new")}
-        </span>
-      </span>
-    </button>
-  );
-}
-
-/** For a pet without outfits of its own yet: what it could wear, one click from being drawn. */
-export function OutfitIdeas({ petName, lookCost, onNew }: {
-  readonly petName: string;
-  readonly lookCost: number;
-  readonly onNew: (idea: OutfitIdeaId | null) => void;
+/** The last tile of a pet's outfits: an empty place in the pet's own shape, to fill with one more. */
+export function AddOutfitTile({ picture, onAdd }: {
+  /** The pet as its other tiles show it, in a `cc-outfit-art` box. Only its shape is used. */
+  readonly picture: React.ReactNode;
+  readonly onAdd: () => void;
 }) {
   const { t } = useI18n();
   return (
-    <section className="cc-group cc-outfit-ideas">
-      <div className="cc-group-head">
-        <h2 className="cc-group-title">{t("cc.outfits.ideas.title", { name: petName })}</h2>
-        <span className="cc-muted cc-group-subtitle cc-outfit-price">
-          {t("cc.outfits.ideas.body", { name: petName })}
-          <CreditCost amount={lookCost} />
-        </span>
-      </div>
-      <div className="cc-outfit-idea-grid">
-        {listOutfitIdeas().map((idea) => (
-          <button key={idea.id} type="button" className="cc-outfit cc-outfit-new" onClick={() => onNew(idea.id)}>
-            <span className="cc-outfit-art"><img src={outfitIdeaArtUrl(idea.id)} alt="" draggable={false} /></span>
-            <span className="cc-outfit-name">{t(idea.nameKey)}</span>
-          </button>
-        ))}
-        <button type="button" className="cc-outfit cc-outfit-new" onClick={() => onNew(null)}>
-          <span className="cc-outfit-art"><img src={studioArtUrl("step-describe.webp")} alt="" draggable={false} /></span>
-          <span className="cc-outfit-name">{t("cc.outfits.own")}</span>
-        </button>
-      </div>
-    </section>
+    <button type="button" className="cc-outfit cc-outfit-add" onClick={onAdd}>
+      <span className="cc-outfit-add-shape" aria-hidden="true">{picture}</span>
+      <span className="cc-outfit-add-plus" aria-hidden="true"><IconPlus size={18} /></span>
+      <span className="cc-outfit-name">{t("cc.outfits.new")}</span>
+    </button>
   );
 }

@@ -1,4 +1,4 @@
-export type OutfitIdeaId = "pajamas" | "rain" | "halloween" | "holidays" | "work" | "hero";
+type OutfitIdeaId = "pajamas" | "rain" | "halloween" | "holidays" | "work" | "hero";
 
 export interface OutfitIdea {
   readonly id: OutfitIdeaId;
@@ -22,10 +22,6 @@ const outfitIdeas: readonly OutfitIdea[] = [
 export function listOutfitIdeas(now: Date = new Date()): readonly OutfitIdea[] {
   const isInSeason = (idea: OutfitIdea) => idea.season?.includes(now.getMonth()) ?? false;
   return [...outfitIdeas.filter(isInSeason), ...outfitIdeas.filter((idea) => !isInSeason(idea))];
-}
-
-export function findOutfitIdea(id: OutfitIdeaId | null): OutfitIdea | null {
-  return outfitIdeas.find((idea) => idea.id === id) ?? null;
 }
 
 /** The OpenPets cat wearing the idea. */

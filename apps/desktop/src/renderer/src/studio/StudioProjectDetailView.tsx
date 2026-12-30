@@ -25,8 +25,8 @@ import { LookStage } from "./LookStage.js";
 import { VisibilityLabel } from "./StudioPetVisibility.js";
 import { studioStatusLabelKeys } from "./studio-labels.js";
 import { studioPetVisibility } from "./studio-project-state.js";
-import type { OutfitIdeaId } from "./outfit-ideas.js";
 import { StudioOutfits } from "./StudioOutfits.js";
+import { StudioPetTabs, type StudioPetTab } from "./StudioPetTabs.js";
 import type { OpenBuyCreditsOptions } from "./use-studio-credits.js";
 import { useProjectActions } from "./use-project-actions.js";
 
@@ -47,6 +47,7 @@ export function StudioProjectDetailView({
   replacesOfficial,
   versionUnknown,
   deleting,
+  opensOutfits,
   onBack,
   onDelete,
   onProjectUpdated,
@@ -70,6 +71,8 @@ export function StudioProjectDetailView({
   /** The official pet this is a copy of is installed, and gives way to it. */
   readonly replacesOfficial: boolean;
   readonly deleting: boolean;
+  /** Starts on the outfits, for someone coming back from one. */
+  readonly opensOutfits: boolean;
   readonly onBack: () => void;
   readonly onDelete: () => void;
   readonly onProjectUpdated: (project: StudioProjectSummary) => void;
@@ -77,13 +80,14 @@ export function StudioProjectDetailView({
   readonly onOpenInstalledPet: () => void;
   readonly onOpenBuyCredits: (options: OpenBuyCreditsOptions) => void;
   readonly onOpenOutfit: (outfitProjectId: string) => void;
-  readonly onNewOutfit: (idea: OutfitIdeaId | null) => void;
+  readonly onNewOutfit: () => void;
   readonly onShare: () => void;
   readonly onGetHelp: () => void;
 }) {
   const { t } = useI18n();
   const [installing, setInstalling] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
+  const [tab, setTab] = useState<StudioPetTab>(opensOutfits ? "outfits" : "animations");
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
@@ -242,15 +246,20 @@ export function StudioProjectDetailView({
         />
       )}
 
-      {isReady && <StudioOutfits pet={project} onOpen={onOpenOutfit} onNew={onNewOutfit} />}
+      {isReady && (
+        <StudioPetTabs pet={project} shown={tab} onShow={setTab} onNewOutfit={onNewOutfit} />
+      )}
 
-      {step === 0 ? (
-        <LookStage api={api} project={project} busyId={currentBusyId} onRun={run} />
-      ) : (
+      {step === 0 && <LookStage api={api} project={project} busyId={currentBusyId} onRun={run} />}
+      {isReady && tab === "outfits" && (
+        <StudioOutfits pet={project} onOpen={onOpenOutfit} onNew={onNewOutfit} />
+      )}
+      {step > 0 && !(isReady && tab === "outfits") && (
         <AnimationWorkspace
           api={api}
           project={project}
           busyId={currentBusyId}
+          underTab={isReady}
           onRun={run}
           onProjectUpdated={onProjectUpdated}
         />

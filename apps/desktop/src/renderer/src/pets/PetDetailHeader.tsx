@@ -166,95 +166,96 @@ export function PetDetailHeader({
           <span className="cc-pet-meta-item"><PetFormatBadge isMotion={isMotion} /></span>
         </div>
       </div>
-      <span className="cc-spacer" />
-      {onToggleFavorite && (
-        <button
-          type="button"
-          className={`cc-heart-btn cc-heart-header-btn ${pet.favorited ? "is-hearted" : ""}`}
-          aria-pressed={Boolean(pet.favorited)}
-          aria-label={t(pet.favorited ? "cc.getPets.heart.remove" : "cc.getPets.heart.add", { name })}
-          title={t(pet.favorited ? "cc.getPets.heart.remove" : "cc.getPets.heart.add", { name })}
-          onClick={() => onToggleFavorite(!pet.favorited)}
-        >
-          {pet.favorited ? <IconHeartFilled aria-hidden="true" /> : <IconHeart aria-hidden="true" />}
-          <span>
-            {typeof pet.stats?.hearts === "number" && (pet.stats.hearts > 0 || pet.favorited)
-              ? formatCompactCount(pet.stats.hearts)
-              : t(pet.favorited ? "cc.getPets.heart.favorited" : "cc.getPets.heart.label")}
-          </span>
-        </button>
-      )}
-      {onRemix && (
-        <Button
-          variant="secondary"
-          icon={<IconBrush />}
-          title={t("cc.remix.hint", { name })}
-          onClick={onRemix}
-        >
-          {t("cc.remix.action")}
-        </Button>
-      )}
-      {usable && companion && (
-        <label className="cc-switch-label cc-pet-visibility">
-          <span>{t("cc.pet.onDesktop")}</span>
+      <div className="cc-pet-head-actions">
+        {onToggleFavorite && (
           <button
             type="button"
-            className="cc-switch"
-            role="switch"
-            aria-checked={companion.visible}
+            className={`cc-heart-btn cc-heart-header-btn ${pet.favorited ? "is-hearted" : ""}`}
+            aria-pressed={Boolean(pet.favorited)}
+            aria-label={t(pet.favorited ? "cc.getPets.heart.remove" : "cc.getPets.heart.add", { name })}
+            title={t(pet.favorited ? "cc.getPets.heart.remove" : "cc.getPets.heart.add", { name })}
+            onClick={() => onToggleFavorite(!pet.favorited)}
+          >
+            {pet.favorited ? <IconHeartFilled aria-hidden="true" /> : <IconHeart aria-hidden="true" />}
+            <span>
+              {typeof pet.stats?.hearts === "number" && (pet.stats.hearts > 0 || pet.favorited)
+                ? formatCompactCount(pet.stats.hearts)
+                : t(pet.favorited ? "cc.getPets.heart.favorited" : "cc.getPets.heart.label")}
+            </span>
+          </button>
+        )}
+        {usable && companion && (
+          <label className="cc-switch-label cc-pet-visibility">
+            <span>{t("cc.pet.onDesktop")}</span>
+            <button
+              type="button"
+              className="cc-switch"
+              role="switch"
+              aria-checked={companion.visible}
+              disabled={busy}
+              onClick={onToggleVisible}
+            />
+          </label>
+        )}
+        {onRemix && (
+          <Button
+            variant="remix"
+            icon={<IconBrush />}
+            title={t("cc.remix.hint", { name })}
+            onClick={onRemix}
+          >
+            {t("cc.remix.action")}
+          </Button>
+        )}
+        {canRemove && (
+          <button
+            type="button"
+            className="cc-pet-remove-btn"
+            aria-label={t("cc.pet.behavior.removeName", { name })}
+            title={t("cc.pet.behavior.removeName", { name })}
             disabled={busy}
-            onClick={onToggleVisible}
-          />
-        </label>
-      )}
-      {canRemove && (
-        <button
-          type="button"
-          className="cc-pet-remove-btn"
-          aria-label={t("cc.pet.behavior.removeName", { name })}
-          title={t("cc.pet.behavior.removeName", { name })}
-          disabled={busy}
-          onClick={onRequestRemove}
-        >
-          <IconTrash />
-        </button>
-      )}
-      {!pet.installed && (pet.sourceKind === "catalog" || pet.sourceKind === "community") && (
-        petLocked && pet.unlockState ? (
-          pet.unlockState.status === "claimable" && unlockHandlers?.onClaim ? (
-            <Button
-              variant="primary"
-              icon={<IconGift />}
-              disabled={busy || claimingTargetKey === pet.unlockState.targetKey}
-              onClick={() => unlockHandlers.onClaim?.(pet.unlockState!.targetKey)}
-            >
-              {claimingTargetKey === pet.unlockState.targetKey ? t("cc.unlock.claiming") : t("cc.unlock.claim")}
-            </Button>
-          ) : pet.unlockState.status === "purchasable" && pet.unlockState.rule?.kind === "credit_unlock" && unlockHandlers?.onPurchaseWithCredits ? (
-            <Button
-              variant="primary"
-              icon={<IconCoins />}
-              disabled={busy || claimingTargetKey === pet.unlockState.targetKey}
-              onClick={() =>
-                unlockHandlers.onPurchaseWithCredits?.(
-                  pet.unlockState!.targetKey,
-                  pet.unlockState!.rule?.kind === "credit_unlock" ? pet.unlockState!.rule.credits : 0,
-                  pet.displayName,
-                )}
-            >
-              {t("cc.unlock.buyWithCredits", { credits: pet.unlockState.rule.credits })}
-            </Button>
-          ) : null
-        ) : (
-          <CatalogInstallButton
-            pet={pet}
-            busy={busy}
-            installProgress={installProgress ?? null}
-            onInstall={onInstall}
-            t={t}
-          />
-        )
-      )}
+            onClick={onRequestRemove}
+          >
+            <IconTrash />
+          </button>
+        )}
+        {!pet.installed && (pet.sourceKind === "catalog" || pet.sourceKind === "community") && (
+          petLocked && pet.unlockState ? (
+            pet.unlockState.status === "claimable" && unlockHandlers?.onClaim ? (
+              <Button
+                variant="primary"
+                icon={<IconGift />}
+                disabled={busy || claimingTargetKey === pet.unlockState.targetKey}
+                onClick={() => unlockHandlers.onClaim?.(pet.unlockState!.targetKey)}
+              >
+                {claimingTargetKey === pet.unlockState.targetKey ? t("cc.unlock.claiming") : t("cc.unlock.claim")}
+              </Button>
+            ) : pet.unlockState.status === "purchasable" && pet.unlockState.rule?.kind === "credit_unlock" && unlockHandlers?.onPurchaseWithCredits ? (
+              <Button
+                variant="primary"
+                icon={<IconCoins />}
+                disabled={busy || claimingTargetKey === pet.unlockState.targetKey}
+                onClick={() =>
+                  unlockHandlers.onPurchaseWithCredits?.(
+                    pet.unlockState!.targetKey,
+                    pet.unlockState!.rule?.kind === "credit_unlock" ? pet.unlockState!.rule.credits : 0,
+                    pet.displayName,
+                  )}
+              >
+                {t("cc.unlock.buyWithCredits", { credits: pet.unlockState.rule.credits })}
+              </Button>
+            ) : null
+          ) : (
+            <CatalogInstallButton
+              pet={pet}
+              busy={busy}
+              installProgress={installProgress ?? null}
+              onInstall={onInstall}
+              t={t}
+            />
+          )
+        )}
+      </div>
     </header>
   );
 }

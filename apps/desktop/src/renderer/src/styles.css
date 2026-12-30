@@ -39,6 +39,8 @@ body.theme-dark .eyebrow {
   .btn-primary:hover:not(:disabled) { background: #0a52d6; }
   .btn-secondary { background: var(--cc-control); color: var(--cc-ink); }
   .btn-secondary:hover:not(:disabled) { background: var(--cc-control-hover); }
+  .btn-remix { background: #ffc766; color: #4a2a00; }
+  .btn-remix:hover:not(:disabled) { background: #ffb842; }
   .btn-danger { background: #cf2f2f; color: #fff; }
   .btn-danger:hover:not(:disabled) { background: #b32323; }
 

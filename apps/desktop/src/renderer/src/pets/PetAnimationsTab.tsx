@@ -294,7 +294,6 @@ export function AnimationLibrary({
               onClick={() => setGroup("all")}
             >
               {t("pets.filter.all")}
-              <span className="cc-chip-count">{regularEntries.length}</span>
             </button>
             {groups.map((candidate) => (
               <button
