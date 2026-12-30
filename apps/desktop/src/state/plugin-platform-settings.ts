@@ -4,6 +4,7 @@ import { writeAtomicJson } from "../shared/atomic-json-store.js";
 import {
   defaultProviderAuth,
   providerCatalog,
+  profileCredentialPolicy,
   providerDefinition,
   providerPresets,
   providerSupportsRole,
@@ -494,7 +495,7 @@ export function profileStatus(settings: PluginPlatformSettings, role: ProviderRo
   if (!profile) return { role, state: "invalid", code: "provider.profile.missing", message: "The selected provider profile no longer exists.", profileId: id };
   if (!profileSupportsRole(profile, role)) return { role, state: "unsupported", code: "provider.role.unsupported", message: `The selected provider profile does not support ${role}.`, profileId: id };
   if (!profileIsReadyForRole(profile, role)) return { role, state: "invalid", code: "provider.profile.incomplete", message: "The selected provider profile needs a model configuration before it can be used.", profileId: id };
-  const credentialPolicy = providerDefinition(profile.adapter).credentialPolicy;
+  const credentialPolicy = profileCredentialPolicy(profile);
   if (credentialPolicy === "required" && (!profile.secretRef || !hasCredential(profile))) return { role, state: "missing-secret", code: "provider.credential.missing", message: "The selected provider profile requires a credential.", profileId: id };
   if (credentialPolicy === "optional" && profile.secretRef && !hasCredential(profile)) return { role, state: "missing-secret", code: "provider.credential.missing", message: "The selected provider profile has no credential.", profileId: id };
   return { role, state: "ready", code: "provider.ready", message: "Provider profile is ready.", profileId: id };

@@ -807,6 +807,7 @@ export function installInternalUiHandlers(): void {
     registerHandle,
     registerBeforeQuit: (listener) => app.on("before-quit", () => listener()),
     logger: { debug: (message, fields) => debug("plugin", message, fields) },
+    openExternal: openExternalUrl,
   });
 
   subscribeSettingsChanged((event) => {

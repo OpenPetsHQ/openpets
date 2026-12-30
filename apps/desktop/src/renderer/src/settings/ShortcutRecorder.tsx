@@ -7,6 +7,14 @@ import "./shortcut-recorder.css";
 
 const isMacPlatform = typeof navigator !== "undefined" && /Mac/i.test(navigator.platform);
 
+/** A saved shortcut as the keycaps of this computer. */
+export function ShortcutKeys({ accelerator }: { readonly accelerator: string }) {
+  const parts = acceleratorDisplayParts(accelerator, isMacPlatform);
+  return parts.map((part, index) => (
+    <kbd key={index} className="cc-keycap">{part}</kbd>
+  ));
+}
+
 /**
  * Click-to-record shortcut capture. Bare Escape cancels; modifier-only presses
  * keep waiting; invalid non-modifier keys show an inline hint.
@@ -49,8 +57,6 @@ export function ShortcutRecorder({ accelerator, disabled, clearable, label, onCa
     onCapture(captured);
   }
 
-  const displayParts = acceleratorDisplayParts(accelerator, isMacPlatform);
-
   function renderContent(): React.ReactNode {
     if (recording) {
       return (
@@ -59,12 +65,10 @@ export function ShortcutRecorder({ accelerator, disabled, clearable, label, onCa
         </span>
       );
     }
-    if (displayParts.length === 0) {
+    if (!accelerator) {
       return <span className="cc-shortcut-hint">{t("settings.shortcut.record")}</span>;
     }
-    return displayParts.map((part, index) => (
-      <kbd key={index} className="cc-keycap">{part}</kbd>
-    ));
+    return <ShortcutKeys accelerator={accelerator} />;
   }
 
   return (

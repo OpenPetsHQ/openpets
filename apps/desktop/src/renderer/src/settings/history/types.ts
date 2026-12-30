@@ -24,6 +24,9 @@ export type ConversationArchiveSectionProps = {
   readonly primaryPet?: ArchivePrimaryPetSummary | null;
   readonly brainReady?: boolean;
   readonly chatShortcut?: string;
+  readonly chatButtonShown?: boolean;
+  /** Opens the settings where the chat button and shortcut live. */
+  readonly onOpenChatSettings?: () => void;
   readonly onSetupBrain?: () => void;
   readonly busy?: string;
   readonly setMessage?: (msg: string) => void;

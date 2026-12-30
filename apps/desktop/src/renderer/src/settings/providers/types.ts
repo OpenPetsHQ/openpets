@@ -1,6 +1,6 @@
 import {
   defaultProviderAuth,
-  providerDefinition,
+  profileCredentialPolicy,
   providerSupportsRole,
   type ProviderAdapter,
   type ProviderAuth,
@@ -106,10 +106,10 @@ export function getProfileCredentialPolicy(profile: {
   credentialMode?: ProviderCredentialPolicy;
 }): ProviderCredentialPolicy {
   if (profile.credentialMode) return profile.credentialMode;
-  const definition = providerDefinition(profile.adapter);
-  if (definition.credentialPolicy === "none") return "none";
+  const policy = profileCredentialPolicy(profile);
+  if (policy === "none") return "none";
   if (isLocalEndpointUrl(profile.baseUrl)) return "optional";
-  return definition.credentialPolicy;
+  return policy;
 }
 
 export function getDefaultAuthHeader(adapter: ProviderAdapter): string {

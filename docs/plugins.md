@@ -367,8 +367,9 @@ quarantined ID succeeds and clears its quarantine entry.
 Readiness is evaluated per selected role and separately for derived Realtime:
 disabled, invalid, unsupported, missing-secret, and ready are distinct states.
 Required adapters need a stored credential, optional adapters may operate
-without one (but a dangling configured credential is not ready), and adapters
-with no credential policy never require a secret. Realtime additionally needs
+without one (but a dangling configured credential is not ready, and neither is a
+profile without a key that points at a bundled cloud service such as OpenRouter),
+and adapters with no credential policy never require a secret. Realtime additionally needs
 the selected text profile to be native OpenAI Realtime with both model fields
 present.
 

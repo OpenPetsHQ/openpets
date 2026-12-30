@@ -16,7 +16,6 @@ import { Button } from "../../components/ui/Button.js";
 import { RowSkeletons } from "../../components/ui/Loading.js";
 import { useI18n } from "../../i18n.js";
 import { SettingsGroup } from "../../shell/page-kit.js";
-import { CUSTOM_TEMPLATE } from "./presets.js";
 import { providerBrand } from "./provider-brand.js";
 import {
   getProfileCredentialPolicy,
@@ -41,37 +40,6 @@ export type ProviderLibraryProps = {
 };
 
 const ROLES: readonly ProviderRole[] = ["text", "stt", "tts"];
-
-const QUICK_START_PROVIDERS = [
-  {
-    presetId: "openai",
-    name: "OpenAI",
-    subtitleKey: "cc.assistant.providers.quickStart.openai",
-    logo: "provider-logos/openai.svg",
-    monochrome: true,
-  },
-  {
-    presetId: "anthropic",
-    name: "Anthropic",
-    subtitleKey: "cc.assistant.providers.quickStart.anthropic",
-    logo: "provider-logos/anthropic.svg",
-    monochrome: false,
-  },
-  {
-    presetId: "openrouter",
-    name: "OpenRouter",
-    subtitleKey: "cc.assistant.providers.quickStart.openrouter",
-    logo: "provider-logos/openrouter.svg",
-    monochrome: true,
-  },
-  {
-    presetId: "ollama",
-    name: "Ollama (Local)",
-    subtitleKey: "cc.assistant.providers.quickStart.ollama",
-    logo: "provider-logos/ollama.svg",
-    monochrome: true,
-  },
-] as const;
 
 function ProviderLogo({ profile }: { readonly profile: ProviderProfileSummary }) {
   const brand = providerBrand(profile);
@@ -105,8 +73,8 @@ function modelLine(profile: ProviderProfileSummary, systemVoiceLabel: string): s
 }
 
 /**
- * The saved providers. Shows a 4-tile Quick-Start picker when empty, and
- * clean rows with unified keychain key management + delete confirmation when populated.
+ * The saved providers as rows, with key management in place and a confirmed
+ * delete. With none saved, ProvidersSection shows ProviderQuickStart instead.
  */
 export function ProviderLibrary({
   snapshot,
@@ -218,55 +186,12 @@ export function ProviderLibrary({
         title={<>{t("cc.assistant.providers.libraryTitle")} <span className="cc-count">{profiles.length}</span></>}
         description={t("cc.assistant.providers.libraryDescription")}
         actions={
-          profiles.length === 0 ? (
-            <Button
-              variant="secondary"
-              size="compact"
-              icon={<IconPlus />}
-              disabled={isBusy}
-              onClick={() => onOpenCreate(CUSTOM_TEMPLATE.id)}
-            >
-              {t("cc.assistant.providers.addCustom")}
-            </Button>
-          ) : (
-            <Button variant="secondary" size="compact" icon={<IconPlus />} disabled={isBusy} onClick={() => onOpenCreate()}>
-              {t("cc.assistant.providers.add")}
-            </Button>
-          )
+          <Button variant="secondary" size="compact" icon={<IconPlus />} disabled={isBusy} onClick={() => onOpenCreate()}>
+            {t("cc.assistant.providers.add")}
+          </Button>
         }
       >
-        {profiles.length === 0 ? (
-          <div className="cc-provider-quickstart">
-            <div className="cc-provider-quickstart-grid">
-              {QUICK_START_PROVIDERS.map((provider) => (
-                <button
-                  key={provider.presetId}
-                  type="button"
-                  className="cc-provider-quickstart-tile"
-                  disabled={isBusy}
-                  onClick={() => onOpenCreate(provider.presetId)}
-                >
-                  <span className="cc-provider-logo" aria-hidden="true">
-                    <img
-                      src={provider.logo}
-                      alt=""
-                      className={provider.monochrome ? "is-mono" : ""}
-                      draggable={false}
-                    />
-                  </span>
-                  <span className="cc-provider-quickstart-copy">
-                    <strong>{provider.name}</strong>
-                    <small>{t(provider.subtitleKey)}</small>
-                  </span>
-                </button>
-              ))}
-            </div>
-            <p className="cc-provider-quickstart-foot">
-              <IconShieldCheck size={14} aria-hidden="true" />
-              <span>{t("cc.assistant.providers.keyNote")}</span>
-            </p>
-          </div>
-        ) : profiles.map((profile) => {
+        {profiles.map((profile) => {
           const policy = getProfileCredentialPolicy(profile);
           const inUse = ROLES.some((role) => selections[role] === profile.id);
           const drawerOpen = activeKeyDrawerId === profile.id && policy !== "none";

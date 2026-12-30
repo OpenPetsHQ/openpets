@@ -55,6 +55,15 @@ try {
    const optionalWithoutKey = buildProviderControlCenterSnapshot(getPluginPlatformSettings(), (profile) => Boolean(profile.secretRef && providerCredentials.has(profile.secretRef)));
    assert.equal(optionalWithoutKey.statuses.text.state, "ready");
    assert.equal(getPluginPlatformSettings().profiles["optional-no-key"]?.secretRef, undefined);
+
+   createProviderProfile({ id: "known-cloud-no-key", label: "OpenRouter", adapter: "openai-compatible-text", model: "model", baseUrl: "https://openrouter.ai/api/v1" });
+   selectProviderProfile("text", "known-cloud-no-key");
+   assert.equal(
+     buildProviderControlCenterSnapshot(getPluginPlatformSettings(), () => false).statuses.text.state,
+     "missing-secret",
+     "a cloud service that always needs a key is not ready without one",
+   );
+   selectProviderProfile("text", "optional-no-key");
    await saveProviderConfiguration({
      isEditing: true,
      profileId: "optional-no-key",

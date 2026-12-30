@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { IconChevronDown, IconChevronRight, IconPlus, IconTrash } from "@tabler/icons-react";
 
 import { Button } from "../../components/ui/Button.js";
@@ -24,6 +24,8 @@ export type AdvancedConnectionSettingsProps = {
   readonly headers: readonly HeaderDraft[];
   readonly onHeadersChange: (headers: readonly HeaderDraft[]) => void;
   readonly disabled?: boolean;
+  /** Connection fields most people never touch, shown first. */
+  readonly children?: ReactNode;
 };
 
 export function AdvancedConnectionSettings({
@@ -36,9 +38,10 @@ export function AdvancedConnectionSettings({
   headers,
   onHeadersChange,
   disabled = false,
+  children,
 }: AdvancedConnectionSettingsProps) {
   const { t } = useI18n();
-  const [isOpen, setIsOpen] = useState(Boolean(customAuth || headers.length > 0));
+  const [isOpen, setIsOpen] = useState(false);
   const panelId = useId();
 
   const isSystem = adapter === "system-tts";
@@ -87,6 +90,7 @@ export function AdvancedConnectionSettings({
 
       {isOpen && (
         <div id={panelId} className="cc-provider-advanced-panel">
+          {children}
           <div className="cc-provider-field">
             <label htmlFor="modal-provider-slug" className="cc-provider-field-label">
               {t("settings.providers.modal.advanced.slug")}

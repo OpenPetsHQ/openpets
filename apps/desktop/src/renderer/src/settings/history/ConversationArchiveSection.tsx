@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   IconArrowDown,
   IconMessageCircle,
-  IconRefresh,
   IconShieldCheck,
   IconTrash,
 } from "@tabler/icons-react";
@@ -14,33 +13,47 @@ import { PawTrail } from "../../components/ui/Loading.js";
 import { controlCenterApi } from "../../control-center-api.js";
 import { useI18n } from "../../i18n.js";
 import { IllustratedEmpty, SearchInput } from "../../shell/page-kit.js";
+import { ShortcutKeys } from "../ShortcutRecorder.js";
 import type {
+  ArchivePrimaryPetSummary,
   ConversationArchiveSectionApi,
   ConversationArchiveSectionProps,
   PetAssistantArchivedMessage,
 } from "./types.js";
 
-/** Groups messages under a day heading, oldest day first, keeping chronological order inside a day. */
-function groupByDay(
-  messages: readonly PetAssistantArchivedMessage[],
-  locale: string,
-): Array<{ readonly day: string; readonly messages: PetAssistantArchivedMessage[] }> {
+interface HistoryDay {
+  readonly start: number;
+  readonly messages: PetAssistantArchivedMessage[];
+}
+
+function startOfDay(timestamp: number): number {
+  return new Date(timestamp).setHours(0, 0, 0, 0);
+}
+
+/** Groups messages by day, oldest day first, keeping chronological order inside a day. */
+function groupByDay(messages: readonly PetAssistantArchivedMessage[]): readonly HistoryDay[] {
   const ordered = [...messages].sort((a, b) => a.createdAt - b.createdAt);
-  const groups: Array<{ day: string; messages: PetAssistantArchivedMessage[] }> = [];
+  const days: HistoryDay[] = [];
   for (const message of ordered) {
-    const day = new Date(message.createdAt).toLocaleDateString(locale, {
-      weekday: "short",
-      month: "short",
-      day: "numeric",
-    });
-    const last = groups[groups.length - 1];
-    if (last && last.day === day) {
+    const start = startOfDay(message.createdAt);
+    const last = days[days.length - 1];
+    if (last && last.start === start) {
       last.messages.push(message);
     } else {
-      groups.push({ day, messages: [message] });
+      days.push({ start, messages: [message] });
     }
   }
-  return groups;
+  return days;
+}
+
+/** "Today" and "Yesterday" in the app's language, then a plain date. */
+function formatDay(start: number, locale: string): string {
+  const daysAgo = Math.round((startOfDay(Date.now()) - start) / 86_400_000);
+  if (daysAgo > 1) {
+    return new Date(start).toLocaleDateString(locale, { weekday: "long", month: "long", day: "numeric" });
+  }
+  const relative = new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(-daysAgo, "day");
+  return relative.charAt(0).toLocaleUpperCase(locale) + relative.slice(1);
 }
 
 function formatTime(timestamp: number, locale: string): string {
@@ -56,6 +69,8 @@ export function ConversationArchiveSection({
   primaryPet,
   brainReady = false,
   chatShortcut = "",
+  chatButtonShown = false,
+  onOpenChatSettings,
   onSetupBrain,
   busy: externalBusy,
   setMessage: externalSetMessage,
@@ -85,7 +100,6 @@ export function ConversationArchiveSection({
   }
 
   async function loadArchive() {
-    setLoading(true);
     try {
       setMessages(await getApi().getConversationHistory());
     } catch (err) {
@@ -95,8 +109,12 @@ export function ConversationArchiveSection({
     }
   }
 
+  // You chat on the desktop pet, so coming back to this window is when there is something new.
   useEffect(() => {
     void loadArchive();
+    const reload = () => void loadArchive();
+    window.addEventListener("focus", reload);
+    return () => window.removeEventListener("focus", reload);
   }, []);
 
   // Dismiss inline message-delete confirmation on Escape or outside click.
@@ -127,7 +145,7 @@ export function ConversationArchiveSection({
     return messages.filter((message) => message.text.toLowerCase().includes(query));
   }, [messages, searchQuery]);
 
-  const groups = useMemo(() => groupByDay(filteredMessages, locale), [filteredMessages, locale]);
+  const groups = useMemo(() => groupByDay(filteredMessages), [filteredMessages]);
 
   // Auto-scroll to the latest message on initial load when populated.
   useEffect(() => {
@@ -225,22 +243,13 @@ export function ConversationArchiveSection({
         </strong>
         <p className="cc-history-empty-body">{t("cc.assistant.history.emptyBody")}</p>
 
-        {!brainReady && onSetupBrain ? (
-          <Button variant="primary" size="compact" onClick={onSetupBrain}>
-            {t("cc.assistant.history.setupBrainCta")}
-          </Button>
-        ) : (
-          <p className="cc-history-empty-hint">
-            {chatShortcut ? (
-              <>
-                {t("cc.assistant.history.readyShortcutHint")}{" "}
-                <kbd className="cc-history-kbd">{chatShortcut}</kbd>
-              </>
-            ) : (
-              t("cc.assistant.history.readyClickHint")
-            )}
-          </p>
-        )}
+        <EmptyHistoryNextStep
+          brainReady={brainReady}
+          chatShortcut={chatShortcut}
+          chatButtonShown={chatButtonShown}
+          onSetupBrain={onSetupBrain}
+          onOpenChatSettings={onOpenChatSettings}
+        />
 
         <p className="cc-history-privacy cc-history-empty-foot">
           <IconShieldCheck aria-hidden="true" />
@@ -262,16 +271,6 @@ export function ConversationArchiveSection({
         />
         {!loading && <span className="cc-muted">{countLabel}</span>}
         <span className="cc-spacer" />
-        <button
-          type="button"
-          className="cc-icon-button"
-          aria-label={t("settings.archive.refresh")}
-          title={t("settings.archive.refresh")}
-          disabled={isBusy}
-          onClick={() => void loadArchive()}
-        >
-          <IconRefresh />
-        </button>
         <Button
           variant="secondary"
           size="compact"
@@ -295,67 +294,28 @@ export function ConversationArchiveSection({
         <div className="cc-history-shell">
           <div
             ref={scrollRef}
-            className="cc-list cc-history cc-history-scroll"
+            className="cc-list cc-history-scroll"
             onScroll={handleTranscriptScroll}
           >
             {groups.map((group) => (
-              <section key={group.day} className="cc-history-day" aria-label={group.day}>
-                <h3 className="cc-history-day-title">{group.day}</h3>
-                {group.messages.map((message) => {
-                  const fromUser = message.role === "user";
-                  const isConfirming = confirmDeleteId === message.id;
-                  const isDeleting = deletingId === message.id;
-                  return (
-                    <article
-                      key={message.id}
-                      className={`cc-history-message ${fromUser ? "from-user" : "from-pet"} ${isConfirming ? "is-confirming" : ""}`}
-                      data-archive-message-id={message.id}
-                    >
-                      <div className="cc-history-meta">
-                        <strong>{fromUser ? t("settings.archive.user") : assistantName}</strong>
-                        <time dateTime={new Date(message.createdAt).toISOString()}>
-                          {formatTime(message.createdAt, locale)}
-                        </time>
-                      </div>
-                      <p className="cc-history-text">{message.text}</p>
-                      <div className="cc-history-msg-actions">
-                        {isConfirming ? (
-                          <>
-                            <Button
-                              variant="danger"
-                              size="compact"
-                              disabled={isBusy}
-                              onClick={() => void handleDeleteMessage(message.id)}
-                            >
-                              {isDeleting ? t("cc.assistant.history.deleting") : t("settings.archive.delete")}
-                            </Button>
-                            <Button
-                              variant="secondary"
-                              size="compact"
-                              disabled={isBusy}
-                              onClick={() => setConfirmDeleteId(null)}
-                            >
-                              {t("common.cancel")}
-                            </Button>
-                          </>
-                        ) : (
-                          <button
-                            type="button"
-                            className="cc-icon-button cc-history-delete"
-                            aria-label={t("cc.assistant.history.deleteAria", {
-                              time: formatTime(message.createdAt, locale),
-                            })}
-                            title={t("settings.archive.delete")}
-                            disabled={isBusy}
-                            onClick={() => setConfirmDeleteId(message.id)}
-                          >
-                            <IconTrash size={15} />
-                          </button>
-                        )}
-                      </div>
-                    </article>
-                  );
-                })}
+              <section key={group.start} className="cc-history-day" aria-label={formatDay(group.start, locale)}>
+                <h3 className="cc-history-day-title">{formatDay(group.start, locale)}</h3>
+                {group.messages.map((message, index) => (
+                  <HistoryMessage
+                    key={message.id}
+                    message={message}
+                    pet={primaryPet ?? null}
+                    author={message.role === "user" ? t("settings.archive.user") : assistantName}
+                    startsTurn={group.messages[index - 1]?.role !== message.role}
+                    time={formatTime(message.createdAt, locale)}
+                    confirming={confirmDeleteId === message.id}
+                    deleting={deletingId === message.id}
+                    disabled={isBusy}
+                    onAskDelete={() => setConfirmDeleteId(message.id)}
+                    onCancelDelete={() => setConfirmDeleteId(null)}
+                    onDelete={() => void handleDeleteMessage(message.id)}
+                  />
+                ))}
               </section>
             ))}
           </div>
@@ -387,5 +347,121 @@ export function ConversationArchiveSection({
         onConfirm={() => void handleClearArchive()}
       />
     </div>
+  );
+}
+
+/** The one thing to do before a first chat: connect a model, turn on a way to chat, or just start. */
+function EmptyHistoryNextStep({ brainReady, chatShortcut, chatButtonShown, onSetupBrain, onOpenChatSettings }: {
+  readonly brainReady: boolean;
+  readonly chatShortcut: string;
+  readonly chatButtonShown: boolean;
+  readonly onSetupBrain?: () => void;
+  readonly onOpenChatSettings?: () => void;
+}) {
+  const { t } = useI18n();
+
+  if (!brainReady) {
+    return (
+      <Button variant="primary" size="compact" onClick={onSetupBrain}>
+        {t("cc.assistant.history.setupBrainCta")}
+      </Button>
+    );
+  }
+  if (chatButtonShown) {
+    return <p className="cc-history-empty-hint">{t("cc.assistant.history.readyClickHint")}</p>;
+  }
+  if (chatShortcut) {
+    return (
+      <p className="cc-history-empty-hint">
+        {t("cc.assistant.history.readyShortcutHint")} <ShortcutKeys accelerator={chatShortcut} />
+      </p>
+    );
+  }
+  return (
+    <Button variant="primary" size="compact" onClick={onOpenChatSettings}>
+      {t("cc.assistant.history.turnOnChat")}
+    </Button>
+  );
+}
+
+/** One message as a chat bubble: yours on the right, the pet's on the left beside its picture. */
+function HistoryMessage({
+  message,
+  pet,
+  author,
+  startsTurn,
+  time,
+  confirming,
+  deleting,
+  disabled,
+  onAskDelete,
+  onCancelDelete,
+  onDelete,
+}: {
+  readonly message: PetAssistantArchivedMessage;
+  readonly pet: ArchivePrimaryPetSummary | null;
+  readonly author: string;
+  /** The first message after the other side spoke. */
+  readonly startsTurn: boolean;
+  readonly time: string;
+  readonly confirming: boolean;
+  readonly deleting: boolean;
+  readonly disabled: boolean;
+  readonly onAskDelete: () => void;
+  readonly onCancelDelete: () => void;
+  readonly onDelete: () => void;
+}) {
+  const { t } = useI18n();
+  const fromUser = message.role === "user";
+  const className = [
+    "cc-history-message",
+    fromUser ? "from-user" : "from-pet",
+    startsTurn ? "starts-turn" : "",
+  ].filter(Boolean).join(" ");
+
+  return (
+    <article className={className} aria-label={author} data-archive-message-id={message.id}>
+      {!fromUser && (
+        <span className="cc-history-avatar" aria-hidden="true">
+          {startsTurn && pet && (
+            <PetPreviewCard
+              src={pet.spritesheet ?? pet.preview}
+              label={pet.name}
+              spriteLayout={pet.spriteLayout}
+              previewFormat={pet.previewFormat}
+              previewWidth={pet.previewWidth}
+              previewHeight={pet.previewHeight}
+              size="mini"
+              playing={false}
+            />
+          )}
+        </span>
+      )}
+      <p className="cc-history-bubble">{message.text}</p>
+      {confirming ? (
+        <div className="cc-history-confirm">
+          <Button variant="danger" size="compact" disabled={disabled} onClick={onDelete}>
+            {deleting ? t("cc.assistant.history.deleting") : t("settings.archive.delete")}
+          </Button>
+          <Button variant="secondary" size="compact" disabled={disabled} onClick={onCancelDelete}>
+            {t("common.cancel")}
+          </Button>
+        </div>
+      ) : (
+        <div className="cc-history-meta">
+          <time dateTime={new Date(message.createdAt).toISOString()}>{time}</time>
+          <button
+            type="button"
+            className="cc-icon-button cc-history-delete"
+            aria-label={t("cc.assistant.history.deleteAria", { time })}
+            title={t("settings.archive.delete")}
+            disabled={disabled}
+            onClick={onAskDelete}
+          >
+            <IconTrash size={14} />
+          </button>
+        </div>
+      )}
+    </article>
   );
 }

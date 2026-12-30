@@ -349,6 +349,8 @@ export function ControlCenterRoutes(options: {
           api={api}
           initialTab={router.assistantTab ?? "chat"}
           myPets={pets.myPets}
+          customSceneIds={pets.customScenes.ids}
+          motionPlaybackApi={motionPlaybackApi}
           onOpenPet={(petId) => {
             const generation = router.activatePetDeepLinkState("pets", petId, {
               route: "assistant",

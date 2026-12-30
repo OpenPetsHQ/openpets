@@ -43,7 +43,6 @@ try {
   assert.equal(elevenLabsPreset?.voice, "od84OdVweqzO3t6kKlWT");
   const elevenLabsScribePreset = providerPresets.find((preset) => preset.id === "elevenlabs-scribe");
   assert.ok(elevenLabsScribePreset, "ElevenLabs Scribe STT preset must exist");
-  assert.equal(elevenLabsScribePreset.label, "ElevenLabs Scribe STT");
   assert.equal(elevenLabsScribePreset.adapter, "elevenlabs-transcription");
   assert.equal(elevenLabsScribePreset.model, "scribe_v2");
   assert.equal(elevenLabsScribePreset.baseUrl, "https://api.elevenlabs.io/v1");

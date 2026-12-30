@@ -138,25 +138,58 @@ export type ProviderPreset = {
   readonly voice?: string;
   /** Setup hint; runtime readiness is controlled by providerCatalog. */
   readonly credentialMode: ProviderPresetCredentialMode;
+  /** Where a person makes a key for this service. The host opens it; the renderer only names the preset. */
+  readonly apiKeyUrl?: string;
   readonly suggestedHeaders?: readonly ProviderHeader[];
 };
 
 export const providerPresets: readonly ProviderPreset[] = Object.freeze([
-  { id: "openrouter", label: "OpenRouter", adapter: "openai-compatible-text", model: "openai/gpt-4o-mini", baseUrl: "https://openrouter.ai/api/v1", credentialMode: "required", suggestedHeaders: [{ name: "HTTP-Referer", value: "https://openpets.dev" }, { name: "X-Title", value: "OpenPets Desktop" }] },
-  { id: "openai", label: "OpenAI", adapter: "openai-realtime", model: "gpt-4o-mini", realtimeModel: "gpt-realtime-2.1", baseUrl: "https://api.openai.com/v1", credentialMode: "required" },
-  { id: "anthropic", label: "Anthropic", adapter: "anthropic-text", model: "claude-haiku-4-5-20251001", baseUrl: "https://api.anthropic.com", credentialMode: "required" },
+  { id: "openrouter", label: "OpenRouter", adapter: "openai-compatible-text", model: "openai/gpt-4o-mini", baseUrl: "https://openrouter.ai/api/v1", credentialMode: "required", apiKeyUrl: "https://openrouter.ai/settings/keys", suggestedHeaders: [{ name: "HTTP-Referer", value: "https://openpets.dev" }, { name: "X-Title", value: "OpenPets Desktop" }] },
+  { id: "openai", label: "OpenAI", adapter: "openai-realtime", model: "gpt-4o-mini", realtimeModel: "gpt-realtime-2.1", baseUrl: "https://api.openai.com/v1", credentialMode: "required", apiKeyUrl: "https://platform.openai.com/api-keys" },
+  { id: "anthropic", label: "Anthropic", adapter: "anthropic-text", model: "claude-haiku-4-5-20251001", baseUrl: "https://api.anthropic.com", credentialMode: "required", apiKeyUrl: "https://console.anthropic.com/settings/keys" },
   { id: "ollama", label: "Ollama", adapter: "openai-compatible-text", model: "llama3.2", baseUrl: "http://127.0.0.1:11434/v1", credentialMode: "none" },
   { id: "lm-studio", label: "LM Studio", adapter: "openai-compatible-text", model: "local-model", baseUrl: "http://127.0.0.1:1234/v1", credentialMode: "none" },
   { id: "vllm", label: "vLLM", adapter: "openai-compatible-text", model: "local-model", baseUrl: "http://127.0.0.1:8000/v1", credentialMode: "none" },
-  { id: "minimax-chat", label: "MiniMax chat", adapter: "openai-compatible-text", model: "MiniMax-M3.1-Flash", baseUrl: "https://api.minimax.io/v1", credentialMode: "required" },
-  { id: "whisper", label: "Whisper-compatible STT", adapter: "openai-compatible-transcription", model: "whisper-1", baseUrl: "https://api.openai.com/v1", credentialMode: "required" },
-  { id: "elevenlabs-scribe", label: "ElevenLabs Scribe STT", adapter: "elevenlabs-transcription", model: "scribe_v2", baseUrl: "https://api.elevenlabs.io/v1", credentialMode: "required" },
-  { id: "elevenlabs", label: "ElevenLabs TTS", adapter: "elevenlabs-tts", model: "eleven_flash_v2_5", voice: "od84OdVweqzO3t6kKlWT", baseUrl: "https://api.elevenlabs.io/v1", credentialMode: "required" },
+  { id: "minimax-chat", label: "MiniMax", adapter: "openai-compatible-text", model: "MiniMax-M3.1-Flash", baseUrl: "https://api.minimax.io/v1", credentialMode: "required", apiKeyUrl: "https://platform.minimax.io/user-center/basic-information/interface-key" },
+  { id: "whisper", label: "OpenAI Whisper", adapter: "openai-compatible-transcription", model: "whisper-1", baseUrl: "https://api.openai.com/v1", credentialMode: "required", apiKeyUrl: "https://platform.openai.com/api-keys" },
+  { id: "elevenlabs-scribe", label: "ElevenLabs Scribe", adapter: "elevenlabs-transcription", model: "scribe_v2", baseUrl: "https://api.elevenlabs.io/v1", credentialMode: "required", apiKeyUrl: "https://try.elevenlabs.io/vvhacwny8vmg" },
+  { id: "elevenlabs", label: "ElevenLabs", adapter: "elevenlabs-tts", model: "eleven_flash_v2_5", voice: "od84OdVweqzO3t6kKlWT", baseUrl: "https://api.elevenlabs.io/v1", credentialMode: "required", apiKeyUrl: "https://try.elevenlabs.io/vvhacwny8vmg" },
   { id: "system-tts", label: "System voice", adapter: "system-tts", model: "", credentialMode: "none" },
 ]);
 
 export function providerDefinition(adapter: ProviderAdapter): ProviderAdapterDefinition {
   return providerCatalog[adapter];
+}
+
+function urlHost(url: string | undefined): string | null {
+  if (!url) return null;
+  try {
+    return new URL(url).host.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
+/** The bundled preset a profile belongs to: same adapter and host first, then any preset on that host. */
+export function findPresetForEndpoint(
+  profile: { readonly adapter: ProviderAdapter; readonly baseUrl?: string },
+): ProviderPreset | undefined {
+  const host = urlHost(profile.baseUrl);
+  if (!host) return undefined;
+  const sameHost = providerPresets.filter((preset) => urlHost(preset.baseUrl) === host);
+  return sameHost.find((preset) => preset.adapter === profile.adapter) ?? sameHost[0];
+}
+
+/**
+ * Whether a profile needs a key. An OpenAI-compatible adapter also serves local
+ * models, so its own policy is "optional"; a known cloud service still needs one.
+ */
+export function profileCredentialPolicy(
+  profile: { readonly adapter: ProviderAdapter; readonly baseUrl?: string },
+): ProviderCredentialPolicy {
+  const policy = providerCatalog[profile.adapter].credentialPolicy;
+  if (policy !== "optional") return policy;
+  return findPresetForEndpoint(profile)?.credentialMode === "required" ? "required" : "optional";
 }
 
 export function defaultProviderAuth(adapter: ProviderAdapter): ProviderAuth {

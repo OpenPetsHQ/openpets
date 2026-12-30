@@ -6,6 +6,7 @@ import {
   hostSecretsOwner,
   providerSecretKey,
 } from "../providers/provider-service.js";
+import { providerPresets } from "../providers/provider-contract.js";
 import { beginProviderTranscriptionTest, testProviderConfiguration } from "../providers/provider-configuration-test.js";
 import type { ProviderTranscriptionTestSession } from "../providers/provider-configuration-test-session.js";
 import {
@@ -38,6 +39,7 @@ export type ControlCenterProviderIpcDependencies = {
   readonly registerHandle: TypedControlCenterRegisterHandle;
   readonly registerBeforeQuit: (listener: () => void) => void;
   readonly logger: ControlCenterProviderIpcLogger;
+  readonly openExternal: (url: string) => Promise<void>;
   readonly getProviderCapabilities?: () => ElectronPluginHostCapabilities;
   readonly getMediaPlayer?: () => VoiceMediaPlayer;
 };
@@ -50,6 +52,7 @@ export function installControlCenterProviderIpcHandlers({
   registerHandle,
   registerBeforeQuit,
   logger,
+  openExternal,
   getProviderCapabilities: getProviderCapabilitiesDependency,
   getMediaPlayer: getMediaPlayerDependency,
 }: ControlCenterProviderIpcDependencies): ControlCenterProviderIpcLifecycle {
@@ -187,6 +190,11 @@ export function installControlCenterProviderIpcHandlers({
     const requestId = providerPreviewRequestId;
     providerPreviewRequestId = null;
     if (requestId) await getMediaPlayer().stop(requestId);
+  });
+  registerHandle("openpets:provider-key-page-open", async (_event, presetId: unknown) => {
+    const url = providerPresets.find((preset) => preset.id === presetId)?.apiKeyUrl;
+    if (!url) throw new Error("This provider has no key page.");
+    await openExternal(url);
   });
   registerHandle("openpets:provider-profile-delete", async (_event, id: unknown) => {
     if (typeof id !== "string") throw new Error("Invalid provider profile id.");

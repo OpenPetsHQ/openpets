@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { IconBrain, IconEar, IconRefresh, IconVolume, IconWaveform } from "@tabler/icons-react";
+import { IconBrain, IconEar, IconPlus, IconRefresh, IconVolume, IconWaveform } from "@tabler/icons-react";
 
 import { Button } from "../../components/ui/Button.js";
 import { RowSkeletons } from "../../components/ui/Loading.js";
@@ -58,8 +58,8 @@ function profileModelLine(profile: ProviderProfileSummary, role: ProviderRole): 
 }
 
 /**
- * Which saved provider powers each companion role. Three independent roles
- * sit on rows above a slim derived Realtime Voice status strip.
+ * Which saved provider powers each job. When the Pet Brain is a live OpenAI
+ * connection, a note says it hears and speaks by itself.
  */
 export function ProviderRoleOverview({
   snapshot,
@@ -108,20 +108,8 @@ export function ProviderRoleOverview({
     return t(`settings.providers.role.${role}.name`);
   }
 
-  function renderContext(role: ProviderRole, activeProfile: ProviderProfileSummary | undefined, compatibleCount: number) {
+  function renderContext(role: ProviderRole, activeProfile: ProviderProfileSummary | undefined) {
     if (!activeProfile) {
-      if (compatibleCount === 0) {
-        return (
-          <button
-            type="button"
-            className="cc-link-button"
-            disabled={isBusy}
-            onClick={() => onOpenCreate(ROLE_DEFAULT_PRESET[role])}
-          >
-            {t("cc.assistant.providers.addForRole", { role: roleName(role) })}
-          </button>
-        );
-      }
       return <small>{t(`settings.providers.role.${role}.subtitle`)}</small>;
     }
 
@@ -144,7 +132,7 @@ export function ProviderRoleOverview({
     );
   }
 
-  const realtimeStatus = statusFor("realtime");
+  const talksByItself = statusFor("realtime").state === "ready";
 
   return (
     <SettingsGroup title={t("cc.assistant.providers.rolesTitle")} description={t("cc.assistant.providers.rolesDescription")}>
@@ -162,10 +150,21 @@ export function ProviderRoleOverview({
             <span className={`cc-row-icon cc-role-icon role-${role}`} aria-hidden="true">{ROLE_ICON[role]}</span>
             <div className="cc-row-text">
               <strong>{roleName(role)}</strong>
-              {renderContext(role, activeProfile, compatible.length)}
+              {renderContext(role, activeProfile)}
             </div>
             <div className="cc-row-control cc-provider-role-control">
-              {compatible.length > 0 && (
+              {compatible.length === 0 ? (
+                <Button
+                  variant="secondary"
+                  size="compact"
+                  icon={<IconPlus />}
+                  ariaLabel={t("cc.assistant.providers.addForRole", { role: roleName(role) })}
+                  disabled={isBusy}
+                  onClick={() => onOpenCreate(ROLE_DEFAULT_PRESET[role])}
+                >
+                  {t("cc.assistant.providers.addShort")}
+                </Button>
+              ) : (
                 <Select
                   label={t("settings.providers.role.selectLabel", { role: roleName(role) })}
                   options={options}
@@ -174,27 +173,18 @@ export function ProviderRoleOverview({
                   onChange={(value) => onSelectRole(role, value === OFF_VALUE ? null : value)}
                 />
               )}
-              <ProviderStatusBadge status={statusFor(role)} />
+              {activeProfile && <ProviderStatusBadge status={statusFor(role)} />}
             </div>
           </div>
         );
       })}
 
-      <div className="cc-realtime-strip">
-        <span className="cc-realtime-strip-icon" aria-hidden="true">
-          <IconWaveform size={15} />
-        </span>
-        <span className="cc-realtime-strip-text">
-          <strong>{t("settings.providers.realtime.title")}</strong>
-          <span className="cc-realtime-strip-sep" aria-hidden="true">·</span>
-          <span>
-            {realtimeStatus.state === "ready"
-              ? t("cc.assistant.providers.realtimeActive")
-              : t("cc.assistant.providers.realtimeHint")}
-          </span>
-        </span>
-        <ProviderStatusBadge status={realtimeStatus} />
-      </div>
+      {talksByItself && (
+        <p className="cc-realtime-strip">
+          <IconWaveform size={16} aria-hidden="true" />
+          <span>{t("cc.assistant.providers.realtimeActive")}</span>
+        </p>
+      )}
     </SettingsGroup>
   );
 }

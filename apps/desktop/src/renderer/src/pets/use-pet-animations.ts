@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
-import type { PetAnimationCatalog } from "../../../pets/pet-animation-catalog-types.js";
+import type { PetAnimationCatalog, PetAnimationPreview } from "../../../pets/pet-animation-catalog-types.js";
 import { logPetsEvent } from "../components/PetSprite.js";
 import { useLatestRequest } from "../hooks/useLatestRequest.js";
 import type { PetDetailApi } from "./pet-detail-types.js";
@@ -99,6 +99,42 @@ export function usePetAnimationCatalog(
   }, [petId, outfitId, requests]);
 
   return state;
+}
+
+/** The idle clip of an installed Motion pet, loaded the first time it is wanted. */
+export function useIdleMotionPreview({ petId, outfitId, wanted, getPetAnimations }: {
+  readonly petId: string;
+  readonly outfitId: string;
+  readonly wanted: boolean;
+  readonly getPetAnimations?: (petId: string, outfitId: string) => Promise<PetAnimationCatalog>;
+}): PetAnimationPreview | null {
+  const [preview, setPreview] = useState<PetAnimationPreview | null>(null);
+
+  useEffect(() => {
+    setPreview(null);
+  }, [petId, outfitId]);
+
+  useEffect(() => {
+    if (!wanted || !getPetAnimations || preview) return;
+    let cancelled = false;
+    void getPetAnimations(petId, outfitId)
+      .then((catalog) => {
+        if (cancelled) return;
+        const idleEntry = catalog.entries.find((entry) => entry.group === "idle" && entry.preview?.format === "motion")
+          ?? catalog.entries.find((entry) => entry.preview?.format === "motion");
+        if (idleEntry?.preview) {
+          setPreview(idleEntry.preview);
+        }
+      })
+      .catch((err: unknown) => {
+        logPetsEvent("idle-animation-failed", { petId, error: err instanceof Error ? err.message : String(err) });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [wanted, getPetAnimations, preview, petId, outfitId]);
+
+  return preview;
 }
 
 /** Tracks OS prefers-reduced-motion media query for gallery hover previews. */

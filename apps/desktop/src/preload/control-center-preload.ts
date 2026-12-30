@@ -168,6 +168,7 @@ const api: ControlCenterApi = {
   cancelProviderTranscriptionTest: (sessionId) => invoke("openpets:provider-profile-test-cancel", sessionId),
   playProviderPreview: (bytes, mimeType) => invoke("openpets:provider-preview-play", bytes, mimeType),
   stopProviderPreview: () => invoke("openpets:provider-preview-stop"),
+  openProviderKeyPage: (presetId) => invoke("openpets:provider-key-page-open", presetId),
   createProviderProfile: (profile) => invoke("openpets:provider-profile-create", profile),
   updateProviderProfile: (id, patch) => invoke("openpets:provider-profile-update", id, patch),
   deleteProviderProfile: (id) => invoke("openpets:provider-profile-delete", id),

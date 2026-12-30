@@ -1,9 +1,9 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 
 import type { CatalogPetRarity } from "@open-pets/pet-format/catalog-validation";
-import type { PetAnimationCatalog, PetAnimationPreview as PetAnimationPreviewModel } from "../../../pets/pet-animation-catalog-types.js";
+import type { PetAnimationCatalog } from "../../../pets/pet-animation-catalog-types.js";
 import type { CompanionRecord } from "../../../state/companion-state.js";
-import { logPetsEvent, PetPreviewCard } from "../components/PetSprite.js";
+import { PetPreviewCard } from "../components/PetSprite.js";
 import { Button } from "../components/ui/Button.js";
 import { PetCardSkeletons } from "../components/ui/Loading.js";
 import { useI18n } from "../i18n.js";
@@ -18,7 +18,7 @@ import { AddPetDialog } from "./AddPetDialog.js";
 import { RarityBadge, rarityCardClass } from "./motion-rarity.js";
 import { plainScene, resolvePreviewScene } from "./preview-scene.js";
 import { ScenePicker, type CustomSceneControls } from "./ScenePicker.js";
-import { usePrefersReducedMotion } from "./use-pet-animations.js";
+import { useIdleMotionPreview, usePrefersReducedMotion } from "./use-pet-animations.js";
 import { IconCrown, IconDeviceDesktop, IconEyeOff, IconHeart, IconHeartFilled, IconPlus, IconRefresh, IconTrash } from "@tabler/icons-react";
 import { PetFormatBadge } from "./PetFormatBadge.js";
 import { petTone } from "./pet-tone.js";
@@ -243,7 +243,6 @@ function CompanionCard({ pet, primary, busy, reducedMotion = false, getPetAnimat
   const [confirmingRemove, setConfirmingRemove] = useState(false);
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
-  const [idleMotionPreview, setIdleMotionPreview] = useState<PetAnimationPreviewModel | null>(null);
   const companion = pet.companion;
   const name = companion?.displayName ?? pet.artworkName;
   const visible = companion?.visible ?? false;
@@ -262,29 +261,12 @@ function CompanionCard({ pet, primary, busy, reducedMotion = false, getPetAnimat
     : plainScene;
   const animating = (hovered || focused) && !reducedMotion && !pet.broken;
 
-  useEffect(() => {
-    setIdleMotionPreview(null);
-  }, [pet.id, pet.outfitId]);
-
-  useEffect(() => {
-    if (!animating || !isMotion || !getPetAnimations || idleMotionPreview) return;
-    let cancelled = false;
-    void getPetAnimations(pet.id, pet.outfitId)
-      .then((catalog) => {
-        if (cancelled) return;
-        const idleEntry = catalog.entries.find((entry) => entry.group === "idle" && entry.preview?.format === "motion")
-          ?? catalog.entries.find((entry) => entry.preview?.format === "motion");
-        if (idleEntry?.preview) {
-          setIdleMotionPreview(idleEntry.preview);
-        }
-      })
-      .catch((err: unknown) => {
-        logPetsEvent("card-animation-failed", { petId: pet.id, error: String((err as Error)?.message ?? err) });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [animating, isMotion, getPetAnimations, idleMotionPreview, pet.id, pet.outfitId]);
+  const idleMotionPreview = useIdleMotionPreview({
+    petId: pet.id,
+    outfitId: pet.outfitId,
+    wanted: animating && isMotion,
+    getPetAnimations,
+  });
 
   const rarityClass = isMotion ? rarityCardClass(pet.rarity) : "";
   const cardClassName = [

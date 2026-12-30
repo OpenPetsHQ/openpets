@@ -1,6 +1,6 @@
 import type { PluginSecretsStore } from "../state/plugin-secrets.js";
 import { defaultProviderAuth, getPluginPlatformSettings, profileSupportsRole, type ProviderProfile, type ProviderRole } from "../state/plugin-platform-settings.js";
-import { providerDefinition } from "./provider-contract.js";
+import { profileCredentialPolicy } from "./provider-contract.js";
 import { info, warn } from "../shared/logger.js";
 import { ProviderTransport, providerError } from "./provider-transport.js";
 import type { ProviderTransportLease } from "./provider-transport.js";
@@ -51,7 +51,7 @@ export function createProviderOperationSnapshot(
     throw providerError("Selected realtime provider has no realtime model.", "provider.profile.incomplete");
   }
 
-  const credentialPolicy = providerDefinition(profile.adapter).credentialPolicy;
+  const credentialPolicy = profileCredentialPolicy(profile);
   if (credentialPolicy === "required" && !secret) {
     throw providerError("Selected provider profile requires a credential.", "provider.credential.missing");
   }

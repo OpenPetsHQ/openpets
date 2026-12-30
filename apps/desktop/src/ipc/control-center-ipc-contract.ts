@@ -1572,6 +1572,11 @@ export interface ControlCenterInvokeMap {
     readonly args: readonly [];
     readonly result: void;
   };
+  /** Opens the page where a person makes a key for a bundled provider preset. */
+  "openpets:provider-key-page-open": {
+    readonly args: readonly [presetId: string];
+    readonly result: void;
+  };
   "openpets:provider-profile-create": {
     readonly args: readonly [profile: ControlCenterProviderProfileInput];
     readonly result: ControlCenterProviderControlCenterSnapshot;
@@ -2102,6 +2107,7 @@ export interface ControlCenterApi {
   readonly cancelProviderTranscriptionTest: InvokeMethod<"openpets:provider-profile-test-cancel">;
   readonly playProviderPreview: InvokeMethod<"openpets:provider-preview-play">;
   readonly stopProviderPreview: InvokeMethod<"openpets:provider-preview-stop">;
+  readonly openProviderKeyPage: InvokeMethod<"openpets:provider-key-page-open">;
   readonly createProviderProfile: InvokeMethod<"openpets:provider-profile-create">;
   readonly updateProviderProfile: InvokeMethod<"openpets:provider-profile-update">;
   readonly deleteProviderProfile: InvokeMethod<"openpets:provider-profile-delete">;

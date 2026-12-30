@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { ControlCenterApi } from "../../../../ipc/control-center-ipc-contract.js";
 import { controlCenterApi } from "../../control-center-api.js";
 import { useI18n } from "../../i18n.js";
 import { ProviderLibrary } from "./ProviderLibrary.js";
 import { ProviderModal } from "./ProviderModal.js";
+import { ProviderQuickStart } from "./ProviderQuickStart.js";
 import { ProviderRoleOverview } from "./ProviderRoleOverview.js";
 import type {
   ProviderConfigurationSaveInput,
@@ -30,6 +31,7 @@ export type ProvidersSectionApi = Pick<
   | "deleteProviderProfile"
   | "setProviderProfileCredential"
   | "deleteProviderProfileCredential"
+  | "openProviderKeyPage"
 >;
 
 export type ProvidersSectionProps = {
@@ -37,6 +39,9 @@ export type ProvidersSectionProps = {
   readonly loading?: boolean;
   readonly loadError?: string | null;
   readonly onRetryLoad?: () => void;
+  /** A service picked elsewhere, whose form should open as soon as this shows. */
+  readonly connecting?: { readonly presetId?: string } | null;
+  readonly onConnectingOpened?: () => void;
   readonly onSnapshotChange: (snapshot: ProviderControlCenterSnapshot) => void;
   readonly busy: string;
   readonly run: (label: string, fn: () => Promise<void>) => Promise<void>;
@@ -50,6 +55,8 @@ export function ProvidersSection({
   loading = false,
   loadError = null,
   onRetryLoad,
+  connecting = null,
+  onConnectingOpened,
   onSnapshotChange,
   busy,
   run,
@@ -73,6 +80,12 @@ export function ProvidersSection({
     setInitialPresetId(presetId);
     setModalOpen(true);
   }
+
+  useEffect(() => {
+    if (!connecting) return;
+    handleOpenCreate(connecting.presetId);
+    onConnectingOpened?.();
+  }, [connecting]);
 
   function handleOpenEdit(profile: ProviderProfileSummary) {
     setEditingProfile(profile);
@@ -150,7 +163,6 @@ export function ProvidersSection({
       async () => {
         try {
           const nextSnapshot = await getApi().saveProviderConfiguration(input);
-          onSnapshotChange(nextSnapshot);
           setMessage(
             isEditing
               ? t("settings.providers.toast.updated")
@@ -158,6 +170,7 @@ export function ProvidersSection({
                 ? t("settings.providers.toast.createdActivated")
                 : t("settings.providers.toast.createdSaved"),
           );
+          onSnapshotChange(nextSnapshot);
         } catch (error) {
           failed = true;
           failure = error;
@@ -192,37 +205,48 @@ export function ProvidersSection({
     await getApi().cancelProviderTranscriptionTest(sessionId);
   }
 
+  const editingInUse = editingProfile !== null
+    && Object.values(snapshot?.selections ?? {}).includes(editingProfile.id);
+  const nothingConnected = snapshot !== null && !loadError && snapshot.profiles.length === 0;
+
   return (
     <div className="cc-stack">
-      <ProviderRoleOverview
-        snapshot={snapshot}
-        loading={loading}
-        loadError={loadError}
-        onRetryLoad={onRetryLoad}
-        busy={busy}
-        onSelectRole={handleSelectRole}
-        onOpenCreate={handleOpenCreate}
-        onOpenKeyDrawer={handleRequestKeyDrawer}
-      />
+      {nothingConnected ? (
+        <ProviderQuickStart disabled={Boolean(busy)} onPick={handleOpenCreate} />
+      ) : (
+        <>
+          <ProviderRoleOverview
+            snapshot={snapshot}
+            loading={loading}
+            loadError={loadError}
+            onRetryLoad={onRetryLoad}
+            busy={busy}
+            onSelectRole={handleSelectRole}
+            onOpenCreate={handleOpenCreate}
+            onOpenKeyDrawer={handleRequestKeyDrawer}
+          />
 
-      {!loadError && (
-        <ProviderLibrary
-          snapshot={snapshot}
-          loading={loading}
-          busy={busy}
-          activeKeyDrawerId={activeKeyDrawerId}
-          onActiveKeyDrawerIdChange={setActiveKeyDrawerId}
-          onOpenCreate={handleOpenCreate}
-          onOpenEdit={handleOpenEdit}
-          onDeleteProfile={handleDeleteProfile}
-          onSaveCredential={handleSaveCredential}
-          onDeleteCredential={handleDeleteCredential}
-        />
+          {!loadError && (
+            <ProviderLibrary
+              snapshot={snapshot}
+              loading={loading}
+              busy={busy}
+              activeKeyDrawerId={activeKeyDrawerId}
+              onActiveKeyDrawerIdChange={setActiveKeyDrawerId}
+              onOpenCreate={handleOpenCreate}
+              onOpenEdit={handleOpenEdit}
+              onDeleteProfile={handleDeleteProfile}
+              onSaveCredential={handleSaveCredential}
+              onDeleteCredential={handleDeleteCredential}
+            />
+          )}
+        </>
       )}
 
       <ProviderModal
         isOpen={modalOpen}
         editingProfile={editingProfile}
+        editingInUse={editingInUse}
         initialPresetId={initialPresetId}
         presets={snapshot?.presets}
         busy={busy}
@@ -233,6 +257,7 @@ export function ProvidersSection({
         onFinishTranscriptionTest={handleModalFinishTranscriptionTest}
         onCancelTranscriptionTest={handleModalCancelTranscriptionTest}
         onPlayPreview={(bytes, mimeType) => getApi().playProviderPreview(bytes, mimeType)}
+        onOpenKeyPage={(presetId) => getApi().openProviderKeyPage(presetId)}
         onStopPreview={() => getApi().stopProviderPreview()}
       />
     </div>

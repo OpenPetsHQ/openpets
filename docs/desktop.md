@@ -585,7 +585,21 @@ edited through host-applied `add`/`replace`/`delete` operations, so their values
 never need to cross into the renderer. The host commits profile, credential,
 and role changes atomically.
 
-The MiniMax chat preset starts new profiles with `MiniMax-M3.1-Flash`;
+A known service needs only its key: the modal shows the key and the model, and
+folds name, adapter, address, auth and headers under "Connection details". A
+custom endpoint shows its address up front instead. "Get a key" opens the page
+the bundled preset names (`apiKeyUrl` in `provider-contract.ts`); the renderer
+sends only the preset id, because Control Center blocks new windows. Whether a
+key is required is decided once, by `profileCredentialPolicy`: an
+OpenAI-compatible profile is keyless by default, but one that points at a
+bundled cloud service without a key is `missing-secret`, not `ready`.
+
+With nothing connected, both the Chat & voice and Models & voices tabs lead with
+four services to pick from. When the first model works, the page returns to
+Chat & voice and, if there is neither a chat button nor a chat shortcut, turns
+the chat button on, since the pet has no other way into chat.
+
+The MiniMax preset starts new profiles with `MiniMax-M3.1-Flash`;
 `MiniMax-M4`, `MiniMax-M4-Highspeed`, and `MiniMax-M3` can be entered in the
 editable model field. Existing saved model selections are not rewritten. The
 preset uses the OpenAI-compatible base URL `https://api.minimax.io/v1`; use
@@ -622,9 +636,9 @@ global shortcut
 empty accelerator) toggles the compact pet chat composer using the same
 manager/rollback semantics. Both shortcuts, plus the on-pet chat and talk
 buttons (visibility, corner, and size — `showChatButton`, `showTalkButton`,
-`petButtonsPosition`, `petButtonsSize`), are configured in the Settings →
-Chat & Voice tab. Chat and Talk button visibility defaults to off for new or
-unconfigured preferences. The talk button uses the same host-owned voice toggle; the
+`petButtonsPosition`, `petButtonsSize`), are configured on the Assistant page's
+Chat & voice tab, beside the primary pet wearing those buttons. Chat and Talk
+button visibility defaults to off for new or unconfigured preferences. The talk button uses the same host-owned voice toggle; the
 buttons hide during transient bubbles but stay visible alongside pinned plugin
 HUDs. The contract reports only host-observed session
 state, not fabricated microphone device metadata. Ending voice releases
