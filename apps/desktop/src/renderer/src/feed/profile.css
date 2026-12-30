@@ -12,7 +12,7 @@
   position: relative;
   aspect-ratio: 3 / 1;
   inline-size: 100%;
-  max-block-size: 280px;
+  max-block-size: 220px;
   background: var(--cc-stage);
   overflow: hidden;
 }
@@ -70,13 +70,13 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding: 0 24px 22px;
+  padding: 0 22px 16px;
 }
 
-.cc-profile-bar {
+/* The picture reaches over the cover's edge; the name stands beside it, on the card. */
+.cc-profile-identity {
   display: flex;
   align-items: flex-end;
-  justify-content: space-between;
   gap: 16px;
 }
 
@@ -85,9 +85,9 @@
   display: grid;
   flex: none;
   place-items: center;
-  inline-size: 116px;
-  block-size: 116px;
-  margin-block-start: -58px;
+  inline-size: 104px;
+  block-size: 104px;
+  margin-block-start: -40px;
   border: 5px solid var(--cc-surface);
   border-radius: 50%;
   background: var(--cc-art);
@@ -123,12 +123,19 @@
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
-  padding-block-start: 14px;
+  margin-inline-start: auto;
+  padding-block-end: 8px;
+}
+
+.cc-profile-names {
+  flex: 1;
+  min-inline-size: 0;
+  padding-block: 10px 5px;
 }
 
 .cc-profile-names h2 {
   margin: 0;
-  font-size: 26px;
+  font-size: 23px;
   font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1.2;
@@ -146,72 +153,111 @@
 
 .cc-profile-bio {
   max-inline-size: 64ch;
-  margin: 10px 0 0;
+  margin: 0;
   color: var(--cc-ink-2);
   font-size: 14px;
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
 
-.cc-profile-facts {
+.cc-profile-about-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 14px 24px;
+  gap: 12px 24px;
 }
 
+.cc-profile-about-row > .cc-profile-bio {
+  flex: 1 1 260px;
+}
+
+/* Posts read best in one column of the feed's width. */
+.cc-profile-moments {
+  inline-size: min(100%, 580px);
+  margin-inline: auto;
+}
+
+/* One tinted tile per number, as wide as it needs and together as wide as the card. */
 .cc-profile-stats {
   display: flex;
-  gap: 24px;
+  flex-wrap: wrap;
+  gap: 8px;
   margin: 0;
 }
 
-.cc-profile-stats > div {
-  display: flex;
-  flex-direction: column-reverse;
+.cc-profile-stat {
+  --stat: var(--cc-accent-ink);
+
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  column-gap: 10px;
+  padding: 9px 14px 9px 10px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--stat) 9%, transparent);
 }
 
-.cc-profile-stats dt {
-  color: var(--cc-muted);
+.cc-profile-stat.is-outfits {
+  --stat: #7a4fd0;
+}
+
+.cc-profile-stat.is-downloads {
+  --stat: var(--cc-ok);
+}
+
+.cc-profile-stat.is-hearts {
+  --stat: #db3f74;
+}
+
+.cc-profile-stat:is(.is-remixes, .is-wins, .is-rank) {
+  --stat: var(--cc-remix-ink);
+}
+
+body.theme-dark .cc-profile-stat.is-outfits {
+  --stat: #b79bff;
+}
+
+body.theme-dark .cc-profile-stat.is-hearts {
+  --stat: #ff86ac;
+}
+
+.cc-profile-stat-icon {
+  display: grid;
+  grid-row: 1 / span 2;
+  place-items: center;
+  inline-size: 34px;
+  block-size: 34px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--stat) 15%, transparent);
+  color: var(--stat);
+}
+
+.cc-profile-stat dt {
+  grid-row: 2;
+  grid-column: 2;
+  color: var(--cc-ink-2);
   font-size: 12px;
+  white-space: nowrap;
 }
 
-.cc-profile-stats dd {
+.cc-profile-stat dd {
+  display: flex;
+  grid-row: 1;
+  grid-column: 2;
+  align-items: baseline;
+  gap: 7px;
   margin: 0;
   font-size: 18px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   line-height: 1.25;
+  white-space: nowrap;
 }
 
-.cc-profile-companion {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.cc-profile-companion-art {
-  display: block;
-  flex: none;
-  inline-size: 42px;
-  block-size: 42px;
-  padding: 3px;
-  border-radius: 12px;
-  background: var(--cc-pet-tone, var(--cc-art));
-}
-
-.cc-profile-companion-copy {
-  display: flex;
-  flex-direction: column;
-}
-
-.cc-profile-companion-copy small {
-  color: var(--cc-muted);
+.cc-profile-stat small {
+  color: var(--stat);
   font-size: 12px;
-}
-
-.cc-profile-companion-copy strong {
-  font-size: 14px;
   font-weight: 600;
 }
 
@@ -232,8 +278,8 @@
 
 .cc-profile-badges img {
   display: block;
-  inline-size: 44px;
-  block-size: 44px;
+  inline-size: 40px;
+  block-size: 40px;
   object-fit: contain;
 }
 
@@ -246,8 +292,6 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  padding-block-start: 14px;
-  border-block-start: 1px solid var(--cc-line);
 }
 
 /* Trophies tab */
@@ -286,16 +330,6 @@
 .cc-earned-tile small {
   color: var(--cc-muted);
   font-size: 12px;
-}
-
-.cc-earned-tile.is-not-yet img {
-  filter: grayscale(1);
-  opacity: 0.38;
-}
-
-.cc-earned-tile.is-not-yet strong {
-  color: var(--cc-muted);
-  font-weight: 500;
 }
 
 /* Edit profile dialog */
@@ -671,8 +705,13 @@ dialog.cc-modal.cc-edit-profile-dialog {
 }
 
 @media (max-width: 860px) {
-  .cc-profile-bar {
+  .cc-profile-identity {
     flex-wrap: wrap;
+  }
+
+  /* Long button labels move below the name instead of squeezing it. */
+  .cc-profile-names {
+    flex-basis: 210px;
   }
 
   .cc-profile-badges {

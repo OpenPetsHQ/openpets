@@ -12,6 +12,7 @@ import { useGlobalStudioSession } from "./hooks/useGlobalStudioSession.js";
 import { useI18n } from "./i18n";
 import type { RemotePairingResult } from "./integrations/connections-types.js";
 import { RemoteTokenHandoffModal, type RemoteTokenHandoffState } from "./integrations/RemoteTokenHandoffModal.js";
+import { useBadgeToast } from "./feed/use-badge-toast.js";
 import { useCommunityAttention } from "./feed/use-community-attention.js";
 import { useMotionUnlocks } from "./pets/useMotionUnlocks.js";
 import { usePetsCatalogStore } from "./pets/usePetsCatalogStore.js";
@@ -74,6 +75,15 @@ function ControlCenter() {
     api,
     showsEvents: router.currentRoute === "feed"
       || (router.currentRoute === "notifications" && router.notificationsTab === "for-you"),
+  });
+
+  useBadgeToast({
+    api,
+    unreadNotifications: communityAttention.unreadNotifications,
+    onOpenBadges: () => {
+      const username = globalSession.session?.user?.username;
+      if (username) router.openFeedDeepLink({ creatorUsername: username, creatorTab: "trophies" });
+    },
   });
 
   const support = useSupport({

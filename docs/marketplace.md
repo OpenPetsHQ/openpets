@@ -95,6 +95,11 @@ ratings are one editable integer from 1 through 5 per account and plugin.
 - `GET /api/marketplace/plugins?q=&sort=&category=&offset=0&limit=24&sdkMajor=&appVersion=`
   returns `{plugins, total, offset, limit}` filtered server-side to compatible
   approved releases; sorts: `popular`, `newest`, `rating`, `name`.
+- `GET /api/marketplace/publishers/{username}/plugins?offset=0&limit=24&sdkMajor=&appVersion=`
+  returns the same page with the plugins a creator's profile shows, most downloaded
+  first. Official plugins belong to the account they are signed with, whoever may
+  update them; community plugins to the account that owns them. An imported plugin
+  nobody owns is on no profile, because its historical name proves nothing.
 - `GET /api/marketplace/plugins/{id}?sdkMajor=&appVersion=` returns `PluginDetail`
   pinned to the highest compatible approved release when filters are provided.
 - `GET /api/marketplace/plugins/{id}/releases/{version}/download` serves the

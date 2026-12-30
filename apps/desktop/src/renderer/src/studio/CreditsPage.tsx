@@ -13,8 +13,8 @@ import { PawTrail } from "../components/ui/Loading.js";
 import { useI18n } from "../i18n.js";
 import { IllustratedEmpty, LoadFailed, PageHeader, PageNotice } from "../shell/page-kit.js";
 import { formatMinorCurrency } from "./buy-credits-helpers.js";
-import { CreditCost } from "./CreditCost.js";
 import { CheckoutStatus, CreditPackPicker } from "./CreditPackPicker.js";
+import { CreditUses } from "./CreditUses.js";
 import { EarnCredits } from "./EarnCredits.js";
 import { FriendInvite } from "./FriendInvite.js";
 import { studioArtUrl } from "./studio-art.js";
@@ -118,6 +118,8 @@ export function CreditsPage({
         <FriendInvite state={earn} />
       </section>
 
+      <CreditUses costs={costs} />
+
       <EarnCredits
         api={api}
         state={earn}
@@ -168,11 +170,6 @@ function Balance({ balance, costs }: { readonly balance: number | null; readonly
             : t("cc.credits.page.onePet", { cost: petCost })}
         </p>
       </div>
-      <ul>
-        <li>{t("cc.studio.price.look")}<CreditCost amount={costs.look} /></li>
-        <li>{t("cc.studio.price.animate")}<CreditCost amount={costs.animate} /></li>
-        <li>{t("cc.studio.price.refund")}</li>
-      </ul>
     </section>
   );
 }

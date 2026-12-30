@@ -5,7 +5,7 @@ import type { PetInstallProgress } from "../../../pets/pet-installation.js";
 import { PetPreviewCard, safePetImage } from "../components/PetSprite.js";
 import { Button } from "../components/ui/Button.js";
 import { PetCardSkeletons } from "../components/ui/Loading.js";
-import { ProfileAvatar, ProfileCover } from "../feed/ProfileBanner.js";
+import { ProfileAvatar, ProfileCover, ProfileIdentity, ProfileStats, type ProfileStat } from "../feed/ProfileBanner.js";
 import "../feed/profile.css";
 import { useEscapeBack } from "../hooks/useEscapeBack.js";
 import { useI18n } from "../i18n.js";
@@ -82,15 +82,16 @@ export function PetMakerPage({
 
   const downloads = pets.reduce((total, pet) => total + (pet.stats?.downloads ?? 0), 0);
   const hearts = pets.reduce((total, pet) => total + (pet.stats?.hearts ?? 0), 0);
-  const facts = [
-    { label: t("cc.feed.profile.tabPets"), value: pets.length },
-    ...(insightsAvailable
-      ? [
-          { label: t("cc.pet.about.statsDownloads"), value: downloads },
-          { label: t("cc.pet.about.statsHearts"), value: hearts },
-        ]
-      : []),
+  const countOf = (count: number) => (loading ? "–" : formatCompactCount(count));
+  const stats: ProfileStat[] = [
+    { kind: "pets", label: t("cc.feed.profile.tabPets"), value: countOf(pets.length) },
   ];
+  if (insightsAvailable) {
+    stats.push(
+      { kind: "downloads", label: t("cc.pet.about.statsDownloads"), value: countOf(downloads) },
+      { kind: "hearts", label: t("cc.pet.about.statsHearts"), value: countOf(hearts) },
+    );
+  }
 
   return (
     <div className="cc-page">
@@ -104,20 +105,11 @@ export function PetMakerPage({
           {pets.slice(0, COVER_PET_COUNT).map((pet) => <CoverPet key={pet.id} pet={pet} />)}
         </ProfileCover>
         <div className="cc-profile-hero-body">
-          <div className="cc-profile-bar">
-            <ProfileAvatar imageUrl={undefined} isPhoto={false} name={name} />
-          </div>
-          <div className="cc-profile-names">
-            <h2>{name}</h2>
-          </div>
-          <dl className="cc-profile-stats">
-            {facts.map((fact) => (
-              <div key={fact.label}>
-                <dt>{fact.label}</dt>
-                <dd>{loading ? "–" : formatCompactCount(fact.value)}</dd>
-              </div>
-            ))}
-          </dl>
+          <ProfileIdentity
+            avatar={<ProfileAvatar imageUrl={undefined} isPhoto={false} name={name} />}
+            name={name}
+          />
+          <ProfileStats stats={stats} />
         </div>
       </section>
 

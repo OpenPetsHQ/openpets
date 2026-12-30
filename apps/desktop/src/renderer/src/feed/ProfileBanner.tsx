@@ -1,4 +1,13 @@
 import React from "react";
+import {
+  IconBrush,
+  IconCrownFilled,
+  IconDownload,
+  IconHeartFilled,
+  IconPawFilled,
+  IconShirtFilled,
+  IconTrophyFilled,
+} from "@tabler/icons-react";
 
 import type { StudioCreatorCompanion } from "../../../studio/studio-contract.js";
 import { PetPreviewCard, safePetImage, SpriteFrame } from "../components/PetSprite.js";
@@ -46,6 +55,66 @@ export function ProfileAvatar({ imageUrl, isPhoto, name, petPicture }: {
     <span className="cc-profile-avatar is-initial" aria-hidden="true">
       {initialOf(name)}
     </span>
+  );
+}
+
+/** The picture on the cover's edge with the name beside it, and what can be done at the end. */
+export function ProfileIdentity({ avatar, name, details, actions }: {
+  readonly avatar: React.ReactNode;
+  readonly name: string;
+  /** A quiet line under the name. */
+  readonly details?: React.ReactNode;
+  readonly actions?: React.ReactNode;
+}) {
+  return (
+    <div className="cc-profile-identity">
+      {avatar}
+      <div className="cc-profile-names">
+        <h2>{name}</h2>
+        {details && <p className="cc-profile-handle">{details}</p>}
+      </div>
+      {actions && <div className="cc-profile-actions">{actions}</div>}
+    </div>
+  );
+}
+
+const STAT_ICONS = {
+  pets: IconPawFilled,
+  outfits: IconShirtFilled,
+  downloads: IconDownload,
+  hearts: IconHeartFilled,
+  remixes: IconBrush,
+  wins: IconTrophyFilled,
+  rank: IconCrownFilled,
+} as const;
+
+export interface ProfileStat {
+  readonly kind: keyof typeof STAT_ICONS;
+  readonly label: string;
+  readonly value: string;
+  /** What is new about the number, beside it. */
+  readonly news?: string;
+  /** Says how the number comes about, when its name does not. */
+  readonly hint?: string;
+}
+
+export function ProfileStats({ stats }: { readonly stats: readonly ProfileStat[] }) {
+  return (
+    <dl className="cc-profile-stats">
+      {stats.map(({ kind, label, value, news, hint }) => {
+        const Icon = STAT_ICONS[kind];
+        return (
+          <div key={kind} className={`cc-profile-stat is-${kind}`} title={hint}>
+            <span className="cc-profile-stat-icon" aria-hidden="true"><Icon size={18} /></span>
+            <dt>{label}</dt>
+            <dd>
+              {value}
+              {news && <small>{news}</small>}
+            </dd>
+          </div>
+        );
+      })}
+    </dl>
   );
 }
 

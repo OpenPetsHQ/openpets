@@ -21,6 +21,12 @@ export function formatDay(unixSeconds: number, locale: string): string {
   return new Intl.DateTimeFormat(locale, { month: "short", day: "numeric" }).format(new Date(unixSeconds * 1000));
 }
 
+/** A month like "Dec 2026"; empty when the time is unknown. */
+export function formatMonth(unixSeconds: number, locale: string): string {
+  if (!unixSeconds) return "";
+  return new Intl.DateTimeFormat(locale, { month: "short", year: "numeric" }).format(new Date(unixSeconds * 1000));
+}
+
 /** "5 minutes ago" for anything recent, and a date once it is a month old. */
 export function formatTimeAgo(unixSeconds: number, locale: string): string {
   const diffSeconds = Math.round(unixSeconds - Date.now() / 1000);

@@ -368,6 +368,7 @@ const profile = parseCreatorProfile(
     downloads: 4,
     views: 30,
     badges: [{ id: "v5_launch", earnedAt: 1700000100 }],
+    badgeProgress: { pets: 2, hearts: "many" },
     keepsakes: { claimedKeys: { "pet:star": "2026-12-19T00:00:00Z" }, challengeWonSlugs: ["v5-launch"], votedRoundIds: ["2026-12-14"], voteCount: 1 },
     challenges: {
       wins: [{ slug: "v5-launch", title: "v5 Launch", category: "featured", theme: "launch", coverImage: "builtin:launch", prizeLabel: "Crown", prizeCredits: 0, settledAt: 1700900000 }],
@@ -384,6 +385,7 @@ assert.equal(profile.companion?.outfitId, "scarf");
 assert.equal(profile.coverTemplate, "beach");
 // A Studio that does not know photos yet only has pet avatars.
 assert.equal(profile.avatarPhoto, false);
+assert.deepEqual(profile.badgeProgress, { pets: 2 });
 assert.equal(profile.keepsakes.voteCount, 1);
 assert.equal(profile.challengeWins[0]?.slug, "v5-launch");
 

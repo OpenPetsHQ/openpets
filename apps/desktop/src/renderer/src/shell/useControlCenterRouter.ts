@@ -220,6 +220,7 @@ export function useControlCenterRouter(options: {
     readonly filter?: FeedDeepLink["filter"];
     readonly challengeSlug?: string;
     readonly creatorUsername?: string;
+    readonly creatorTab?: FeedDeepLink["creatorTab"];
     readonly compose?: boolean;
     readonly preTaggedPetId?: string;
     readonly returnTarget?: DetailReturnTarget;
@@ -228,6 +229,7 @@ export function useControlCenterRouter(options: {
       ...(target.filter ? { filter: target.filter } : {}),
       ...(target.challengeSlug ? { challengeSlug: target.challengeSlug } : {}),
       ...(target.creatorUsername ? { creatorUsername: target.creatorUsername } : {}),
+      ...(target.creatorTab ? { creatorTab: target.creatorTab } : {}),
       ...(target.compose ? { compose: target.compose } : {}),
       ...(target.preTaggedPetId ? { preTaggedPetId: target.preTaggedPetId } : {}),
       seq: ++deepLinkSeqRef.current,

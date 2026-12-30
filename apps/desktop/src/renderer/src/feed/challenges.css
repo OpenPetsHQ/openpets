@@ -794,7 +794,7 @@ button.cc-poster-art {
   }
 }
 
-/* Posts on a profile: the picture is the tile. */
+/* A creator's pets: the picture is the tile. */
 
 .cc-tiles {
   display: grid;
@@ -819,6 +819,7 @@ button.cc-poster-art {
 
 .cc-tile-art {
   display: grid;
+  flex: none;
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
   inline-size: 100%;
@@ -828,11 +829,6 @@ button.cc-poster-art {
   padding: 0;
   border: 0;
   background: var(--cc-stage);
-}
-
-/* Pictures and words take up the room a missing caption leaves, so a row lines up. */
-.cc-tile-art:is(.is-photo, .is-words, .is-pet) {
-  flex: 1 0 auto;
 }
 
 .cc-tile-art.is-photo {
@@ -857,15 +853,6 @@ button.cc-poster-art {
   position: relative;
   align-self: end;
   margin-block-end: 9%;
-}
-
-.cc-tile-art.is-words {
-  padding: 18px;
-  color: var(--cc-ink);
-  font-size: 16px;
-  font-weight: 600;
-  line-height: 1.35;
-  overflow-wrap: anywhere;
 }
 
 .cc-shared-pet-pose {
@@ -894,6 +881,21 @@ button.cc-poster-art {
   overflow-wrap: anywhere;
 }
 
+.cc-tile-counts {
+  display: flex;
+  gap: 12px;
+  margin: 0;
+  color: var(--cc-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cc-tile-counts span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .cc-tile-actions {
   display: flex;
   align-items: center;
@@ -902,15 +904,6 @@ button.cc-poster-art {
 
 .cc-tile-actions.is-buttons {
   padding: 10px 12px 12px;
-}
-
-.cc-tile-actions .cc-feed-action-btn {
-  padding-inline: 8px;
-}
-
-.cc-tile-extra {
-  display: flex;
-  margin-inline-start: auto;
 }
 
 /* Entering a challenge. */

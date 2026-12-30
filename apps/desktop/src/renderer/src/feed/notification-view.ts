@@ -8,7 +8,7 @@ export type NotificationTarget =
   | { readonly type: "challenge"; readonly slug: string }
   | { readonly type: "comments"; readonly kind: StudioCommentTargetKind; readonly id: string; readonly title: string }
   | { readonly type: "pet"; readonly id: string }
-  | { readonly type: "creator"; readonly username: string }
+  | { readonly type: "creator"; readonly username: string; readonly tab?: "trophies" }
   | { readonly type: "plugin"; readonly id: string }
   | { readonly type: "pet-vote" }
   | { readonly type: "credits" }
@@ -164,7 +164,7 @@ export function describeNotification(
         badge
           ? t("cc.feed.notifications.badgeEarnedNamed", { badge })
           : t("cc.feed.notifications.badgeEarned"),
-        creatorTarget(viewerUsername),
+        viewerUsername ? { type: "creator", username: viewerUsername, tab: "trophies" } : null,
       );
     }
     case "reward":

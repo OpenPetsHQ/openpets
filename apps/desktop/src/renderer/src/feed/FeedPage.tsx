@@ -21,6 +21,7 @@ import { useI18n } from "../i18n.js";
 import type { GetPetsCardPet } from "../pets/GetPetsPage.js";
 import { type PageTab, PageTabs } from "../shell/page-kit.js";
 import { showToast, useErrorToast, useNewsToast } from "../shell/toasts.js";
+import type { BadgeAction } from "./badge-families.js";
 import { ChallengeDetailView } from "./ChallengeDetailView.js";
 import { ChallengeEnterDialog } from "./ChallengeEnterDialog.js";
 import { challengesForPost, isPhotoContest } from "./post-challenges.js";
@@ -49,6 +50,8 @@ export interface FeedDeepLink {
   readonly compose?: boolean;
   readonly challengeSlug?: string;
   readonly creatorUsername?: string;
+  /** Opens the profile on this tab instead of its usual first one. */
+  readonly creatorTab?: "trophies";
   readonly preTaggedPetId?: string;
   readonly seq: number;
 }
@@ -85,6 +88,10 @@ export function FeedPage({
   onOpenPlugin,
   onBrowseAllPets,
   onCreatePet,
+  onRemixPet,
+  onOpenStudio,
+  onMakePlugin,
+  onTookPart,
   onOpenCreators,
   onOpenFeedbackPets,
   onInstallPlugin,
@@ -116,6 +123,11 @@ export function FeedPage({
   readonly onOpenPlugin: (pluginId: string) => void;
   readonly onBrowseAllPets: () => void;
   readonly onCreatePet: () => void;
+  readonly onRemixPet: () => void;
+  readonly onOpenStudio: () => void;
+  readonly onMakePlugin: () => void;
+  /** The viewer posted, voted, commented or entered, which can earn a badge. */
+  readonly onTookPart: () => void;
   readonly onOpenCreators: () => void;
   readonly onOpenFeedbackPets?: () => void;
   readonly onInstallPlugin: (
@@ -129,6 +141,8 @@ export function FeedPage({
   const [tab, setTab] = useState<CommunityTabId>("feed");
   const [activeChallengeSlug, setActiveChallengeSlug] = useState<string | null>(null);
   const [activeCreatorUsername, setActiveCreatorUsername] = useState<string | null>(null);
+  /** The link that asked for one tab of a profile; its number opens that tab again when asked twice. */
+  const [creatorTabLink, setCreatorTabLink] = useState<{ readonly tab: "trophies"; readonly seq: number } | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [composerOpen, setComposerOpen] = useState(false);
   const [composerPreTaggedPetId, setComposerPreTaggedPetId] = useState<string | null>(null);
@@ -209,6 +223,7 @@ export function FeedPage({
     signedIn: Boolean(studio.session?.signedIn),
     onInstallPlugin,
     onRefreshPetsState,
+    onTookPart,
     onOpenSignIn: (reason, pending) => studio.openSignIn(reason, pending),
     onSelectAllTab: (filter) => {
       setActiveChallengeSlug(null);
@@ -254,6 +269,7 @@ export function FeedPage({
     if (deepLink.creatorUsername) {
       setActiveChallengeSlug(null);
       setActiveCreatorUsername(deepLink.creatorUsername);
+      setCreatorTabLink(deepLink.creatorTab ? { tab: deepLink.creatorTab, seq: deepLink.seq } : null);
     }
     if (deepLink.compose) {
       if (!studio.sessionLoaded) return;
@@ -279,6 +295,7 @@ export function FeedPage({
 
   const handleOpenCreator = useCallback((username: string) => {
     setActiveChallengeSlug(null);
+    setCreatorTabLink(null);
     setActiveCreatorUsername(username);
   }, []);
 
@@ -341,6 +358,39 @@ export function FeedPage({
     setComposerPreTaggedPetId(preTagged ?? null);
     setComposerChallengeSlug(challengeSlug ?? null);
     setComposerOpen(true);
+  }
+
+  function handleBadgeAction(action: BadgeAction): void {
+    switch (action) {
+      case "create-pet":
+        onCreatePet();
+        return;
+      case "dress-pet":
+        onOpenStudio();
+        return;
+      case "remix-pet":
+        onRemixPet();
+        return;
+      case "make-plugin":
+        onMakePlugin();
+        return;
+      case "post":
+        handleOpenComposer();
+        return;
+      case "open-feed":
+        handleSelectTab("feed");
+        return;
+      case "pet-vote":
+        handleSelectTab("pet-vote");
+        return;
+      case "challenges":
+        handleSelectTab("challenges");
+        return;
+      case "share-profile":
+        if (activeCreatorUsername) {
+          void feed.handleCopyShareLink({ kind: "creator", username: activeCreatorUsername });
+        }
+    }
   }
 
   const handleProfileSaved = useCallback((nextSession: StudioSessionSnapshot, nextUsername: string) => {
@@ -414,9 +464,13 @@ export function FeedPage({
 
       {activeCreatorUsername ? (
         <CreatorProfileView
+          key={creatorTabLink?.seq ?? activeCreatorUsername}
           api={api}
           username={activeCreatorUsername}
+          initialTab={creatorTabLink?.tab ?? null}
+          activeChallenges={feed.challengesSnapshot?.active ?? []}
           installedPetIds={installedPetIds}
+          installedPluginIds={installedPluginIds}
           installingId={feed.installingId}
           heartBusyKey={feed.heartBusyKey}
           refreshSignal={subviewRefreshSignal}
@@ -424,17 +478,24 @@ export function FeedPage({
           backLabel={returnTo?.label}
           onBack={closeDetailView}
           onOpenPet={onOpenPet}
+          onOpenPlugin={onOpenPlugin}
+          onInstallPlugin={(pluginId) => void feed.handleInstallPluginClick(pluginId)}
+          onCreatePet={onCreatePet}
+          onRemixPet={onRemixPet}
           onEditProfile={(profile) => {
             setEditingProfile(profile);
             setEditProfileOpen(true);
           }}
           onPostMoment={() => handleOpenComposer()}
           onOpenChallenge={handleOpenChallenge}
+          onBadgeAction={handleBadgeAction}
           onCopyShareLink={(target) => void feed.handleCopyShareLink(target)}
           onToggleHeart={handleToggleHeartWithRefresh}
           onOpenComments={(kind, id, title) => setCommentsTarget({ kind, id, title })}
           onDeleteMoment={(momentId) => void feed.handleDeleteMoment(momentId).then(() => setSubviewRefreshSignal((n) => n + 1))}
           onInstallCommunityPet={(projectId, name) => void feed.handleInstallCommunityPet(projectId, name)}
+          onReport={(kind, id) => void feed.handleReport(kind, id)}
+          onOpenCreator={handleOpenCreator}
           onReportCreator={async (username, reason) => {
             await feed.handleReport("creator", username, reason);
           }}
@@ -575,6 +636,7 @@ export function FeedPage({
         onClose={() => setEnterDialogChallenge(null)}
         onEntered={(slug, message) => {
           showToast(message);
+          onTookPart();
           void feed.loadCommunityData();
           setSubviewRefreshSignal((n) => n + 1);
           setActiveChallengeSlug(slug);

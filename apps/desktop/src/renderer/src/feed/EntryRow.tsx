@@ -4,7 +4,7 @@ import { IconHeartFilled, IconPuzzle, IconQuote } from "@tabler/icons-react";
 import type { StudioChallengeEntry } from "../../../studio/studio-contract.js";
 import { safeStudioMediaUrl } from "../components/PetSprite.js";
 import { formatCompactCount } from "../pets/pet-browser-helpers.js";
-import { EntryCheers, EntryPicture } from "./EntryTile.js";
+import { EntryCheers, EntryPicture } from "./EntryPicture.js";
 import type { PetLinkTarget } from "./PetLink.js";
 import type { LightboxPicture } from "./PictureLightbox.js";
 

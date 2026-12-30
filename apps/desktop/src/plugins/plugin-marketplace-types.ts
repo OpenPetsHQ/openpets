@@ -45,6 +45,8 @@ export type MarketplacePage = {
 };
 
 export type MarketplaceQuery = {
+  /** Only what this creator published, most downloaded first. Search, category and sort do not apply. */
+  readonly publisher?: string;
   readonly q?: string;
   readonly sort?: "popular" | "newest" | "rating" | "name";
   readonly category?: string;

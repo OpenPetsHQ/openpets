@@ -914,6 +914,14 @@ export function parseCreatorProfile(raw: unknown, origin: string): StudioCreator
     if (!id) continue;
     badges.push({ id, earnedAt: asFiniteNumber(rec.earnedAt, 0) });
   }
+  const badgeProgress: Record<string, number> = {};
+  if (obj.badgeProgress && typeof obj.badgeProgress === "object" && !Array.isArray(obj.badgeProgress)) {
+    for (const [familyId, count] of Object.entries(obj.badgeProgress as Record<string, unknown>)) {
+      if (typeof count === "number" && Number.isFinite(count)) {
+        badgeProgress[familyId] = Math.max(0, Math.trunc(count));
+      }
+    }
+  }
   const rawKeepsakes =
     obj.keepsakes && typeof obj.keepsakes === "object" && !Array.isArray(obj.keepsakes)
       ? (obj.keepsakes as Record<string, unknown>)
@@ -1005,7 +1013,10 @@ export function parseCreatorProfile(raw: unknown, origin: string): StudioCreator
     hearts: Math.max(0, asInt(obj.hearts, 0)),
     downloads: Math.max(0, asInt(obj.downloads, 0)),
     views: Math.max(0, asInt(obj.views, 0)),
+    weekDownloads: Math.max(0, asInt(obj.weekDownloads, 0)),
+    makerRank: asInt(obj.makerRank, 0) > 0 ? asInt(obj.makerRank, 0) : null,
     badges,
+    badgeProgress,
     keepsakes,
     challengeWins,
     challengeEntries,

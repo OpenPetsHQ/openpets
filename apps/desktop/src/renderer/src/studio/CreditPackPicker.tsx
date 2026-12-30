@@ -1,5 +1,5 @@
-import React, { useState } from "react";
-import { IconExternalLink, IconRefresh } from "@tabler/icons-react";
+import React, { useId, useState } from "react";
+import { IconCheck, IconExternalLink, IconLock, IconRefresh } from "@tabler/icons-react";
 
 import type {
   StudioActionCosts,
@@ -19,12 +19,13 @@ import {
   recommendCreditPack,
 } from "./buy-credits-helpers.js";
 import { PetGang } from "./PetGang.js";
+import { studioArtUrl } from "./studio-art.js";
 import type { CreditPacksState } from "./use-credit-packs.js";
 
 /** The scene color behind each pack's pets, from the smallest pack up. */
 const packTones = ["mint", "sky", "lilac"] as const;
 
-/** Credit packs, each with its own buy button. One stands out: the one that fits, else the best value. */
+/** Pick a pack, then pay for it. The pack that fits what the user needs is picked at first. */
 export function CreditPackPicker({ state, balance, need, costs }: {
   readonly state: CreditPacksState;
   /** Null while unknown. */
@@ -33,7 +34,9 @@ export function CreditPackPicker({ state, balance, need, costs }: {
   readonly need: number | null;
   readonly costs: StudioActionCosts;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const groupName = useId();
+  const [pickedId, setPickedId] = useState<string | null>(null);
   const { packs, loadError } = state;
 
   if (loadError) {
@@ -42,78 +45,100 @@ export function CreditPackPicker({ state, balance, need, costs }: {
   if (packs === null) {
     return <TileSkeletons count={3} className="cc-credit-packs" label={t("cc.credits.buy.loading")} />;
   }
-  if (packs.length === 0) {
+
+  const recommendedId = recommendCreditPack(packs, balance ?? 0, need);
+  const selected = packs.find((pack) => pack.id === pickedId) ?? packs.find((pack) => pack.id === recommendedId);
+  if (!selected) {
     return <PageNotice tone="info">{t("cc.credits.buy.unavailable")}</PageNotice>;
   }
 
-  const recommendedId = recommendCreditPack(packs, balance ?? 0, need);
   const bestValueId = findBestValuePackId(packs);
   const petCost = costs.look + costs.animate;
+  const opening = state.openingId !== null;
   return (
     <>
-      <ul className="cc-credit-packs">
+      <div className="cc-credit-packs" role="radiogroup" aria-label={t("cc.credits.buy.title")}>
         {packs.map((pack, index) => (
           <CreditPackCard
             key={pack.id}
             pack={pack}
+            groupName={groupName}
             tone={packTones[index % packTones.length] ?? packTones[0]}
             petCost={petCost}
             savingPercent={packSavingPercent(pack, packs)}
-            recommended={pack.id === recommendedId}
             bestValue={pack.id === bestValueId}
-            opening={state.openingId === pack.id}
-            disabled={state.openingId !== null}
-            onBuy={() => void state.buy(pack.id)}
+            selected={pack.id === selected.id}
+            disabled={opening}
+            onSelect={() => setPickedId(pack.id)}
           />
         ))}
-      </ul>
+      </div>
+      <div className="cc-credits-pay">
+        <p>
+          <IconLock size={16} aria-hidden="true" />
+          {t("cc.credits.buy.secure")}
+        </p>
+        <Button disabled={opening} onClick={() => void state.buy(selected.id)}>
+          {opening
+            ? t("cc.credits.buy.opening")
+            : t("cc.credits.buy.pay", { price: formatMinorCurrency(selected.amount, selected.currency, locale) })}
+        </Button>
+      </div>
+      {state.checkoutError && <PageNotice tone="error">{state.checkoutError}</PageNotice>}
       <p className="cc-credits-format">
         <PetFormatBadge isMotion={false} />
         {t("cc.credits.buy.classicOnly")}
       </p>
-      {state.checkoutError && <PageNotice tone="error">{state.checkoutError}</PageNotice>}
     </>
   );
 }
 
 /** A pack shows the pets it is good for: those, not coins, are what someone is buying. */
-function CreditPackCard({ pack, tone, petCost, savingPercent, recommended, bestValue, opening, disabled, onBuy }: {
+function CreditPackCard({ pack, groupName, tone, petCost, savingPercent, bestValue, selected, disabled, onSelect }: {
   readonly pack: StudioCreditPack;
+  readonly groupName: string;
   readonly tone: (typeof packTones)[number];
   readonly petCost: number;
   readonly savingPercent: number;
-  readonly recommended: boolean;
   readonly bestValue: boolean;
-  readonly opening: boolean;
+  readonly selected: boolean;
   readonly disabled: boolean;
-  readonly onBuy: () => void;
+  readonly onSelect: () => void;
 }) {
   const { t, locale } = useI18n();
   const pets = estimatePetsForPack(pack.credits, petCost) ?? 1;
-  const price = formatMinorCurrency(pack.amount, pack.currency, locale);
-  const pricePerPet = formatMinorCurrency((pack.amount / pack.credits) * petCost, pack.currency, locale);
 
   return (
-    <li className={`cc-credit-pack ${recommended ? "is-recommended" : ""}`} data-pet-tone={tone}>
+    <label className="cc-credit-pack" data-pet-tone={tone}>
+      <input
+        type="radio"
+        className="sr-only"
+        name={groupName}
+        checked={selected}
+        disabled={disabled}
+        onChange={onSelect}
+      />
       <PetGang count={pets} />
-      <div className="cc-credit-pack-tags">
-        {bestValue && <span className="is-best">{t("cc.credits.buy.bestValue")}</span>}
-        {savingPercent > 0 && <span>{t("cc.credits.buy.save", { percent: savingPercent })}</span>}
-      </div>
-      <div className="cc-credit-pack-copy">
-        <strong>{t("cc.credits.pill", { count: pack.credits })}</strong>
-        <span>{t("cc.credits.buy.petsEstimate", { count: pets })}</span>
-        <small>{t("cc.credits.buy.perPet", { price: pricePerPet })}</small>
-        <Button
-          fullWidth
-          disabled={disabled}
-          ariaLabel={t("cc.credits.buy.packAction", { count: pack.credits, price })}
-          onClick={onBuy}
-        >
-          {opening ? t("cc.credits.buy.opening") : t("cc.credits.buy.buyFor", { price })}
-        </Button>
-      </div>
-    </li>
+      {bestValue && <span className="cc-credit-pack-best">{t("cc.credits.buy.bestValue")}</span>}
+      {selected && (
+        <span className="cc-credit-pack-mark" aria-hidden="true">
+          <IconCheck size={14} />
+        </span>
+      )}
+      <span className="cc-credit-pack-copy">
+        <span className="cc-credit-pack-offer">
+          <strong>
+            <img src={studioArtUrl("coin.webp")} alt="" width={20} height={20} draggable={false} />
+            {t("cc.credits.pill", { count: pack.credits })}
+          </strong>
+          <strong>{formatMinorCurrency(pack.amount, pack.currency, locale)}</strong>
+        </span>
+        <span className="cc-credit-pack-worth">
+          <span>{t("cc.credits.buy.petsEstimate", { count: pets })}</span>
+          {savingPercent > 0 && <b>{t("cc.credits.buy.save", { percent: savingPercent })}</b>}
+        </span>
+      </span>
+    </label>
   );
 }
 

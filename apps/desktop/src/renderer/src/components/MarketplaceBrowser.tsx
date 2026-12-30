@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
-import { IconCheck, IconChevronLeft, IconChevronRight, IconDownload, IconFilterOff, IconHeart, IconPuzzle, IconRefresh, IconRosetteDiscountCheck } from "@tabler/icons-react";
+import { IconCheck, IconChevronLeft, IconChevronRight, IconDownload, IconFilterOff, IconRefresh } from "@tabler/icons-react";
 import type { ControlCenterApi } from "../../../ipc/control-center-ipc-contract.js";
 import { useI18n } from "../i18n.js";
 import { IllustratedEmpty, SearchInput, Select } from "../shell/page-kit.js";
 import { useErrorToast } from "../shell/toasts.js";
+import { MarketplacePluginCard } from "./MarketplacePluginCard.js";
 import { Button } from "./ui/Button.js";
 import { LinkTile, LinkTiles } from "./ui/LinkTile.js";
 import { PawMark, SkeletonGroup, SkeletonText } from "./ui/Loading.js";
@@ -284,34 +285,12 @@ export function MarketplaceBrowser({
         <>
           <div className="cc-market-grid">
             {pageData.plugins.map((plugin: MarketplacePlugin) => (
-              <article key={plugin.id} className="cc-market-card">
-                <button
-                  type="button"
-                  className="cc-market-open"
-                  aria-label={t("marketplace.openDetails", { name: plugin.name })}
-                  onClick={() => onOpenPlugin(plugin.id)}
-                >
-                  <span className="cc-market-head">
-                    <MarketplaceIcon url={plugin.iconUrl} />
-                    <span className="cc-market-name">
-                      <strong>{plugin.name}</strong>
-                      <small>
-                        {plugin.publisher.displayName}
-                        {plugin.publisher.publisherType === "official" && <IconRosetteDiscountCheck className="cc-market-official" aria-label={t("marketplace.official")} />}
-                      </small>
-                    </span>
-                  </span>
-                  <span className="cc-market-description">{plugin.description}</span>
-                </button>
-                <div className="cc-card-foot">
-                  <span className="cc-market-stats">
-                    <span title={t("marketplace.downloads")}><IconDownload aria-hidden="true" />{plugin.downloadCount.toLocaleString(locale)}</span>
-                    <span><IconHeart aria-hidden="true" />{plugin.heartCount.toLocaleString(locale)}</span>
-                  </span>
-                  <span className="cc-spacer" />
-                  {renderAction(plugin)}
-                </div>
-              </article>
+              <MarketplacePluginCard
+                key={plugin.id}
+                plugin={plugin}
+                action={renderAction(plugin)}
+                onOpen={() => onOpenPlugin(plugin.id)}
+              />
             ))}
           </div>
           {pageData.total > limit && (
@@ -392,16 +371,3 @@ export function isMarketplaceVersionNewer(candidate: string, current: string): b
 }
 
 /** The plugin's published icon, or a neutral plugin glyph when it has none. */
-function MarketplaceIcon({ url }: { readonly url: string | null }) {
-  const [failedUrl, setFailedUrl] = useState<string | null>(null);
-  const showImage = Boolean(url) && failedUrl !== url;
-  return (
-    <span className="cc-plugin-icon" aria-hidden="true">
-      {showImage && url ? (
-        <img src={url} alt="" draggable={false} onError={() => setFailedUrl(url)} />
-      ) : (
-        <IconPuzzle />
-      )}
-    </span>
-  );
-}

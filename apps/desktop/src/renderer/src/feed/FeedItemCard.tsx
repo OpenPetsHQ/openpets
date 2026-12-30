@@ -1,16 +1,13 @@
-import React, { useRef, useState } from "react";
+import React, { useState } from "react";
 import {
   IconCheck,
-  IconDots,
   IconDownload,
-  IconFlag,
   IconHeart,
   IconHeartFilled,
   IconLink,
   IconMessageCircle,
   IconPaw,
   IconPuzzle,
-  IconTrash,
   IconX,
 } from "@tabler/icons-react";
 
@@ -27,7 +24,6 @@ import type {
 import { PetPreviewCard, safePetImage, safeStudioMediaUrl, SpriteFrame } from "../components/PetSprite.js";
 import { AccessibleDialog, ConfirmDialog } from "../components/ui/AccessibleDialog.js";
 import { Button } from "../components/ui/Button.js";
-import { useAnchoredPopover } from "../hooks/useAnchoredPopover.js";
 import { useI18n } from "../i18n.js";
 import { getCatalogPetSpriteLayout } from "../pet-preview-state.js";
 import { formatCompactCount } from "../pets/pet-browser-helpers.js";
@@ -38,13 +34,17 @@ import { MomentPetPicture } from "./MomentPetPicture.js";
 import { PetLink, type PetLinkTarget } from "./PetLink.js";
 import { PictureLightbox, type LightboxPicture } from "./PictureLightbox.js";
 import { postPictureFit } from "./post-media.js";
+import { PostMenu } from "./PostMenu.js";
 import { PostPetStage } from "./PostPetStage.js";
 import { formatTimeAgo } from "./time-left.js";
 import { petTone } from "../pets/pet-tone.js";
 
 const studioAtlasLayout = getCatalogPetSpriteLayout(2);
 
-function eventContextLabel(item: FeedItem, t: (key: string, params?: Record<string, string>) => string): string | null {
+/** What a card shows. A post on a profile comes without the feed event that announced it. */
+export type PostContent = Omit<FeedItem, "id">;
+
+function eventContextLabel(item: PostContent, t: (key: string, params?: Record<string, string>) => string): string | null {
   switch (item.kind) {
     case "pet_shared":
       return t("cc.feed.event.petShared");
@@ -69,7 +69,7 @@ function eventContextLabel(item: FeedItem, t: (key: string, params?: Record<stri
 }
 
 /** The challenge a post was entered in or won; older entry posts name it only in the event. */
-function resolvePostChallenge(item: FeedItem): { readonly slug: string; readonly title: string } | null {
+function resolvePostChallenge(item: PostContent): { readonly slug: string; readonly title: string } | null {
   const event = item.data.challenge as { readonly slug?: unknown; readonly title?: unknown } | undefined;
   if (typeof event?.slug === "string" && event.slug && typeof event.title === "string" && event.title) {
     return { slug: event.slug, title: event.title };
@@ -78,13 +78,13 @@ function resolvePostChallenge(item: FeedItem): { readonly slug: string; readonly
 }
 
 /** A shared pet carries a challenge only when it was made from that contest's winning photo. */
-function resolveChallengeRole(item: FeedItem): ChallengeRole {
+function resolveChallengeRole(item: PostContent): ChallengeRole {
   if (item.kind === "challenge_won") return "winner";
   if (item.kind === "pet_shared") return "prize";
   return "entry";
 }
 
-function resolveHeartInfo(item: FeedItem): {
+function resolveHeartInfo(item: PostContent): {
   readonly kind: StudioHeartTargetKind;
   readonly id: string;
   readonly hearted: boolean;
@@ -102,7 +102,7 @@ function resolveHeartInfo(item: FeedItem): {
   return null;
 }
 
-function resolveCommentTarget(item: FeedItem): { readonly kind: StudioCommentTargetKind; readonly id: string; readonly title: string } | null {
+function resolveCommentTarget(item: PostContent): { readonly kind: StudioCommentTargetKind; readonly id: string; readonly title: string } | null {
   if (item.moment) {
     return { kind: "moment", id: item.moment.id, title: item.moment.author.name };
   }
@@ -112,14 +112,14 @@ function resolveCommentTarget(item: FeedItem): { readonly kind: StudioCommentTar
   return null;
 }
 
-function resolveShareTarget(item: FeedItem): ShareLinkTarget | null {
+function resolveShareTarget(item: PostContent): ShareLinkTarget | null {
   if (item.moment) return { kind: "moment", id: item.moment.id };
   if (item.pet) return { kind: "community-pet", id: item.pet.id };
   if (item.plugin) return { kind: "plugin", id: item.plugin.id };
   return null;
 }
 
-function resolveReportTarget(item: FeedItem): { readonly kind: StudioReportTargetKind; readonly id: string } | null {
+function resolveReportTarget(item: PostContent): { readonly kind: StudioReportTargetKind; readonly id: string } | null {
   if (item.moment) return { kind: "moment", id: item.moment.id };
   if (item.pet) return { kind: "pet", id: item.pet.id };
   return null;
@@ -242,7 +242,7 @@ function MomentBody({ moment, onOpenPet, onOpenLightbox }: {
 
 /** The line under the author: what happened, linked to the pet it is about. */
 function PostContext({ item, onOpenPet }: {
-  readonly item: FeedItem;
+  readonly item: PostContent;
   readonly onOpenPet: (pet: PetLinkTarget) => void;
 }) {
   const { t } = useI18n();
@@ -277,7 +277,7 @@ export function FeedItemCard({
   onDeleteMoment,
   onReport,
 }: {
-  readonly item: FeedItem;
+  readonly item: PostContent;
   readonly activeChallenges: readonly StudioChallengeSummary[];
   readonly installedPetIds: ReadonlySet<string>;
   readonly installedPluginIds: ReadonlySet<string>;
@@ -297,21 +297,8 @@ export function FeedItemCard({
 }) {
   const { t, locale } = useI18n();
   const [lightbox, setLightbox] = useState<LightboxPicture | null>(null);
-  const [menuOpen, setMenuOpen] = useState(false);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [confirmReportOpen, setConfirmReportOpen] = useState(false);
-
-  const menuTriggerRef = useRef<HTMLButtonElement>(null);
-  const menuPopoverRef = useRef<HTMLDivElement>(null);
-
-  useAnchoredPopover({
-    open: menuOpen,
-    onClose: () => setMenuOpen(false),
-    triggerRef: menuTriggerRef,
-    popoverRef: menuPopoverRef,
-    placement: "bottom-end",
-    offset: 6,
-  });
 
   const avatarUrl = safeStudioMediaUrl(item.actor.avatarUrl ?? undefined);
   const actorName = item.actor.name || item.actor.username;
@@ -387,55 +374,10 @@ export function FeedItemCard({
           </div>
         </div>
         {(item.moment?.mine || reportTarget) && (
-          <div className="cc-post-menu-wrap">
-            <button
-              ref={menuTriggerRef}
-              type="button"
-              className={`cc-feed-icon-btn ${menuOpen ? "is-open" : ""}`}
-              aria-label={t("cc.feed.moreActions")}
-              aria-expanded={menuOpen}
-              title={t("cc.feed.moreActions")}
-              onClick={() => setMenuOpen((prev) => !prev)}
-            >
-              <IconDots size={16} />
-            </button>
-
-            <div
-              ref={menuPopoverRef}
-              popover="manual"
-              className="cc-popover cc-post-menu-popover"
-            >
-              {menuOpen && (
-                <div className="cc-popover-menu-list">
-                  {item.moment?.mine ? (
-                    <button
-                      type="button"
-                      className="cc-popover-menu-item is-danger"
-                      onClick={() => {
-                        setMenuOpen(false);
-                        setConfirmDeleteOpen(true);
-                      }}
-                    >
-                      <IconTrash size={14} aria-hidden="true" />
-                      <span>{t("cc.feed.deleteMoment")}</span>
-                    </button>
-                  ) : reportTarget ? (
-                    <button
-                      type="button"
-                      className="cc-popover-menu-item is-danger"
-                      onClick={() => {
-                        setMenuOpen(false);
-                        setConfirmReportOpen(true);
-                      }}
-                    >
-                      <IconFlag size={14} aria-hidden="true" />
-                      <span>{t("cc.feed.report")}</span>
-                    </button>
-                  ) : null}
-                </div>
-              )}
-            </div>
-          </div>
+          <PostMenu
+            mine={Boolean(item.moment?.mine)}
+            onSelect={() => (item.moment?.mine ? setConfirmDeleteOpen(true) : setConfirmReportOpen(true))}
+          />
         )}
       </header>
 

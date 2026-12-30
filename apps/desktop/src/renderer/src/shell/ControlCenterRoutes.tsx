@@ -345,7 +345,11 @@ export function ControlCenterRoutes(options: {
         router.openFeedDeepLink({ challengeSlug: target.slug, returnTarget: notificationsReturnTarget });
         return;
       case "creator":
-        router.openFeedDeepLink({ creatorUsername: target.username, returnTarget: notificationsReturnTarget });
+        router.openFeedDeepLink({
+          creatorUsername: target.username,
+          creatorTab: target.tab,
+          returnTarget: notificationsReturnTarget,
+        });
         return;
       case "pet-vote":
         router.openFeedDeepLink({ filter: "pet-vote" });
@@ -440,6 +444,10 @@ export function ControlCenterRoutes(options: {
         onOpenPlugin={(pluginId) => router.openPluginsDeepLink({ pluginId, returnTarget: feedReturnTarget })}
         onBrowseAllPets={() => router.navigateToRoute("get-pets")}
         onCreatePet={() => router.openStudioDeepLink({ create: true })}
+        onRemixPet={openPetsToRemix}
+        onOpenStudio={() => router.navigateToRoute("studio")}
+        onMakePlugin={() => router.openPluginsDeepLink({ tab: "build" })}
+        onTookPart={() => void attention.refresh()}
         onOpenCreators={() => router.openCreators(feedReturnTarget)}
         onOpenFeedbackPets={() => {
           router.setFeedbackDeepLink({ category: "pet", compose: true });

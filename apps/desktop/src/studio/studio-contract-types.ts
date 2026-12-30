@@ -375,7 +375,13 @@ export interface StudioCreatorProfile {
   readonly hearts: number;
   readonly downloads: number;
   readonly views: number;
+  /** How many of the downloads came in the last seven days. */
+  readonly weekDownloads: number;
+  /** Their place among pet makers by hearts, from 1; null until a pet of theirs has one. */
+  readonly makerRank: number | null;
   readonly badges: readonly StudioCreatorBadge[];
+  /** How far each badge family is, by its id. Studio sends it on the viewer's own profile only. */
+  readonly badgeProgress: Readonly<Record<string, number>>;
   readonly keepsakes: StudioCreatorKeepsakes;
   readonly challengeWins: readonly StudioCreatorChallengeWin[];
   readonly challengeEntries: readonly StudioCreatorChallengeEntry[];

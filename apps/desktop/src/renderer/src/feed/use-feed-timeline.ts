@@ -39,6 +39,7 @@ export function useFeedTimeline({
   signedIn,
   onInstallPlugin,
   onRefreshPetsState,
+  onTookPart,
   onOpenSignIn,
   onSelectAllTab,
 }: {
@@ -50,6 +51,8 @@ export function useFeedTimeline({
     pluginId: string,
   ) => Promise<{ readonly ok: true; readonly installed: boolean } | { readonly ok: false; readonly error?: string }>;
   readonly onRefreshPetsState: () => Promise<void>;
+  /** The viewer voted, posted or commented. */
+  readonly onTookPart: () => void;
   readonly onOpenSignIn: (reason: string, pending: PendingAuthAction | null) => void;
   readonly onSelectAllTab: (filter: ControlCenterFeedFilter) => void;
 }) {
@@ -213,8 +216,9 @@ export function useFeedTimeline({
       markMutationDuringRefresh();
       setPetChoiceRounds((prev) => prev.map((round) => (round.id === roundId ? result.data : round)));
       showToast(t("cc.feed.ballot.voteSaved"));
+      onTookPart();
     },
-    [api, communityRequests, markMutationDuringRefresh, onOpenSignIn, t],
+    [api, communityRequests, markMutationDuringRefresh, onOpenSignIn, onTookPart, t],
   );
 
   const handleLoadMore = useCallback(async () => {
@@ -352,6 +356,9 @@ export function useFeedTimeline({
       const created = await api.createFeedMoment(momentPayload);
       result = created.ok ? { ok: true, data: created.data.moment } : created;
     }
+    if (result.ok) {
+      onTookPart();
+    }
     if (result.ok && communityRequests.isMounted()) {
       const moment = result.data;
       markMutationDuringRefresh();
@@ -391,11 +398,17 @@ export function useFeedTimeline({
   );
 
   const handleAddComment = useCallback(
-    async (kind: StudioCommentTargetKind, id: string, body: string) =>
-      api.addFeedComment
-        ? api.addFeedComment({ kind, id, body })
-        : { ok: false as const, kind: "server" as const, message: t("cc.feed.auth.errorGeneric") },
-    [api, t],
+    async (kind: StudioCommentTargetKind, id: string, body: string) => {
+      if (!api.addFeedComment) {
+        return { ok: false as const, kind: "server" as const, message: t("cc.feed.auth.errorGeneric") };
+      }
+      const result = await api.addFeedComment({ kind, id, body });
+      if (result.ok) {
+        onTookPart();
+      }
+      return result;
+    },
+    [api, onTookPart, t],
   );
 
   const handleDeleteComment = useCallback(

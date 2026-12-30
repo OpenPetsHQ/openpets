@@ -194,7 +194,11 @@ export async function getMarketplacePlugins(query: MarketplaceQuery = {}, fetchI
     params.set(key, String(value));
   }
   appendCompatibilityParams(params, query);
-  const data = object(await request(`/api/marketplace/plugins?${params}`, fetchImpl));
+  let path = "/api/marketplace/plugins";
+  if (query.publisher !== undefined) {
+    path = `/api/marketplace/publishers/${encodeURIComponent(text(query.publisher, 80))}/plugins`;
+  }
+  const data = object(await request(`${path}?${params}`, fetchImpl));
   if (!Array.isArray(data.plugins) || data.plugins.length > 100) throw new Error("Invalid marketplace page.");
   return {
     plugins: data.plugins.map((item) => plugin(item, marketplaceOrigin())),

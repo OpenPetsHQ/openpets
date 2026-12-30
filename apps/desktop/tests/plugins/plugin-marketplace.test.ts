@@ -13,6 +13,12 @@ const fetcher: typeof fetch = async (input, init) => {
   return Response.json(String(input).includes("?") ? { plugins: [summary], total: 1, offset: 0, limit: 24 } : detail);
 };
 assert.equal((await getMarketplacePlugins({}, fetcher)).plugins[0].id, "demo.plugin");
+const requestedPaths: string[] = [];
+await getMarketplacePlugins({ publisher: "a/b", sdkMajor: 4 }, async (input, init) => {
+  requestedPaths.push(new URL(String(input)).pathname);
+  return fetcher(input, init);
+});
+assert.deepEqual(requestedPaths, ["/api/marketplace/publishers/a%2Fb/plugins"], "a profile asks only for its own creator's plugins");
 assert.equal((await getMarketplacePlugin("demo.plugin", fetcher)).releases[0].releaseId, "release-1");
 const prerelease = { ...release, version: "1.2.3-beta.1", downloadUrl: `${origin}/r2/plugins/demo.plugin-1.2.3-beta.1.zip` };
 const prereleaseDetail = { ...detail, version: "1.2.3-beta.1", downloadUrl: prerelease.downloadUrl, releases: [prerelease] };

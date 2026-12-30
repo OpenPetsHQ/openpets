@@ -53,7 +53,9 @@ function ToastCard({ toast }: { readonly toast: Toast }) {
       onFocus={() => setHeld(true)}
       onBlur={() => setHeld(false)}
     >
-      <span className="cc-toast-icon" aria-hidden="true">{toastIcons[toast.tone]}</span>
+      {toast.pictureUrl
+        ? <img className="cc-toast-picture" src={toast.pictureUrl} alt="" />
+        : <span className="cc-toast-icon" aria-hidden="true">{toastIcons[toast.tone]}</span>}
       <p>{toast.message}</p>
       {action && (
         <button

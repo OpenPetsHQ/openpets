@@ -1,0 +1,119 @@
+.cc-badge-goals {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
+  gap: 12px;
+}
+
+.cc-badge-goal {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-inline-size: 0;
+  padding: 14px;
+  border: 1px solid var(--cc-line);
+  border-radius: var(--cc-radius);
+  background: var(--cc-card);
+}
+
+/* The badge gets its colour back from the bottom up, as far as its goal is reached. */
+.cc-badge-goal-art {
+  position: relative;
+  flex: none;
+  inline-size: 88px;
+  block-size: 88px;
+}
+
+.cc-badge-goal-art img {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: contain;
+  filter: grayscale(1);
+  opacity: 0.32;
+}
+
+.cc-badge-goal-art img.is-filled {
+  clip-path: inset(calc(100% - var(--filled)) 0 0 0);
+  filter: none;
+  opacity: 1;
+}
+
+.cc-badge-goal-copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  min-inline-size: 0;
+}
+
+.cc-badge-goal-copy strong {
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.cc-badge-goal-copy p {
+  margin: 1px 0 0;
+  color: var(--cc-muted);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.cc-badge-goal-progress {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  inline-size: 100%;
+  margin-block-start: 9px;
+  color: var(--cc-ink-2);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.cc-badge-goal-progress progress {
+  flex: 1;
+  min-inline-size: 0;
+  block-size: 7px;
+  overflow: clip;
+  appearance: none;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--cc-ink) 10%, var(--cc-surface));
+}
+
+.cc-badge-goal-progress progress::-webkit-progress-bar {
+  background: transparent;
+}
+
+/* The gold of the badges' rims. */
+.cc-badge-goal-progress progress::-webkit-progress-value {
+  border-radius: 999px;
+  background: #f0b400;
+}
+
+.cc-badge-goal .cc-link-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-block-start: 8px;
+  text-align: start;
+}
+
+.cc-badge-goal .cc-link-button svg {
+  flex: none;
+  inline-size: 14px;
+  block-size: 14px;
+}
+
+.cc-badge-goals-more {
+  align-self: flex-start;
+  margin-block-start: 12px;
+}
+
+.cc-badge-collection {
+  margin-inline-start: 8px;
+  color: var(--cc-muted);
+  font-size: 13px;
+  font-weight: 500;
+}

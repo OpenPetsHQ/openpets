@@ -7,7 +7,9 @@ import { studioArtUrl } from "./studio-art.js";
 import "./create-pet-card.css";
 
 /** The last card of the user's pets: the way to one more, made from scratch or from a pet they like. */
-export function CreatePetCard({ onCreate, onRemix }: {
+export function CreatePetCard({ goal, onCreate, onRemix }: {
+  /** How far the user is on the way to a round number of pets. */
+  readonly goal?: { readonly label: string; readonly value: number; readonly max: number };
   readonly onCreate: () => void;
   readonly onRemix: () => void;
 }) {
@@ -25,6 +27,13 @@ export function CreatePetCard({ onCreate, onRemix }: {
         <IconBrush aria-hidden="true" />
         {t("cc.remix.entry.title")}
       </button>
+      {goal && (
+        <label className="cc-create-pet-goal">
+          <span>{goal.label}</span>
+          <span>{goal.value}/{goal.max}</span>
+          <progress value={goal.value} max={goal.max} />
+        </label>
+      )}
     </div>
   );
 }

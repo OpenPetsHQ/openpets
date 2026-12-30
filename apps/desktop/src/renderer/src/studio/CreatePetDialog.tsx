@@ -251,6 +251,7 @@ export function CreatePetDialog({
                 <textarea
                   ref={conceptInputRef}
                   id={conceptId}
+                  data-initial-focus={remix ? true : undefined}
                   rows={5}
                   value={concept}
                   maxLength={remix ? maxRemixChange : STUDIO_PROJECT_LIMITS.maxConcept}
@@ -272,7 +273,7 @@ export function CreatePetDialog({
                     ref={nameInputRef}
                     id={nameId}
                     type="text"
-                    data-initial-focus
+                    data-initial-focus={remix ? undefined : true}
                     value={name}
                     maxLength={STUDIO_PROJECT_LIMITS.maxName}
                     placeholder={t("cc.studio.create.namePlaceholder")}

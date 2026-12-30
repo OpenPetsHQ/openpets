@@ -15,12 +15,13 @@ const packs: readonly StudioCreditPack[] = [
   { id: "large", credits: 96, amount: 2499, currency: "usd" },
 ];
 
-// The pointed-out pack covers the shortfall, else it is the best value.
+// The pack picked at first covers the shortfall; a plain top-up starts in the middle, not at the dearest.
 assert.equal(recommendCreditPack(packs, 2, 12), "small");
 assert.equal(recommendCreditPack(packs, 0, 25), "medium");
 assert.equal(recommendCreditPack(packs, 0, 60), "large");
-assert.equal(recommendCreditPack(packs, 0, null), "large");
-assert.equal(recommendCreditPack(packs, 50, 20), "large");
+assert.equal(recommendCreditPack(packs, 0, 500), "large");
+assert.equal(recommendCreditPack(packs, 0, null), "medium");
+assert.equal(recommendCreditPack(packs, 50, 20), "medium");
 assert.equal(recommendCreditPack([packs[0]!], 0, null), "small");
 assert.equal(recommendCreditPack([], 0, 10), null);
 

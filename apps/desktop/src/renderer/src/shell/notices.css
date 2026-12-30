@@ -190,6 +190,14 @@ dialog .cc-notice-icon svg {
   height: 17px;
 }
 
+.cc-toast-picture {
+  flex: none;
+  width: 52px;
+  height: 52px;
+  object-fit: contain;
+  animation: cc-toast-picture-in 420ms cubic-bezier(0.3, 1.6, 0.5, 1) 120ms backwards;
+}
+
 .cc-toast-action {
   flex: none;
   min-height: 28px;
@@ -215,8 +223,16 @@ dialog .cc-notice-icon svg {
   }
 }
 
+@keyframes cc-toast-picture-in {
+  from {
+    opacity: 0;
+    transform: scale(0.4) rotate(-14deg);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .cc-toast {
+  .cc-toast,
+  .cc-toast-picture {
     animation: none;
   }
 }

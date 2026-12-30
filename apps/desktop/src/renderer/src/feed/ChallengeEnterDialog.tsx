@@ -14,7 +14,7 @@ import { safeStudioMediaUrl } from "../components/PetSprite.js";
 import { PageNotice } from "../shell/page-kit.js";
 import { resolveChallengeArt } from "./challenge-art.js";
 import { prizeText } from "./ChallengePoster.js";
-import { SharedPetPicture } from "./EntryTile.js";
+import { SharedPetPicture } from "./EntryPicture.js";
 import { MomentPetPicture } from "./MomentPetPicture.js";
 
 function MomentPicture({ moment }: { readonly moment: FeedMoment }) {

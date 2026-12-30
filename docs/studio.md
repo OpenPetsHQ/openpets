@@ -133,7 +133,7 @@ The other two things credits make. `studio/pet-makeover.ts` decides, for a pet o
 - **An official pet** is dressed through the user's own free copy (`importedFrom`), which the main process makes on the first outfit and reuses after that. When they add that copy to the desktop it takes the official pet's place, because both have the same pet id. Nobody else's pet can do that.
 - **A remix** is a new pet that starts from another (`CreatePetDialog` with `remix`). Studio draws from the description alone, so what should be different is added to the original description (`describeRemix`).
 - **Where outfits are offered:** in the Outfits tab, which a pet has on its page in My pets and, once finished, in Studio (`StudioPetTabs.tsx`). The tab says how many there are, and shows the usual look, the outfits and a dashed tile to add one. In Studio, Add outfit is also at the end of the tabs, and a dot marks an outfit that waits for the user. A pet that has no outfits and cannot get any has no such tab.
-- **Where remixes are offered:** a Remix button in the pet page's header, and a link on the dashed card after the user's own pets, in My pets and in Studio (`CreatePetCard.tsx`). The card itself starts a new pet. Pet cards carry no such buttons. Remix has a gold of its own (`Button` variant `remix`); blue is for adding a pet as it is.
+- **Where remixes are offered:** a Remix button in the pet page's header, and a link on the dashed card after the user's own pets, in My pets, in Studio and on your own profile (`CreatePetCard.tsx`). The card itself starts a new pet. Pet cards carry no such buttons. Remix has a gold of its own (`Button` variant `remix`); blue is for adding a pet as it is.
 - **The outfit form** (`NewOutfitDialog.tsx`) asks for the user's own words. The ideas (`outfit-ideas.ts`) are small tiles under the text that fill it in, and are switched off once the text is the user's own, so nothing typed is lost.
 - **Credits:** both forms show the price on their button. Signed out, a click asks to sign in and goes on. Short of credits, the button becomes Get credits and the filled-in form stays.
 
@@ -161,9 +161,9 @@ Share, on the card and on the pet's page, opens `ShareStudioPetDialog.tsx`. It m
 
 ### Credits
 
-Buying credits has two places, because it is two different jobs. Both use `CreditPackPicker.tsx` and `use-credit-packs.ts`.
+Buying credits has two places, because it is two different jobs. Both use `CreditPackPicker.tsx` and `use-credit-packs.ts`: the user picks a pack, then pays with the one button below. A plain top-up starts on the middle pack, not the dearest.
 
-- **Credits page** (`CreditsPage.tsx`, from the profile menu and the balance in Studio's header): the balance and what it is enough for, what things cost, the packs, [free credits](#free-credits), help, and past purchases.
+- **Credits page** (`CreditsPage.tsx`, from the profile menu and the balance in Studio's header): the balance and what it is enough for, the packs, what credits pay for (`CreditUses.tsx`), [free credits](#free-credits), help, and past purchases.
 - **Top-up dialog** (`BuyCreditsDialog.tsx`): opens only when someone is short of credits in the middle of something, so that work is still there afterwards. It holds the packs and nothing else, and after paying it offers the one button that goes on with what they were doing.
 
 A pack shows as many pets as it is good for (`PetGang.tsx`), what one pet comes to, and how much is saved against the dearest pack. Credits only make Classic pets for now, and the picker says so. Every pack has its own buy button with the price. Only one pack stands out: the smallest that covers what is missing, else the best value. Checkout opens in the browser.

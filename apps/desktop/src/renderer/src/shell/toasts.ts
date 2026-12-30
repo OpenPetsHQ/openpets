@@ -16,6 +16,8 @@ export interface Toast {
   readonly id: number;
   readonly tone: ToastTone;
   readonly message: string;
+  /** Stands in for the icon, such as the badge someone just earned. */
+  readonly pictureUrl?: string;
   readonly action?: ToastAction;
   /** Null keeps the toast until someone closes it. */
   readonly durationMs: number | null;
@@ -25,6 +27,7 @@ export interface Toast {
 
 export interface ToastOptions {
   readonly tone?: ToastTone;
+  readonly pictureUrl?: string;
   readonly action?: ToastAction;
   readonly onDismiss?: () => void;
 }
@@ -58,14 +61,14 @@ export function subscribeToToasts(listener: () => void): () => void {
 
 /** Shows a toast, replacing the one with the same tone so repeated actions never pile up. */
 export function showToast(message: string, options: ToastOptions = {}): number {
-  const { tone = "success", action, onDismiss } = options;
+  const { tone = "success", pictureUrl, action, onDismiss } = options;
   const id = nextToastId++;
   let durationMs: number | null = null;
   if (tone === "success") {
     durationMs = action ? actionDurationMs : successDurationMs(message);
   }
   const others = toasts.filter((toast) => toast.tone !== tone);
-  publish([...others, { id, tone, message, action, onDismiss, durationMs }]);
+  publish([...others, { id, tone, message, pictureUrl, action, onDismiss, durationMs }]);
   return id;
 }
 

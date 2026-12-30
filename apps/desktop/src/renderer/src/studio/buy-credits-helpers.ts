@@ -1,8 +1,8 @@
 import type { StudioCreditPack } from "../../../studio/studio-billing-contract.js";
 
 /**
- * The pack to point out: the smallest that covers what the user is short of,
- * else the one with the best price per credit.
+ * The pack picked at first: the smallest that covers what the user is short of,
+ * the best value when none does, and a middle one when they are just topping up.
  */
 export function recommendCreditPack(
   packs: readonly StudioCreditPack[],
@@ -12,11 +12,9 @@ export function recommendCreditPack(
   const missing = need === null ? 0 : need - balance;
   if (missing > 0) {
     const covering = packs.find((pack) => pack.credits >= missing);
-    if (covering) {
-      return covering.id;
-    }
+    return covering?.id ?? findBestValuePackId(packs) ?? packs[0]?.id ?? null;
   }
-  return findBestValuePackId(packs) ?? packs[0]?.id ?? null;
+  return packs[Math.floor(packs.length / 2)]?.id ?? null;
 }
 
 /**

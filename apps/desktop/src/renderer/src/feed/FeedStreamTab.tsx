@@ -1,5 +1,4 @@
 import React from "react";
-import { IconPlus } from "@tabler/icons-react";
 
 import type { ControlCenterApi } from "../../../ipc/control-center-ipc-contract.js";
 import type { PetInstallProgress } from "../../../pets/pet-installation.js";
@@ -14,8 +13,7 @@ import type {
   StudioSessionSnapshot,
 } from "../../../studio/studio-contract.js";
 import type { ResolvedAnnouncement } from "../../../updates/announcements-contract.js";
-import { PetPreviewCard, safeStudioMediaUrl } from "../components/PetSprite.js";
-import { Button } from "../components/ui/Button.js";
+import { PetPreviewCard } from "../components/PetSprite.js";
 import { useI18n } from "../i18n.js";
 import type { GetPetsCardPet } from "../pets/GetPetsPage.js";
 import { IllustratedEmpty, LoadFailed } from "../shell/page-kit.js";
@@ -23,6 +21,7 @@ import { FeedCardSkeletons } from "./FeedCardSkeletons.js";
 import { FeedHappeningNow, FeedVoteStrip } from "./FeedHappeningNow.js";
 import { FeedItemCard } from "./FeedItemCard.js";
 import type { PetLinkTarget } from "./PetLink.js";
+import { PostPrompt } from "./PostPrompt.js";
 import { MotionDropsCard } from "./MotionDropsCard.js";
 import { NextPage } from "./NextPage.js";
 import { PetChoiceWinnerCard, PhotoPrizeCard } from "./WinnerCards.js";
@@ -238,22 +237,6 @@ export function FeedStreamTab({
           onOpenCreators={onOpenCreators}
         />
       </div>
-    </div>
-  );
-}
-
-function PostPrompt({ avatarUrl, onPost }: { readonly avatarUrl: string | null; readonly onPost: () => void }) {
-  const { t } = useI18n();
-  const safeAvatar = safeStudioMediaUrl(avatarUrl ?? undefined);
-  return (
-    <div className="cc-feed-prompt">
-      {safeAvatar && <img src={safeAvatar} alt="" className="cc-feed-avatar" />}
-      <button type="button" className="cc-feed-prompt-text" onClick={onPost}>
-        {t("cc.feed.prompt.text")}
-      </button>
-      <Button variant="primary" size="compact" icon={<IconPlus size={14} />} onClick={onPost}>
-        {t("cc.feed.prompt.post")}
-      </Button>
     </div>
   );
 }

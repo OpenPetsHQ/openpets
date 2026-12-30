@@ -15,7 +15,7 @@ import { AccessibleDialog } from "../components/ui/AccessibleDialog.js";
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n.js";
 import { PageNotice, Segmented } from "../shell/page-kit.js";
-import { SharedPetPicture } from "./EntryTile.js";
+import { SharedPetPicture } from "./EntryPicture.js";
 import { avatarCropShape, coverCropShape, ImageCropper, type CroppedImage } from "./ImageCropper.js";
 import type { ComposerPetOption } from "./composer-pet-option.js";
 import { defaultProfileCoverId, profileCoverTemplates } from "./profile-covers.js";
