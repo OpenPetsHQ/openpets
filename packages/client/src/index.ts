@@ -109,6 +109,16 @@ export interface OpenPetsPluginLoadResult {
   readonly lastReloadError?: string;
 }
 
+export interface OpenPetsPluginCopyResult {
+  readonly ok: true;
+  readonly pluginId: string;
+  readonly version: string;
+  readonly enabled: boolean;
+  /** The new folder with the plugin's editable files. */
+  readonly folder: string;
+  readonly brokenReason?: string;
+}
+
 export interface OpenPetsPluginUnloadResult {
   readonly ok: true;
   readonly pluginId: string;
@@ -141,6 +151,7 @@ export interface OpenPetsClient {
   installLocalPet(path: string, options: { readonly kind: "zip" | "folder"; readonly show?: boolean; readonly primary?: boolean }): Promise<OpenPetsPetInstallResult>;
   listPlugins?(): Promise<OpenPetsPluginListResult>;
   loadLocalPlugin?(path: string): Promise<OpenPetsPluginLoadResult>;
+  copyPlugin?(pluginId: string, options?: { readonly name?: string }): Promise<OpenPetsPluginCopyResult>;
   reloadPlugin?(pluginId: string): Promise<OpenPetsPluginLoadResult>;
   unloadLocalPlugin?(pluginId: string): Promise<OpenPetsPluginUnloadResult>;
   getPluginLogs?(pluginId: string, options?: { readonly sinceSeq?: number; readonly limit?: number }): Promise<OpenPetsPluginLogsResult>;
@@ -156,6 +167,7 @@ export interface OpenPetsClient {
 export interface OpenPetsPluginDevClient extends OpenPetsClient {
   listPlugins(): Promise<OpenPetsPluginListResult>;
   loadLocalPlugin(path: string): Promise<OpenPetsPluginLoadResult>;
+  copyPlugin(pluginId: string, options?: { readonly name?: string }): Promise<OpenPetsPluginCopyResult>;
   reloadPlugin(pluginId: string): Promise<OpenPetsPluginLoadResult>;
   unloadLocalPlugin(pluginId: string): Promise<OpenPetsPluginUnloadResult>;
   getPluginLogs(pluginId: string, options?: { readonly sinceSeq?: number; readonly limit?: number }): Promise<OpenPetsPluginLogsResult>;
@@ -258,6 +270,9 @@ export function createOpenPetsClient(options: OpenPetsClientOptions = {}): OpenP
       }
       return sendDiscoveredRequest<OpenPetsPluginLoadResult>("plugins.load-local", { path: trimmedPath }, { ...options, responseTimeoutMs: options.responseTimeoutMs ?? 30_000 });
     },
+    copyPlugin: async (pluginId, copyOptions) => remote
+      ? unsupportedRemote()
+      : sendDiscoveredRequest<OpenPetsPluginCopyResult>("plugins.copy", { pluginId: validatePluginId(pluginId), name: copyOptions?.name }, { ...options, responseTimeoutMs: options.responseTimeoutMs ?? 30_000 }),
     reloadPlugin: async (pluginId) => remote
       ? unsupportedRemote()
       : sendDiscoveredRequest<OpenPetsPluginLoadResult>("plugins.reload", { pluginId: validatePluginId(pluginId) }, { ...options, responseTimeoutMs: options.responseTimeoutMs ?? 30_000 }),

@@ -13,11 +13,21 @@ Local loading is the normal authoring loop; it does not publish a plugin.
    openpets plugin validate <plugin-directory>
    ```
 
-4. In the desktop app open **Plugins → Developer Mode → Load unpacked plugin
-   folder**, then select that root folder.
-5. Verify the plugin appears as a local/development plugin. Enable it if the app
+4. To change an installed plugin, start with `openpets plugin copy <id>` and work in
+   the folder it prints. Add `--name "<new name>"` to keep the original as well.
+5. Load a plugin folder into the running app:
+
+   ```bash
+   openpets plugin load <plugin-directory>
+   ```
+
+   The command returns once the plugin runs and exits with an error when it
+   cannot. Do not use `openpets plugin dev` from an agent: it streams logs until
+   it is stopped. Without the CLI, the user can choose **Plugins → Build → Load a
+   plugin folder** in the app.
+6. Verify the plugin appears as a local/development plugin. Enable it if the app
    leaves it disabled after approval.
-6. Make an edit, allow the watcher to re-snapshot and reload, then trigger the
+7. Make an edit, allow the watcher to re-snapshot and reload, then trigger the
    behavior again. Use the plugin inspector/diagnostics when it is marked broken
    or a requested SDK action is blocked.
 

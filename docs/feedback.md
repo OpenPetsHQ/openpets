@@ -102,7 +102,7 @@ desktop companion features, and platform bug fixes).
   and above `Settings`, using `@tabler/icons-react` (`IconMessageHeart`).
 - **Host route:** `"feedback"` added to `ControlCenterRoute` /
   `ControlCenterRouteTarget` in `apps/desktop/src/control-center-route.ts`
-  (supporting optional deep-link fields `category`, `compose`, and `postId`)
+  (supporting optional deep-link fields `category`, `compose`, `draft`, and `postId`)
   and to `AnnouncementRoute` in `apps/desktop/src/announcements-contract.ts` /
   `announcements-core.ts`.
 
@@ -177,6 +177,9 @@ Opened from **`+ Share feedback`** (or contextual links) via `AccessibleDialog`:
 - `apps/desktop/src/renderer/src/components/MarketplaceBrowser.tsx` (footer and
   empty search state): *"Missing an integration? Request a plugin →"* opens
   `Feedback` on `Plugins` (with composer ready).
+- `apps/desktop/src/renderer/src/plugins/PluginsPage.tsx` (row menu and Details
+  tab of a Marketplace or bundled plugin): *"Report a problem"* opens the composer
+  on `Bugs` with the plugin's name, id and version filled in.
 
 ---
 

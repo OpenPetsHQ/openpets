@@ -69,6 +69,7 @@ import {
   type SafeCatalogPluginRecord,
   type SafePluginRecord,
 } from "./plugin-service-helpers.js";
+import { copyPluginSource, separateCopyIdentity } from "./plugin-source-copy.js";
 import { PluginStateStore, type PluginStateRecord } from "./plugin-state.js";
 
 export { bundledOfficialPluginIds } from "./bundled-plugins.js";
@@ -112,6 +113,8 @@ export type PluginServiceOptions = {
   readonly applyFreshInstallDefaults?: boolean;
   readonly bundledPluginSourceDirs?: readonly string[];
   readonly capabilities?: PluginHostCapabilities;
+  /** Where editable copies of installed plugins are written. */
+  readonly editableCopiesFolder?: string;
   readonly onLocalPluginSourceLoaded?: (sourcePath: string) => void;
   readonly onLocalPluginSourceRemoved?: (sourcePath: string) => void;
   /** Test seam for persistent recovery cleanup failures. */
@@ -138,6 +141,7 @@ export class PluginService {
   readonly #bundledPluginSourceDirs: readonly string[];
   readonly #capabilities?: PluginHostCapabilities;
   readonly #runtimeLogger?: PluginLogFn;
+  readonly #editableCopiesFolder?: string;
   readonly #onLocalPluginSourceLoaded?: (sourcePath: string) => void;
   readonly #onLocalPluginSourceRemoved?: (sourcePath: string) => void;
   readonly #pluginInstallRecoveryCleanup?: () => Promise<void>;
@@ -168,6 +172,7 @@ export class PluginService {
     this.#bundledPluginSourceDirs = options.bundledPluginSourceDirs ?? [];
     this.#capabilities = options.capabilities;
     this.#runtimeLogger = options.runtimeLogger;
+    this.#editableCopiesFolder = options.editableCopiesFolder;
     this.#onLocalPluginSourceLoaded = options.onLocalPluginSourceLoaded;
     this.#onLocalPluginSourceRemoved = options.onLocalPluginSourceRemoved;
     this.#pluginInstallRecoveryCleanup = options.pluginInstallRecoveryCleanup;
@@ -632,6 +637,53 @@ export class PluginService {
     const selection = await picker();
     if (selection.canceled || selection.filePaths.length === 0) return { ok: true, cancelled: true, snapshot: await this.getSnapshot() };
     return this.loadLocalPath(selection.filePaths[0] ?? "", { autoApprove: false });
+  }
+
+  /**
+   * Turn an installed plugin into one the user can edit. Without a name the copy
+   * replaces the installed plugin until the local override is stopped; with a
+   * name it becomes a separate plugin that runs beside the original.
+   */
+  async createEditableCopy(
+    id: string,
+    options: { readonly separateName?: string } = {},
+  ): Promise<PluginServiceResult> {
+    const parentFolder = this.#editableCopiesFolder;
+    if (!this.#userDataPath || !parentFolder) return this.#error("Editing plugins is unavailable.");
+    const record = this.stateStore.getRecord(id);
+    if (!record) return this.#error("Plugin is not installed.");
+    if (record.source === "team") return this.#error("Team plugins are managed by your organization.");
+    if (record.source === "local") return this.#error("This plugin already has its own folder.");
+    if (record.catalogDisabled) return this.#error("Plugin is disabled in the catalog.");
+
+    let folder: string;
+    try {
+      const identity = options.separateName === undefined
+        ? undefined
+        : separateCopyIdentity({
+            name: options.separateName,
+            originalId: id,
+            isTaken: (candidate) => this.stateStore.getRecord(candidate) !== undefined,
+          });
+      folder = await this.#queueCatalogMutation(id, () => copyPluginSource({
+        installPath: record.installPath,
+        parentFolder,
+        identity,
+        maxManifestBytes: this.#maxManifestBytes,
+      }));
+    } catch (error) {
+      this.#log("warn", "Plugin copy failed.", { pluginId: id, reason: safeDetailedError(error) });
+      return this.#error(safeError(error));
+    }
+
+    // The copy holds the same code and permissions the user already approved for the original.
+    const result = await this.loadLocalPath(folder, { autoApprove: true });
+    if (!result.ok) {
+      await fs.rm(folder, { recursive: true, force: true });
+      return result;
+    }
+    this.#log("info", "Plugin copied for editing.", { pluginId: id, copyId: result.pluginId, folder });
+    return result;
   }
 
   async loadLocalPath(sourceFolder: string, options: { readonly autoApprove?: boolean; readonly fromDevRoot?: boolean } = {}): Promise<PluginServiceResult> {

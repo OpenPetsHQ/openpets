@@ -1537,3 +1537,14 @@ dialog.cc-modal.cc-plugin-shot-dialog {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* Build tab */
+
+.cc-plugin-build-folder {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  color: var(--cc-muted);
+  font-size: 13px;
+}

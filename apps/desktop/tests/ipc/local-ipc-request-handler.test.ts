@@ -313,3 +313,19 @@ async function handle(raw: string, deps: Partial<LocalIpcRequestHandlerDeps> = {
 }
 
 console.log("local IPC request handler tests passed.");
+
+{
+  // A blank name must not silently fall back to replacing the original plugin.
+  const copies: unknown[] = [];
+  const pluginDev = {
+    copyPlugin: async (pluginId: string, options: { readonly name?: string }) => {
+      copies.push([pluginId, options.name]);
+      return { ok: true as const, pluginId, version: "1.0.0", enabled: true, folder: "/home/sam/openpets-plugins/water" };
+    },
+  } as unknown as LocalIpcRequestHandlerDeps["pluginDev"];
+  const copied = await handle(request("plugins.copy", { pluginId: "openpets.water", name: "Tea" }), { pluginDev });
+  const blank = await handle(request("plugins.copy", { pluginId: "openpets.water", name: "  " }), { pluginDev });
+  assert.equal(copied.ok, true);
+  assert.equal(blank.ok, false);
+  assert.deepEqual(copies, [["openpets.water", "Tea"]]);
+}

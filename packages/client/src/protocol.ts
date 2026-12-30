@@ -178,6 +178,7 @@ export type OpenPetsIpcMethod =
   | "plugins.command"
   | "plugins.reset-data"
   | "plugins.load-local"
+  | "plugins.copy"
   | "plugins.reload"
   | "plugins.unload"
   | "plugins.logs"

@@ -29,7 +29,7 @@ import {
 } from "./manage-commands.js";
 import { pluginTemplateNames, pluginTemplates, type PluginTemplateName } from "./plugin-templates.js";
 import { validatePluginFolder } from "./plugin-validate.js";
-import { runPluginDev, runPluginList, runPluginLogs, runPluginReload, runPluginTest, runPluginUnload } from "./plugin-dev.js";
+import { runPluginCopy, runPluginDev, runPluginList, runPluginLoad, runPluginLogs, runPluginReload, runPluginTest, runPluginUnload } from "./plugin-dev.js";
 import { packPluginFolder, publishPluginFolder } from "./plugin-pack.js";
 import {
   clearStoredStudioCredential,
@@ -256,6 +256,25 @@ async function main(): Promise<void> {
       if (unknown) throw new CliError(`Unknown plugin test option: ${unknown}`);
       const target = rest.find((arg) => !arg.startsWith("--")) ?? ".";
       process.exitCode = await runPluginTest(target);
+      return;
+    }
+    if (subcommand === "load") {
+      if (hasHelp(rest)) {
+        printPluginUsage();
+        return;
+      }
+      const unknown = rest.find((arg) => arg.startsWith("--"));
+      if (unknown) throw new CliError(`Unknown plugin load option: ${unknown}`);
+      process.exitCode = await runPluginLoad(rest[0] ?? ".");
+      return;
+    }
+    if (subcommand === "copy") {
+      if (hasHelp(rest)) {
+        printPluginUsage();
+        return;
+      }
+      const { pluginId, name, json } = parsePluginCopyArgs(rest);
+      process.exitCode = await runPluginCopy(pluginId, { name, json });
       return;
     }
     if (subcommand === "dev") {
@@ -1196,6 +1215,29 @@ export function parseInstallArgs(args: readonly string[]): InstallOptions {
   return { fromFolder };
 }
 
+export function parsePluginCopyArgs(args: readonly string[]): { readonly pluginId: string; readonly name?: string; readonly json: boolean } {
+  let pluginId: string | undefined;
+  let name: string | undefined;
+  let json = false;
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i]!;
+    if (arg === "--json") {
+      json = true;
+    } else if (arg === "--name" || arg.startsWith("--name=")) {
+      name = arg === "--name" ? args[++i] : arg.slice("--name=".length);
+      if (!name?.trim()) throw new CliError("--name requires a plugin name.");
+    } else if (arg.startsWith("-")) {
+      throw new CliError(`Unknown plugin copy option: ${arg}`);
+    } else if (pluginId) {
+      throw new CliError("Give one plugin id. Put a new name in quotes after --name.");
+    } else {
+      pluginId = arg;
+    }
+  }
+  if (!pluginId) throw new CliError("Usage: openpets plugin copy <plugin-id> [--name <new name>] [--json]");
+  return { pluginId, name, json };
+}
+
 export function parsePluginNewArgs(args: readonly string[]): PluginNewOptions {
   let name: string | undefined;
   let id: string | undefined;
@@ -1284,8 +1326,9 @@ export function scaffoldPlugin(options: PluginNewOptions): { readonly dir: strin
       "Next steps:\n" +
       "  1. npm install              # pulls @open-pets/plugin-sdk for types + the test harness\n" +
       "  2. openpets plugin test .   # validate manifest + run deterministic harness tests\n" +
-      "  3. openpets plugin dev .    # load in running OpenPets, hot-reload on save & stream logs\n" +
-      "     (or Control Center → Plugins → Installed → Load a plugin folder)\n" +
+      "  3. openpets plugin load .   # run it in OpenPets, which reloads it on every save\n" +
+      "     openpets plugin dev .    # the same, and keeps streaming logs until you stop it\n" +
+      "     (or Control Center → Plugins → Build → Load a plugin folder)\n" +
       "  4. Right-click your pet to run your plugin's commands.\n\n" +
       `Validate anytime: openpets plugin validate ${targetDir}\n` +
       "Docs: https://openpets.dev/sdk\n",
@@ -1311,7 +1354,7 @@ openpets plugin validate .
 \`\`\`
 
 To run it live with hot reload in OpenPets:
-1. Open **Control Center → Plugins → Installed**.
+1. Open **Control Center → Plugins → Build**.
 2. Click **Load a plugin folder** and select \`${targetDir}\`.
 3. Save changes in \`index.js\` or \`openpets.plugin.json\` to hot-reload automatically.
 4. Right-click your pet to run your plugin's commands.
@@ -1622,7 +1665,7 @@ function getWorkspacePackageVersion(packageName: string): string {
 }
 
 function printUsage(): void {
-  process.stdout.write("Usage:\n  openpets guide [--json]\n  openpets context [--json]\n  openpets diagnostics [--json]\n  openpets status\n  openpets doctor [--json]\n  openpets pet <list|search|install|remove|set|personality|wardrobe|activities|play|reset-position> ...\n  openpets plugin <list|search|inspect|install|update|uninstall|enable|disable|config|presenter|run|reset-data|new|validate|test|dev|reload|unload|logs|pack|publish> ...\n  openpets settings <get|set> ...\n  openpets provider <list|save|select|test|delete> ...\n  openpets react <reaction>\n  openpets say <message> [--reaction <reaction>]\n  openpets install <pet-id> | --from-zip <path> | --from-folder <path>\n  openpets configure [--agent claude|opencode|openclaw|zed|devin] [--pet <id>] [--cwd <path>] [--global] [--yes] [--force]\n  openpets mcp [--pet <id>]\n  openpets mcp --transport http [--port <port>]\n  openpets hook --openpets-managed [--pet <id>]\n\nRun `openpets <command> --help` for command options.\n");
+  process.stdout.write("Usage:\n  openpets guide [--json]\n  openpets context [--json]\n  openpets diagnostics [--json]\n  openpets status\n  openpets doctor [--json]\n  openpets pet <list|search|install|remove|set|personality|wardrobe|activities|play|reset-position> ...\n  openpets plugin <list|search|inspect|install|update|uninstall|enable|disable|config|presenter|run|reset-data|new|copy|validate|test|load|dev|reload|unload|logs|pack|publish> ...\n  openpets settings <get|set> ...\n  openpets provider <list|save|select|test|delete> ...\n  openpets react <reaction>\n  openpets say <message> [--reaction <reaction>]\n  openpets install <pet-id> | --from-zip <path> | --from-folder <path>\n  openpets configure [--agent claude|opencode|openclaw|zed|devin] [--pet <id>] [--cwd <path>] [--global] [--yes] [--force]\n  openpets mcp [--pet <id>]\n  openpets mcp --transport http [--port <port>]\n  openpets hook --openpets-managed [--pet <id>]\n\nRun `openpets <command> --help` for command options.\n");
 }
 
 function printPluginUsage(): void {
@@ -1640,8 +1683,10 @@ function printPluginUsage(): void {
       "  openpets plugin run <plugin-id> <command-id> [--args-json <json|->] [--json]\n" +
       "  openpets plugin reset-data <plugin-id> [--json]\n" +
       "  openpets plugin new <name> [--template <template>] [--id <id>] [--dir <path>] [--author <name>]\n" +
+      "  openpets plugin copy <plugin-id> [--name <new name>] [--json]\n" +
       "  openpets plugin validate [dir] [--marketplace]\n" +
       "  openpets plugin test [dir]\n" +
+      "  openpets plugin load [dir]\n" +
       "  openpets plugin dev [dir] [--unload-on-exit]\n" +
       "  openpets plugin reload <plugin-id>\n" +
       "  openpets plugin unload <plugin-id>\n" +
@@ -1652,7 +1697,8 @@ function printPluginUsage(): void {
       "  openpets plugin pack [dir] [--out <file.zip>]\n" +
       "  openpets plugin publish [dir] [--category <cat>] [--changelog <text>] [--icon <img.png>] [--screenshot <img.png>]\n\n" +
       "plugin new scaffolds a typed SDK4 plugin for OpenPets v5 with a manifest, a working entry,\n" +
-      "and a passing test built on @open-pets/plugin-sdk/testing. plugin dev loads the plugin into\n" +
+      "and a passing test built on @open-pets/plugin-sdk/testing. plugin load puts it into the running\n" +
+      "app and returns; the app reloads it on every save. plugin dev loads the plugin into\n" +
       "the running OpenPets app, watches for edits (with automatic esbuild bundling if src/index.ts\n" +
       "exists), and streams live plugin logs to your terminal. plugin login saves a scoped Studio\n" +
       "publish token (~/.config/openpets/credentials.json), plugin pack builds a clean allowlist-only\n" +
@@ -1663,6 +1709,7 @@ function printPluginUsage(): void {
       "  --dir <path>       Target directory. Defaults to ./<name-slug>.\n" +
       "  --author <name>    Author name written into README.md.\n" +
       "  --marketplace      Enforce marketplace-level checks (description, official locales).\n" +
+      "  --name             With plugin copy: make a separate plugin instead of replacing the original.\n" +
       "  --unload-on-exit   Unload local dev plugin when stopping openpets plugin dev.\n" +
       "  --out <path>       Output path for plugin pack.\n" +
       "  -f, --follow       Stream live plugin logs continuously.\n" +

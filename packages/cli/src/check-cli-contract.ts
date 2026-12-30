@@ -6,7 +6,7 @@ import { realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { Readable } from "node:stream";
 
-import { assertSafeProjectHookPath, cliPackageName, configureProject, createClaudeMcpAddJsonArgs, createLocalDevCliCommand, createVersionPinnedCliCommand, installProjectLocalHooks, parseConfigureArgs, parseDoctorArgs, parseInstallArgs, parsePluginNewArgs, parseReactArgs, parseSayArgs, resolveConfiguredPet, runClaudeMcpAddJson, runDoctor, scaffoldPlugin } from "./index.js";
+import { assertSafeProjectHookPath, cliPackageName, configureProject, createClaudeMcpAddJsonArgs, createLocalDevCliCommand, createVersionPinnedCliCommand, installProjectLocalHooks, parseConfigureArgs, parseDoctorArgs, parseInstallArgs, parsePluginCopyArgs, parsePluginNewArgs, parseReactArgs, parseSayArgs, resolveConfiguredPet, runClaudeMcpAddJson, runDoctor, scaffoldPlugin } from "./index.js";
 import { runDevinHookFromStdin } from "./devin-hook.js";
 import {
   formatCliErrorForJson,
@@ -22,7 +22,7 @@ import {
 } from "./manage-commands.js";
 import { pluginTemplateNames } from "./plugin-templates.js";
 import { validatePluginFolder } from "./plugin-validate.js";
-import { formatPluginLogLine, resolveSafeBundleOutputPath, runPluginList, runPluginLogs, runPluginReload, runPluginUnload, shouldIgnoreCliWatchPath } from "./plugin-dev.js";
+import { formatPluginLogLine, resolveSafeBundleOutputPath, runPluginCopy, runPluginList, runPluginLoad, runPluginLogs, runPluginReload, runPluginUnload, shouldIgnoreCliWatchPath } from "./plugin-dev.js";
 import { packPluginFolder, publishPluginFolder } from "./plugin-pack.js";
 import { clearStoredStudioCredential, loginStudio, resolveStudioToken } from "./studio-auth.js";
 
@@ -246,6 +246,26 @@ try {
   await runPluginLogs("local.demo", { client: mockDevClient as never });
   await runPluginUnload("local.demo", { client: mockDevClient as never });
   assert.deepEqual(devClientCalls, ["list", "reload:local.demo", "logs:local.demo", "unload:local.demo"]);
+
+  // One-shot load returns instead of watching, and fails when the plugin cannot run.
+  const loadTarget = join(pluginScaffoldDir, "load-once");
+  scaffoldPlugin(parsePluginNewArgs(["Load Once", "--dir", loadTarget]));
+  const loadClient = (brokenReason?: string) => ({
+    loadLocalPlugin: async () => ({ ok: true as const, pluginId: "local.load-once", version: "1.0.0", enabled: true, brokenReason }),
+  });
+  assert.equal(await runPluginLoad(loadTarget, { client: loadClient() as never }), 0);
+  assert.equal(await runPluginLoad(loadTarget, { client: loadClient("index.js crashed") as never }), 1);
+
+  // Copy keeps the plugin's identity unless a new name is given, and never guesses at stray words.
+  assert.deepEqual(parsePluginCopyArgs(["openpets.water-reminder"]), { pluginId: "openpets.water-reminder", name: undefined, json: false });
+  assert.equal(parsePluginCopyArgs(["openpets.water-reminder", "--name", "Tea Reminder"]).name, "Tea Reminder");
+  assert.throws(() => parsePluginCopyArgs(["openpets.water-reminder", "--name"]), /requires/);
+  assert.throws(() => parsePluginCopyArgs(["openpets.water-reminder", "--name", "Tea", "Reminder"]), /one plugin id/);
+  const copyClient = (brokenReason?: string) => ({
+    copyPlugin: async () => ({ ok: true as const, pluginId: "local.tea", version: "1.0.0", enabled: true, folder: "/tmp/tea", brokenReason }),
+  });
+  assert.equal(await runPluginCopy("openpets.water-reminder", { client: copyClient() as never }), 0);
+  assert.equal(await runPluginCopy("openpets.water-reminder", { client: copyClient("index.js crashed") as never }), 1);
 
   // Studio CLI login (direct --token and browser callback), credential persistence, and logout.
   const credsPath = join(pluginScaffoldDir, "credentials.json");

@@ -1,7 +1,7 @@
 import { createStaleLeaseStatus, type LeaseSnapshot } from "./lease-manager.js";
 import type { ClaudePermissionPromptResult, ClaudePermissionRequest } from "@open-pets/client";
 import type { LocalIpcManagementHandlers } from "./local-ipc-management.js";
-import { errorResponse, IpcProtocolError, isRecord, maxMediaFileBytes, okResponse, parseIpcRequest, validateClaudePermissionRequest, validateInstallLocalKind, validateInstallLocalPath, validateInstallPetId, validateMediaClickUrl, validateMediaDurationMs, validateMediaPath, validateOptionalLeaseId, validateOptionalNonNegativeInt, validatePluginId, validateReaction, validateRequestedPetId, validateSayMessage, validateSessionNonce, type OpenPetsIpcRequest, type OpenPetsReaction, type OpenPetsIpcResponse } from "./local-ipc-protocol.js";
+import { errorResponse, IpcProtocolError, isRecord, maxMediaFileBytes, okResponse, parseIpcRequest, validateClaudePermissionRequest, validateInstallLocalKind, validateInstallLocalPath, validateInstallPetId, validateMediaClickUrl, validateMediaDurationMs, validateMediaPath, validateOptionalLeaseId, validateOptionalNonNegativeInt, validateOptionalPluginName, validatePluginId, validateReaction, validateRequestedPetId, validateSayMessage, validateSessionNonce, type OpenPetsIpcRequest, type OpenPetsReaction, type OpenPetsIpcResponse } from "./local-ipc-protocol.js";
 
 export interface LocalIpcPet {
   readonly id: string;
@@ -66,6 +66,7 @@ export interface LocalIpcPluginLogEntry {
 export interface LocalIpcPluginDevHandlers {
   readonly listPlugins: () => Promise<readonly LocalIpcPluginSummary[]>;
   readonly loadLocalPlugin: (path: string) => Promise<{ readonly ok: true; readonly pluginId: string; readonly version: string; readonly enabled: boolean; readonly brokenReason?: string }>;
+  readonly copyPlugin: (pluginId: string, options: { readonly name?: string }) => Promise<{ readonly ok: true; readonly pluginId: string; readonly version: string; readonly enabled: boolean; readonly folder: string; readonly brokenReason?: string }>;
   readonly reloadPlugin: (pluginId: string) => Promise<{ readonly ok: true; readonly pluginId: string; readonly version: string; readonly enabled: boolean; readonly brokenReason?: string; readonly lastReloadError?: string }>;
   readonly unloadLocalPlugin: (pluginId: string) => Promise<{ readonly ok: true; readonly pluginId: string; readonly restored: boolean }>;
   readonly getPluginLogs: (pluginId: string, options: { readonly sinceSeq?: number; readonly limit?: number }) => Promise<{ readonly ok: true; readonly pluginId: string; readonly logs: readonly LocalIpcPluginLogEntry[]; readonly lastError?: string; readonly brokenReason?: string; readonly lastReloadError?: string }>;
@@ -268,6 +269,14 @@ async function handleRequest(request: OpenPetsIpcRequest, deps: LocalIpcRequestH
     }
     if (!stats.isDirectory()) throw new IpcProtocolError("invalid_params", "Local plugin path must be a folder.");
     return deps.pluginDev.loadLocalPlugin(localPath);
+  }
+
+  if (request.method === "plugins.copy") {
+    if (!deps.pluginDev) throw new IpcProtocolError("unavailable", "Plugin service is unavailable.");
+    const params = isRecord(request.params) ? request.params : {};
+    const pluginId = validatePluginId(params.pluginId);
+    const name = validateOptionalPluginName(params.name);
+    return deps.pluginDev.copyPlugin(pluginId, { name });
   }
 
   if (request.method === "plugins.reload") {

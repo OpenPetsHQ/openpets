@@ -153,6 +153,21 @@ const handleRawRequest = createLocalIpcRequestHandler({
         brokenReason: loaded.brokenReason,
       };
     },
+    copyPlugin: async (pluginId, { name }) => {
+      const result = await getPluginService().createEditableCopy(pluginId, { separateName: name });
+      notifyPluginRecordsRefresh();
+      if (!result.ok) throw new IpcProtocolError("plugin_copy_failed", result.error);
+      const copy = result.snapshot.plugins.find((plugin) => plugin.id === result.pluginId);
+      if (!copy?.sourcePath) throw new IpcProtocolError("plugin_copy_failed", "The copy did not appear after loading.");
+      return {
+        ok: true,
+        pluginId: copy.id,
+        version: copy.version,
+        enabled: copy.enabled,
+        folder: copy.sourcePath,
+        brokenReason: copy.brokenReason,
+      };
+    },
     reloadPlugin: async (pluginId) => {
       const service = getPluginService();
       const record = service.stateStore.getRecord(pluginId);

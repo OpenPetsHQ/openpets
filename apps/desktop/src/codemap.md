@@ -521,6 +521,8 @@ main.ts/settings → i18n.setLocaleFromPreference(system/user locale)
 - `plugin-catalog.ts`: Remote plugin catalog fetch with timeout, redirect rejection, response size cap, cache, and refresh support.
 - `plugin-catalog-validation.ts`: Catalog V2/V1 schema validation, duplicate id checks, semver/SHA fields, permissions canonicalization, and optional minimum OpenPets version.
 - `plugin-package.ts`: Catalog plugin package download/install with HTTPS host/path allowlist, SHA-256 verification, ZIP size/entry restrictions, manifest/catalog consistency checks, and safe uninstall path resolution.
+- `plugin-source-copy.ts`: Writes an installed plugin's files to a new user folder for editing, optionally under a separate `local.*` identity.
+- `plugin-agent-prompt.ts`: Pure text of the one prompt that hands all plugin work to the user's own coding agent.
 - `plugin-local-loader.ts`: Developer loader that validates a selected local folder and snapshots only the manifest into `plugins-dev` with symlink/path/size protections.
 - `plugin-js-host.ts`: Sandboxed hidden BrowserWindow host for JavaScript plugin entry modules with per-plugin session partitioning, navigation/window-open hardening, SDK IPC tokening, registration handshake, config listener cleanup, and teardown.
 - `plugin-sdk-bridge.ts` / `plugin-sdk-lifecycle.ts`: Permission-checked JavaScript plugin SDK bridge that validates routes, creates plugin contexts, enforces approved permissions/quotas, and delegates lifecycle/namespace behavior to focused SDK modules (`plugin-sdk-lifecycle.ts`, `plugin-storage-store.ts`, `plugin-sdk-schedule-core.ts`, `plugin-sdk-validators-core.ts`, `plugin-sdk-bubble-validators-core.ts`, `plugin-sdk-default-capabilities.ts`).

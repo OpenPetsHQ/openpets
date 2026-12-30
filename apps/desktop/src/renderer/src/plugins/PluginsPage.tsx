@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   IconAdjustments,
+  IconBug,
   IconChevronRight,
   IconCompass,
   IconDots,
   IconExternalLink,
-  IconFolderOpen,
+  IconHammer,
   IconPuzzle,
   IconRotateClockwise,
   IconShieldCheck,
@@ -21,6 +22,7 @@ import { useAnchoredPopover } from "../hooks/useAnchoredPopover.js";
 import { useTransientToast } from "../hooks/useTransientToast.js";
 import { useI18n } from "../i18n";
 import { IllustratedEmpty, PageHeader, PageNotice, PageTabs, SearchInput, Switch } from "../shell/page-kit.js";
+import { PluginBuildTab } from "./PluginBuildTab.js";
 import { PluginDetailPage } from "./PluginDetailPage.js";
 import {
   PluginIconTile,
@@ -53,6 +55,7 @@ export type PluginsPageApi = Pick<
   | "getPluginOverview"
   | "executePluginOverviewAction"
   | "loadLocalPlugin"
+  | "getAiSetupPrompt"
   | "installCatalogPlugin"
   | "updateCatalogPlugin"
   | "uninstallPlugin"
@@ -68,7 +71,7 @@ export type PluginsPageApi = Pick<
   | "setPluginPresenter"
 >;
 
-type PluginsTab = "installed" | "browse" | "permissions";
+type PluginsTab = "installed" | "browse" | "build" | "permissions";
 type PluginGroupKey = "attention" | "active" | "off";
 type SelectedPlugin = {
   readonly id: string;
@@ -95,7 +98,7 @@ export type PluginsDeepLink = {
 };
 
 /**
- * Plugins: installed plugins, Marketplace discovery, and global permissions.
+ * Plugins: installed plugins, Marketplace discovery, building your own, and global permissions.
  * Selecting any plugin (installed or from Browse) navigates to PluginDetailPage.
  */
 export function PluginsPage({
@@ -103,12 +106,14 @@ export function PluginsPage({
   deepLink,
   onDeepLinkHandled,
   onRequestPlugin,
+  onReportPlugin,
   returnTo,
 }: {
   readonly api: PluginsPageApi;
   readonly deepLink?: PluginsDeepLink | null;
   readonly onDeepLinkHandled?: () => void;
   readonly onRequestPlugin?: () => void;
+  readonly onReportPlugin: (plugin: SafePluginRecord) => void;
   /** Set when another page opened a plugin here: its page goes back there, not to the list. */
   readonly returnTo?: { readonly label: string; readonly onReturn: () => void } | null;
 }): React.ReactElement {
@@ -371,6 +376,7 @@ export function PluginsPage({
           closePlugin();
         }}
         onUninstalled={closePlugin}
+        onReportPlugin={onReportPlugin}
       />
     );
   }
@@ -385,6 +391,7 @@ export function PluginsPage({
           onOpen={() => setSelected({ id: plugin.id, origin: "installed" })}
           onToggle={(enabled) => setEnabled(plugin, enabled)}
           onReload={() => reloadPluginRow(plugin)}
+          onReport={plugin.source === "catalog" ? () => onReportPlugin(plugin) : undefined}
           onUninstall={!plugin.bundled ? () => setUninstallTarget(plugin) : undefined}
         />
       ))}
@@ -415,6 +422,11 @@ export function PluginsPage({
               id: "browse",
               label: t("plugins.tab.browse"),
               icon: <IconCompass size={14} />,
+            },
+            {
+              id: "build",
+              label: t("cc.plugins.tab.build"),
+              icon: <IconHammer size={14} />,
             },
             {
               id: "permissions",
@@ -506,9 +518,9 @@ export function PluginsPage({
 
           <div className="cc-plugin-developer">
             <span className="cc-muted">{t("cc.plugins.developer.hint")}</span>
-            <button type="button" className="cc-link-button" disabled={!!busy} onClick={loadLocalFolder}>
-              <IconFolderOpen aria-hidden="true" />
-              {t("cc.plugins.developer.load")}
+            <button type="button" className="cc-link-button" onClick={() => chooseTab("build")}>
+              <IconHammer aria-hidden="true" />
+              {t("cc.plugins.build.own")}
             </button>
           </div>
         </div>
@@ -533,6 +545,14 @@ export function PluginsPage({
             }}
           />
         </div>
+      )}
+
+      {tab === "build" && (
+        <PluginBuildTab
+          api={api}
+          busy={!!busy}
+          onLoadFolder={loadLocalFolder}
+        />
       )}
 
       {tab === "permissions" && (
@@ -567,12 +587,13 @@ function errorText(err: unknown): string {
 }
 
 /** A plugin row: the row opens the plugin; the switch toggles it; `···` holds secondary actions. */
-function PluginRow({ plugin, busy, onOpen, onToggle, onReload, onUninstall }: {
+function PluginRow({ plugin, busy, onOpen, onToggle, onReload, onReport, onUninstall }: {
   readonly plugin: SafePluginRecord;
   readonly busy: boolean;
   readonly onOpen: () => void;
   readonly onToggle: (enabled: boolean) => void;
   readonly onReload: () => void;
+  readonly onReport?: () => void;
   readonly onUninstall?: () => void;
 }) {
   const { t } = useI18n();
@@ -682,6 +703,19 @@ function PluginRow({ plugin, busy, onOpen, onToggle, onReload, onUninstall }: {
                     : t("plugins.inspector.reload")}
                 </span>
               </button>
+              {onReport && (
+                <button
+                  type="button"
+                  className="cc-popover-menu-item"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onReport();
+                  }}
+                >
+                  <IconBug size={14} aria-hidden="true" />
+                  <span>{t("cc.plugins.action.report")}</span>
+                </button>
+              )}
               {onUninstall && (
                 <button
                   type="button"

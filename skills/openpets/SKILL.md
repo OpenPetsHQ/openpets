@@ -42,7 +42,7 @@ or agent integrations:
    only for permissions it actually needs.
 4. Write deterministic harness tests for behavior, validate the folder, then
    load it locally in the desktop app.
-5. Use the desktop's Developer Mode watcher to iterate. Publishing is a separate
+5. Edit the folder to iterate; the app reloads it on every save. Publishing is a separate
    decision and must never be implied by local loading.
 
 Do not require the user to configure Claude Code, OpenCode, MCP, or any other
@@ -78,8 +78,8 @@ If `openpets plugin` is reported as an unknown command, the globally installed
 CLI is older than the SDK v3 plugin tooling. Upgrade it with the first command
 above or use the one-off `npx -y @open-pets/cli@latest` form.
 
-Then, with the desktop app running, use **Plugins → Developer Mode → Load
-unpacked plugin folder**. OpenPets validates and snapshots the folder, remembers
+Then, with the desktop app running, run `openpets plugin load <plugin-directory>`,
+or use **Plugins → Build → Load a plugin folder** in the app. OpenPets validates and snapshots the folder, remembers
 the source location, watches it, and re-snapshots/reloads after edits. Reloading
 locally does not publish or upload anything.
 

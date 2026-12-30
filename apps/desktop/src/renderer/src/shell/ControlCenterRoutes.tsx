@@ -373,6 +373,15 @@ export function ControlCenterRoutes(options: {
             router.setFeedbackDeepLink({ category: "plugin", compose: true });
             router.navigateToRoute("feedback");
           }}
+          onReportPlugin={(plugin) => {
+            const name = plugin.name ?? plugin.id;
+            router.setFeedbackDeepLink({
+              category: "bug",
+              compose: true,
+              draft: { title: `${name}: `, body: `\n\n${name} (${plugin.id} ${plugin.version})` },
+            });
+            router.navigateToRoute("feedback");
+          }}
         />
       );
     }

@@ -53,6 +53,7 @@ export type OpenPetsIpcMethod =
   | "plugins.command"
   | "plugins.reset-data"
   | "plugins.load-local"
+  | "plugins.copy"
   | "plugins.reload"
   | "plugins.unload"
   | "plugins.logs"
@@ -103,6 +104,7 @@ const allowedIpcMethods = new Set<string>([
   "plugins.command",
   "plugins.reset-data",
   "plugins.load-local",
+  "plugins.copy",
   "plugins.reload",
   "plugins.unload",
   "plugins.logs",
@@ -412,6 +414,14 @@ export function validatePluginId(value: unknown): string {
     throw new IpcProtocolError("invalid_params", "Invalid plugin id.");
   }
   return value;
+}
+
+export function validateOptionalPluginName(value: unknown): string | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== "string" || value.trim().length === 0 || value.length > 200) {
+    throw new IpcProtocolError("invalid_params", "Invalid plugin name.");
+  }
+  return value.trim();
 }
 
 export function validateOptionalNonNegativeInt(value: unknown, max: number, label: string): number | undefined {

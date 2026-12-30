@@ -152,10 +152,7 @@ export async function runPluginTest(targetDir: string): Promise<number> {
 
   const validation = validatePluginFolder(dir, { profile: "local" });
   if (!validation.ok) {
-    process.stderr.write(`Plugin validation failed (${validation.issues.length} issue${validation.issues.length === 1 ? "" : "s"}):\n`);
-    for (const issue of validation.issues) {
-      process.stderr.write(`  ${issue.path}: ${issue.message}\n`);
-    }
+    writeValidationIssues(validation.issues);
     return 1;
   }
   process.stdout.write(`Manifest and assets valid: ${dir}\n`);
@@ -195,6 +192,26 @@ export async function runPluginList(options: { readonly json?: boolean; readonly
     const origin = plugin.localOverride ? "local-override" : plugin.source;
     process.stdout.write(`${plugin.id}  v${plugin.version}  [${origin}]  ${state}\n`);
   }
+}
+
+/** Puts an installed plugin's files in a folder the user owns and runs that copy. */
+export async function runPluginCopy(
+  pluginId: string,
+  options: { readonly name?: string; readonly json?: boolean; readonly client?: OpenPetsPluginDevClient } = {},
+): Promise<number> {
+  const client = options.client ?? createOpenPetsClient();
+  const result = await client.copyPlugin(pluginId, { name: options.name });
+  if (options.json) {
+    process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+  } else {
+    process.stdout.write(`Copied ${pluginId} to ${result.folder}\n`);
+    process.stdout.write(`OpenPets runs this copy as ${result.pluginId} v${result.version} and reloads it on every save.\n`);
+  }
+  if (result.brokenReason) {
+    process.stderr.write(`The copy is not running: ${result.brokenReason}\n`);
+    return 1;
+  }
+  return 0;
 }
 
 export async function runPluginReload(pluginId: string, options: { readonly client?: OpenPetsPluginDevClient } = {}): Promise<void> {
@@ -264,6 +281,45 @@ export async function runPluginLogs(
   });
 }
 
+/**
+ * Load a plugin folder into the running app and return. OpenPets watches the
+ * folder from then on, so later edits reload without another command.
+ */
+export async function runPluginLoad(
+  targetDir: string,
+  options: { readonly client?: OpenPetsPluginDevClient } = {},
+): Promise<number> {
+  const dir = resolve(targetDir);
+  const bundled = await bundlePluginEntryIfNeeded(dir);
+  if (bundled.bundled) {
+    process.stdout.write(`Bundled ${bundled.sourceEntry} → ${bundled.outputEntry}\n`);
+  }
+  const validation = validatePluginFolder(dir, { profile: "local" });
+  if (!validation.ok) {
+    writeValidationIssues(validation.issues);
+    return 1;
+  }
+
+  const client = options.client ?? createOpenPetsClient();
+  const loaded = await client.loadLocalPlugin(dir);
+  if (loaded.brokenReason) {
+    process.stderr.write(`Loaded ${loaded.pluginId} v${loaded.version}, but it does not run: ${loaded.brokenReason}\n`);
+    return 1;
+  }
+  process.stdout.write(
+    `Loaded ${loaded.pluginId} v${loaded.version} (${loaded.enabled ? "enabled" : "disabled"}) from ${dir}\n`
+      + "OpenPets reloads it whenever you save a change.\n",
+  );
+  return 0;
+}
+
+function writeValidationIssues(issues: readonly { readonly path: string; readonly message: string }[]): void {
+  process.stderr.write(`Plugin validation failed (${issues.length} issue${issues.length === 1 ? "" : "s"}):\n`);
+  for (const issue of issues) {
+    process.stderr.write(`  ${issue.path}: ${issue.message}\n`);
+  }
+}
+
 export async function runPluginDev(
   targetDir: string,
   options: { readonly unloadOnExit?: boolean; readonly client?: OpenPetsPluginDevClient } = {},
@@ -277,10 +333,7 @@ export async function runPluginDev(
   }
   const validation = validatePluginFolder(dir, { profile: "local" });
   if (!validation.ok) {
-    process.stderr.write(`Plugin validation failed (${validation.issues.length} issue${validation.issues.length === 1 ? "" : "s"}):\n`);
-    for (const issue of validation.issues) {
-      process.stderr.write(`  ${issue.path}: ${issue.message}\n`);
-    }
+    writeValidationIssues(validation.issues);
     process.exitCode = 1;
     return;
   }

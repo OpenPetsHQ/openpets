@@ -511,6 +511,7 @@ if (!gotSingleInstanceLock) {
       showOpenDialog: defaultOpenDialog,
       showSoundOpenDialog: defaultSoundOpenDialog,
       confirmPermissions: defaultConfirmPermissions,
+      editableCopiesFolder: join(app.getPath("home"), "openpets-plugins"),
       onLocalPluginSourceLoaded: (sourcePath) => {
         ensureDevPluginWatcher([sourcePath]);
       },

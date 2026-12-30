@@ -24,7 +24,7 @@ import { useI18n } from "../i18n.js";
 import { illustrationUrl, PageHeader, PageNotice } from "../shell/page-kit.js";
 import { FeedbackDetailView } from "./FeedbackDetailView.js";
 import { FeedbackPostCard } from "./FeedbackPostCard.js";
-import { FeedbackSubmitDialog } from "./FeedbackSubmitDialog.js";
+import { FeedbackSubmitDialog, type FeedbackDraft } from "./FeedbackSubmitDialog.js";
 import {
   FeedbackToolbar,
   type FeedbackLanguagePref,
@@ -34,6 +34,8 @@ import "./feedback-page.css";
 export interface FeedbackDeepLink {
   readonly category?: FeedbackCategoryFilter;
   readonly compose?: boolean;
+  /** Text the new post starts with. */
+  readonly draft?: FeedbackDraft;
   readonly postId?: string;
 }
 
@@ -65,6 +67,7 @@ export function FeedbackPage({
   const [openingPostId, setOpeningPostId] = useState<string | null>(null);
   const [composeOpen, setComposeOpen] = useState(false);
   const [composeCategory, setComposeCategory] = useState<FeedbackCategory>("feature");
+  const [composeDraft, setComposeDraft] = useState<FeedbackDraft | null>(null);
   const [savedDisplayName, setSavedDisplayName] = useState("");
   const [diagnosticsPreview, setDiagnosticsPreview] = useState<FeedbackDiagnostics | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
@@ -154,6 +157,7 @@ export function FeedbackPage({
     } else if (deepLink.compose) {
       closeDetail();
       setComposeCategory(deepLink.category && deepLink.category !== "all" ? deepLink.category : "feature");
+      setComposeDraft(deepLink.draft ?? null);
       setComposeOpen(true);
     }
     onConsumeDeepLink?.();
@@ -526,7 +530,11 @@ export function FeedbackPage({
           initialCategory={composeCategory}
           savedDisplayName={savedDisplayName}
           diagnosticsPreview={diagnosticsPreview}
-          onClose={() => setComposeOpen(false)}
+          draft={composeDraft}
+          onClose={() => {
+            setComposeOpen(false);
+            setComposeDraft(null);
+          }}
           onFindSimilar={(query, cat) => api.findSimilarFeedback(query, cat, resolvedLocale)}
           onUpvoteSimilar={handleVote}
           onOpenExisting={(id) => void openDetail(id)}

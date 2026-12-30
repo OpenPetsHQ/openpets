@@ -80,7 +80,7 @@ shapes before returning.
 | `app.guide` / `app.context` / `app.diagnostics` | Agent provisioning bootstrap guide, full current setup snapshot, and diagnostics |
 | `pets.list` / `pets.catalog` / `pets.install` / `pets.install-local` / `pets.remove` | Installed pets, merged Motion + Classic catalog search, installation (with optional `show`/`primary`), and removal |
 | `companions.list` / `update` / `set-primary` / `wardrobe.*` / `activities.*` / `reset-position` | Companion identity, visibility, roaming, personality, wardrobe schedules, native activities, and trick playback |
-| `plugins.list` / `marketplace` / `inspect` / `install` / `update` / `uninstall` / `set-enabled` / `config.set` / `presenter.set` / `command` / `reset-data` / `load-local` / `reload` / `unload` / `logs` | Full marketplace, installed plugin configuration (serialized merge/replace), presenter targeting, commands, and local dev loop |
+| `plugins.list` / `marketplace` / `inspect` / `install` / `update` / `uninstall` / `set-enabled` / `config.set` / `presenter.set` / `command` / `reset-data` / `load-local` / `copy` / `reload` / `unload` / `logs` | Full marketplace, installed plugin configuration (serialized merge/replace), presenter targeting, commands, and local dev loop |
 | `settings.get` / `settings.set` | Unified desktop preferences, quiet hours, and global plugin gates |
 | `providers.list` / `save` / `select` / `test` / `delete` | Redacted AI Assistant provider profiles, role assignments, and live connection tests (text, realtime, TTS, and STT) |
 | `pet.react` | Set a pet reaction (animation state) |

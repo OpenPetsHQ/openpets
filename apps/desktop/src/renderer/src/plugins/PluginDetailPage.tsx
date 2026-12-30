@@ -40,6 +40,7 @@ export type PluginDetailPageProps = {
   readonly backLabel?: string;
   readonly onBack: () => void;
   readonly onUninstalled: () => void;
+  readonly onReportPlugin: (plugin: SafePluginRecord) => void;
 };
 
 /**
@@ -67,6 +68,7 @@ export function PluginDetailPage({
   backLabel: returnLabel,
   onBack,
   onUninstalled,
+  onReportPlugin,
 }: PluginDetailPageProps): React.ReactElement {
   const { t } = useI18n();
   const isBusy = !!busy;
@@ -388,6 +390,7 @@ export function PluginDetailPage({
                 onOpenExternal={onOpenExternal}
                 onStopLocalOverride={() => setConfirmAction("stop-override")}
                 onUninstall={() => setConfirmAction("uninstall")}
+                onReport={() => onReportPlugin(installedPlugin)}
                 onMessage={onMessage}
                 onError={onError}
               />

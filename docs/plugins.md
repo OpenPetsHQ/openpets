@@ -127,7 +127,9 @@ hash-pinned package.
 
 Local plugin authoring works without cloning the OpenPets monorepo using
 `@open-pets/cli`: `openpets plugin new`, `openpets plugin validate`,
-`openpets plugin test`, `openpets plugin dev` (loads into the running app via
+`openpets plugin copy` (editable copy of an installed plugin), `openpets plugin test`,
+`openpets plugin load` (loads into the running app and
+returns), `openpets plugin dev` (loads into the running app via
 local IPC, watches recursively with optional `esbuild` single-file bundling for
 `src/index.ts`, and streams live logs), `openpets plugin reload|unload|logs`,
 `openpets plugin login|whoami|logout` (1-click browser approval at
@@ -613,11 +615,42 @@ replaced by a marketplace package.
 `plugin-local-loader.ts` validates a selected local folder and snapshots the
 manifest, entry file, and declared assets into `userData/plugins-dev/{id}`, with
 symlink/path/size protections. In the installed desktop app, authors use
-**Marketplace → Installed → Developer Mode → Load unpacked plugin folder**; OpenPets persists the
-original source folder, watches it, and re-snapshots/reloads after edits. The
+**Plugins → Build → Load a plugin folder**, or `openpets plugin load <dir>` from a
+terminal or agent; OpenPets persists the original source folder, watches it, and re-snapshots/reloads after edits. The
 repo dev build still supports maintainer-only env paths with
 `OPENPETS_DEV_PLUGIN_ROOTS` / `OPENPETS_DEV_PLUGIN_PATHS` and
 `pnpm dev:desktop:plugins`. See [Development](/development).
+
+### Building with a coding agent
+
+The **Build** tab on the Plugins page holds one prompt for the user's own coding
+agent, the same way Agents → AI Setup does. OpenPets never runs an agent itself.
+After the user pastes the prompt, the agent lists the installed plugins, asks what
+the user wants, and then makes, changes, fixes, publishes or contributes a plugin
+through the CLI. `plugin-agent-prompt.ts` owns the text. When a plugin command or
+rule changes, change the prompt too.
+
+An installed package is never edited in place. `openpets plugin copy <id>` calls
+`createEditableCopy` in `plugin-service.ts`, which writes the manifest, entry,
+declared files, README and license to `~/openpets-plugins/<name>`
+(`plugin-source-copy.ts`) and loads that folder:
+
+- Without a name, the copy keeps the plugin id. It is a local override that keeps
+  settings and storage, and `openpets plugin unload <id>` or **Bring back the
+  original** restores the package.
+- With `--name`, the copy gets a free `local.*` id and runs beside the original
+  with fresh settings.
+
+An existing folder is never written over, and neither restoring nor uninstalling
+deletes the user's folder. The copy needs no new permission prompt because it
+holds the code and permissions the user already approved. Team plugins cannot be
+copied. Installed packages do not contain `test.js`, so the agent writes one.
+
+The prompt uses only commands that finish on their own: `plugin load`, never
+`plugin dev`, which runs until stopped.
+
+**Report a problem** on a catalog or bundled plugin opens the Feedback form with
+the plugin's name, id and version filled in.
 
 ## Pet menu rules
 
@@ -684,7 +717,8 @@ each state.
 1. **Scaffold**: `openpets plugin new <name> --template <blank|reminder|ambient|ai-chat|tamagotchi|calendar>`
    generates a `manifestVersion: 3` package with `index.js`, `test.js`, README,
    and `locales/en.json`. (`packages/cli/src/plugin-templates.ts`.)
-2. **Develop**: write against the SDK ([Plugin SDK4](/sdk)); hot-load via dev mode.
+2. **Develop**: write against the SDK ([Plugin SDK4](/sdk)). `openpets plugin load <dir>`
+   runs it in the app and returns; `openpets plugin dev <dir>` keeps streaming logs.
 3. **Test**: `test.js` uses `@open-pets/plugin-sdk/testing` to fake time/events
    and assert descriptor-level effects - no Electron. See [Plugin SDK4](/sdk).
 4. **Validate**: `openpets plugin validate <dir>` checks manifest, permissions,

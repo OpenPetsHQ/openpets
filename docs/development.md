@@ -141,8 +141,8 @@ catch.
    a copied environment. The launch is bounded to 10 seconds; a timeout kills
    only the owned launcher and does not retry through Electron's shell opener,
    avoiding a possible duplicate browser launch.
-- Plugin authors using the installed app do not need this repo: open **Marketplace →
-  Installed → Developer Mode → Load unpacked plugin folder** to validate, snapshot, watch, and
+- Plugin authors using the installed app do not need this repo: open **Plugins →
+  Build → Load a plugin folder** to validate, snapshot, watch, and
   reload a standalone plugin folder.
 - For plugin work, `pnpm dev:desktop:plugins` points the local loader at both
   `plugins/official` and `plugins/dev` (via `OPENPETS_DEV_PLUGIN_ROOTS`) so

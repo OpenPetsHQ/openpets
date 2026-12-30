@@ -1,5 +1,6 @@
 import React from "react";
 import {
+  IconBug,
   IconChevronRight,
   IconDeviceFloppy,
   IconExternalLink,
@@ -86,6 +87,7 @@ export function PluginDetailTabs({
   onOpenExternal,
   onStopLocalOverride,
   onUninstall,
+  onReport,
   onMessage,
   onError,
 }: {
@@ -129,6 +131,7 @@ export function PluginDetailTabs({
   readonly onOpenExternal: (pluginId?: string) => void;
   readonly onStopLocalOverride: () => void;
   readonly onUninstall: () => void;
+  readonly onReport: () => void;
   readonly onMessage: (message: string) => void;
   readonly onError: (message: string) => void;
 }): React.ReactElement | null {
@@ -395,6 +398,12 @@ export function PluginDetailTabs({
             onClick={() => void onUpdate(installedPlugin)}
           >
             {t("cc.plugins.detail.checkUpdate")}
+          </Button>
+        )}
+
+        {installedPlugin.source === "catalog" && (
+          <Button variant="secondary" size="compact" icon={<IconBug />} disabled={isBusy} onClick={onReport}>
+            {t("cc.plugins.action.report")}
           </Button>
         )}
 

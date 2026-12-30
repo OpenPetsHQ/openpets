@@ -35,9 +35,15 @@ const categoryOptions: readonly {
   { id: "bug", labelKey: "cc.feedback.compose.type.bug", icon: <IconBug size={16} /> },
 ];
 
+export interface FeedbackDraft {
+  readonly title: string;
+  readonly body: string;
+}
+
 export function FeedbackSubmitDialog({
   isOpen,
   initialCategory,
+  draft,
   savedDisplayName,
   diagnosticsPreview,
   onClose,
@@ -48,6 +54,7 @@ export function FeedbackSubmitDialog({
 }: {
   readonly isOpen: boolean;
   readonly initialCategory: FeedbackCategory;
+  readonly draft: FeedbackDraft | null;
   readonly savedDisplayName: string;
   readonly diagnosticsPreview: FeedbackDiagnostics | null;
   readonly onClose: () => void;
@@ -76,15 +83,15 @@ export function FeedbackSubmitDialog({
   useEffect(() => {
     if (!isOpen) return;
     setCategory(initialCategory);
-    setTitle("");
-    setBody("");
+    setTitle(draft?.title ?? "");
+    setBody(draft?.body ?? "");
     setAuthorName(savedDisplayNameRef.current);
     setAuthorNameDirty(false);
     setIncludeDiagnostics(true);
     setIsPrivate(false);
     setSimilar([]);
     setError(null);
-  }, [isOpen, initialCategory]);
+  }, [isOpen, initialCategory, draft]);
 
   useEffect(() => {
     if (!isOpen || authorNameDirty || !savedDisplayName) return;

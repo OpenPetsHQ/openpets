@@ -96,7 +96,7 @@ export function buildProvisioningSkill(cli: AiSetupCliInfo): string {
     "- **Plugins & Marketplace:** `plugin search`, `plugin inspect <id>` (read `configSchema` & `effectiveConfig` before editing), `plugin install <id>`, `plugin enable|disable <id>`, `plugin config <id> --set key=val` (merges by default), `plugin presenter <id> <petId|primary>`, `plugin run <id> <command>`.",
     "- **Unified Settings & Quiet Hours:** `settings get --json`, `settings set --json '{...}'` (covers scale, motion speed, physics, bubbles, shortcuts, theme, locale, quietHours, and plugin audio/voice/mic gates).",
     "- **Assistant Providers:** `provider list --json`, `provider save ...` (prefer `--api-key-env ENV_VAR`), `provider select --role text|stt|tts <id>`, `provider test <id>`.",
-    "- **Custom Plugins / Automations:** `plugin new <name>`, `plugin validate <dir>`, `plugin test <dir>`, `plugin dev <dir>`, `plugin reload <id>`, `plugin logs <id>`.",
+    "- **Custom Plugins / Automations:** `plugin new <name>`, `plugin copy <id>` (editable copy of an installed plugin; `--name` makes it a separate one), `plugin validate <dir>`, `plugin test <dir>`, `plugin load <dir>` (returns once it runs; OpenPets then reloads on every save), `plugin reload <id>`, `plugin logs <id>`.",
     "- **Diagnostics:** `diagnostics --json`, `doctor --json`.",
     "",
     "## Safety & Verification",

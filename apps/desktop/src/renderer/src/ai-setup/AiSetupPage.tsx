@@ -2,8 +2,6 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   IconAlertCircle,
   IconCheck,
-  IconChevronDown,
-  IconChevronUp,
   IconCopy,
   IconFileText,
   IconPaw,
@@ -20,8 +18,8 @@ import type { AiSetupSnapshot } from "../../../integrations/agent-provisioning-s
 import { Button } from "../components/ui/Button.js";
 import { PawTrail } from "../components/ui/Loading.js";
 import { useI18n } from "../i18n";
-import { IntegrationIcon } from "../integrations/IntegrationIcon.js";
 import { PageHeader, PageNotice, SettingsGroup } from "../shell/page-kit.js";
+import { AgentPromptPreview, CompatibleAgents } from "./AgentPrompt.js";
 import "./ai-setup-page.css";
 
 export type AiSetupPageApi = Pick<
@@ -32,19 +30,6 @@ export type AiSetupPageApi = Pick<
   | "clearAiSetupActivity"
   | "onAiSetupActivity"
 >;
-
-type AgentBadge =
-  | { readonly id: string; readonly label: string; readonly integrationId: string }
-  | { readonly id: string; readonly label: string; readonly logoSrc: string };
-
-const compatibleAgents: readonly AgentBadge[] = [
-  { id: "claude", label: "Claude Code", integrationId: "claude" },
-  { id: "codex", label: "Codex", logoSrc: "provider-logos/openai.svg" },
-  { id: "opencode", label: "OpenCode", integrationId: "opencode" },
-  { id: "devin", label: "Devin", integrationId: "devin" },
-  { id: "zed", label: "Zed", integrationId: "zed" },
-  { id: "pi", label: "Pi", integrationId: "pi" },
-];
 
 type CopyKind = "prompt" | "skill";
 type CopyState = {
@@ -69,7 +54,6 @@ export function AiSetupPanel({ api }: { readonly api: AiSetupPageApi }) {
   const [snapshot, setSnapshot] = useState<AiSetupSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [promptExpanded, setPromptExpanded] = useState(false);
   const [copyingKind, setCopyingKind] = useState<CopyKind | null>(null);
   const [clipboardFailed, setClipboardFailed] = useState(false);
   const [copyState, setCopyState] = useState<CopyState>({ kind: null, outcome: null, statusMessage: "" });
@@ -241,27 +225,7 @@ export function AiSetupPanel({ api }: { readonly api: AiSetupPageApi }) {
           {loading && !snapshot ? (
             <PawTrail label={t("cc.aiSetup.cliChecking")} />
           ) : promptText ? (
-            <div className={`ai-setup-prompt-wrap ${promptExpanded ? "is-expanded" : ""}`}>
-              <pre className="ai-setup-prompt-code"><code>{promptText}</code></pre>
-              <button
-                type="button"
-                className="cc-link-button ai-setup-expand-btn"
-                aria-expanded={promptExpanded}
-                onClick={() => setPromptExpanded((expanded) => !expanded)}
-              >
-                {promptExpanded ? (
-                  <>
-                    <IconChevronUp size={14} aria-hidden="true" />
-                    <span>{t("cc.aiSetup.collapsePrompt")}</span>
-                  </>
-                ) : (
-                  <>
-                    <IconChevronDown size={14} aria-hidden="true" />
-                    <span>{t("cc.aiSetup.expandPrompt")}</span>
-                  </>
-                )}
-              </button>
-            </div>
+            <AgentPromptPreview prompt={promptText} />
           ) : (
             <div className="ai-setup-prompt-unavailable">
               <span>{t("cc.aiSetup.promptUnavailable")}</span>
@@ -307,22 +271,7 @@ export function AiSetupPanel({ api }: { readonly api: AiSetupPageApi }) {
             </div>
           </div>
 
-          <div className="ai-setup-agents-strip" aria-label={t("cc.aiSetup.worksWithLabel")}>
-            <span className="ai-setup-agents-label">{t("cc.aiSetup.worksWithLabel")}:</span>
-            {compatibleAgents.map((agent) => (
-              <span key={agent.id} className="ai-setup-agent-item">
-                <span className="ai-setup-agent-icon" aria-hidden="true">
-                  {"integrationId" in agent ? (
-                    <IntegrationIcon id={agent.integrationId} />
-                  ) : (
-                    <img src={agent.logoSrc} alt="" draggable="false" />
-                  )}
-                </span>
-                <span>{agent.label}</span>
-              </span>
-            ))}
-            <span className="ai-setup-agent-more">{t("cc.aiSetup.worksWithMore")}</span>
-          </div>
+          <CompatibleAgents />
         </div>
       </SettingsGroup>
 
