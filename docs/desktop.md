@@ -732,7 +732,8 @@ owning or destroying those companions.
 The built-in Motion Hoodie Cat is installed from `assets/built-in-pet/` by
 `built-in-pet-installation.ts` after installation recovery and before carriers
 start, whenever the installed copy is missing or its manifest differs from the
-bundle. The existing installation transaction owns its files. New profiles show
+bundle. A cat the user removed gets its files renewed too, but is not added back.
+The existing installation transaction owns its files. New profiles show
 it as the primary pet. On import, v4's Classic built-in id `builtin` is migrated
 in app-state to the Motion built-in: the companion keeps its id, name,
 personality and position.

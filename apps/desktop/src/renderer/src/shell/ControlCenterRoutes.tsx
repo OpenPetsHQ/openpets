@@ -172,6 +172,7 @@ export function ControlCenterRoutes(options: {
           onRequestedTabOpened={router.clearPetTabLink}
           onBack={router.closeDetail}
           onInstall={() => void pets.handleInstallGalleryPet(selected.id)}
+          canRemove={pets.canRemoveSelected}
           onRemove={() => void pets.act(t("pets.busy.removing"), async () => {
             await api.removePet(selected.id);
             router.closeDetail();

@@ -35,6 +35,7 @@ import {
   buildGalleryPets,
   buildMakerPets,
   buildMyPetsList,
+  canRemovePet,
   collectRemotePagesToHydrate,
   withPetOutfit,
   type CatalogState,
@@ -439,6 +440,7 @@ export function usePetsCatalogStore(options: {
     [companions],
   );
   const selectedCompanion = selected?.installed ? companionForPet(selected.id) : null;
+  const canRemoveSelected = Boolean(selected?.installed && canRemovePet(selected, state?.pets.installed ?? []));
 
   useEffect(() => {
     if (!selected) return;
@@ -878,6 +880,7 @@ export function usePetsCatalogStore(options: {
     myPets,
     selected,
     selectedCompanion,
+    canRemoveSelected,
     defaultId,
     act,
     handleInstallGalleryPet,

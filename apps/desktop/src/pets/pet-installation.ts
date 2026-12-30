@@ -4,7 +4,7 @@ import { basename, join, resolve } from "node:path";
 
 import { assertPetPackageFiles } from "install-pet/spritesheet";
 import { getAppStateSnapshot } from "../state/state-store.js";
-import { installPetState, removePetState, upsertPetState } from "../state/installed-pets-state.js";
+import { installPetState, removePetState, restoreBuiltInPetState, upsertPetState } from "../state/installed-pets-state.js";
 import { setDefaultPet } from "../state/preferences-state.js";
 import type { OpenPetsStateV1, StudioPetSource } from "../state/app-state-types.js";
 import { fetchBoundedResponse } from "../shared/bounded-http.js";
@@ -80,6 +80,11 @@ export async function installPet(petId: string): Promise<OpenPetsStateV1> {
     await assertNoUnresolvedPetInstallTransaction(petsRoot, petId);
     if (getAppStateSnapshot().pets.installed.some((pet) => pet.id === petId)) {
       throw new Error(`Pet is already installed: ${petId}`);
+    }
+    if (petId === builtInPet.id) {
+      const state = restoreBuiltInPetState();
+      notifyPetInstallationChanged(petId, false, "install");
+      return state;
     }
 
     // The lock intentionally covers catalog lookup and download: an install
@@ -349,12 +354,15 @@ export async function installPetFromZipUrlWithResult(
  * else's must never replace that one; the user's own copy may, when they ask.
  */
 function assertStudioPetIdAvailable(petId: string, replacesOfficialPet: boolean): void {
+  if (petId === builtInPet.id) {
+    throw new Error(`This pet uses the id of ${builtInPet.displayName}, which comes with OpenPets.`);
+  }
   const existing = getAppStateSnapshot().pets.installed.find((pet) => pet.id === petId);
   const isOfficial = existing?.source !== undefined && "zip" in existing.source;
-  if (isOfficial && replacesOfficialPet && !existing?.builtIn) {
+  if (isOfficial && replacesOfficialPet) {
     return;
   }
-  if (existing?.builtIn || (existing?.source && existing.source.kind !== "studio")) {
+  if (existing?.source && existing.source.kind !== "studio") {
     throw new Error(`You already have another version of this pet (${existing.displayName}). Remove it first to add this one.`);
   }
 }
@@ -396,7 +404,14 @@ async function installPetFromZipBufferWithResult(
   }
 }
 
-export async function installPetFromFolderWithResult(folderPath: string, expectedId?: string): Promise<LocalPetInstallResult> {
+export async function installPetFromFolderWithResult(
+  folderPath: string,
+  expectedId?: string,
+  options: {
+    /** Renew the files of a pet that is not on the user's list, without adding it. */
+    readonly filesOnly?: boolean;
+  } = {},
+): Promise<LocalPetInstallResult> {
   const sourceDir = await realpath(resolve(folderPath));
   const sourceStats = await lstat(sourceDir);
   if (!sourceStats.isDirectory()) throw new Error("Pet folder must be a directory.");
@@ -417,7 +432,9 @@ export async function installPetFromFolderWithResult(folderPath: string, expecte
       petsRoot: canonicalPetsRoot,
       petId: metadata.id,
       candidateDir: candidate,
-      mutateState: () => upsertPetState({ id: metadata.id, displayName: metadata.displayName, description: metadata.description }),
+      mutateState: () => options.filesOnly
+        ? getAppStateSnapshot()
+        : upsertPetState({ id: metadata.id, displayName: metadata.displayName, description: metadata.description }),
     });
     notifyPetInstallationChanged(metadata.id);
     return { state, petId: metadata.id, displayName: metadata.displayName };
@@ -429,15 +446,14 @@ export async function installPetFromFolderWithResult(folderPath: string, expecte
 
 export async function removePet(petId: string): Promise<OpenPetsStateV1> {
   return withPetOperation(petId, async () => {
-    if (petId === builtInPet.id) {
-      throw new Error("Built-in pet cannot be removed.");
-    }
     assertSafePetId(petId);
     const petsRoot = getPetsRoot();
     await assertNoUnresolvedPetInstallTransaction(petsRoot, petId);
     const dir = await getCanonicalInstalledPetDir(petsRoot, petId);
     const state = removePetState(petId);
     notifyPetInstallationChanged(petId, true);
+    // The built-in pet's files stay: it is the fallback when no other pet works.
+    if (petId === builtInPet.id) return state;
     try {
       await rm(dir, { recursive: true, force: true });
     } catch (error) {

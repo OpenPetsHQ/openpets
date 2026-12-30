@@ -106,7 +106,7 @@ export function installTeamPetState(
 ): OpenPetsStateV1 {
   const state = getInitializedState();
   const existing = state.pets.installed.find((installedPet) => installedPet.id === pet.id);
-  if (existing && existing.source?.kind !== "team") {
+  if (pet.id === builtInPet.id || (existing && existing.source?.kind !== "team")) {
     throw new Error(`A personal pet already uses this id: ${pet.id}`);
   }
   return upsertPetState(pet);
@@ -126,10 +126,6 @@ export function removeTeamPetState(ownership: TeamPetOwnership): OpenPetsStateV1
 }
 
 export function removePetState(petId: string, allowTeam = false): OpenPetsStateV1 {
-  if (petId === builtInPet.id) {
-    throw new Error("Built-in pet cannot be removed.");
-  }
-
   const state = getInitializedState();
   const existing = state.pets.installed.find((pet) => pet.id === petId);
 
@@ -140,6 +136,10 @@ export function removePetState(petId: string, allowTeam = false): OpenPetsStateV
     throw new Error(
       "Team pets can only be removed by leaving the organization or by organization policy.",
     );
+  }
+  const hasOtherWorkingPet = state.pets.installed.some((pet) => pet.id !== petId && !pet.broken);
+  if (!allowTeam && !hasOtherWorkingPet) {
+    throw new Error("This is your only pet. Add another one first.");
   }
 
   const nextDefaultPetId = state.preferences.defaultPetId === petId ? builtInPet.id : state.preferences.defaultPetId;
@@ -162,6 +162,18 @@ export function removePetState(petId: string, allowTeam = false): OpenPetsStateV
   }, getInstalledAvailabilityChecked());
 
   commitState(nextState);
+  return getAppStateSnapshot();
+}
+
+/** Put the built-in pet back on the list. Its files never left, so this needs no download. */
+export function restoreBuiltInPetState(): OpenPetsStateV1 {
+  const state = getInitializedState();
+  commitState(normalizeState({
+    ...state,
+    pets: {
+      installed: [builtInPet, ...state.pets.installed],
+    },
+  }, getInstalledAvailabilityChecked()));
   return getAppStateSnapshot();
 }
 

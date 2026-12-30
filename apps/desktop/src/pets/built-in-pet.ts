@@ -1,14 +1,15 @@
 /**
  * The bundled Motion Hoodie Cat. It is installed from the app bundle into the
- * pets directory like any other pet, but it is protected: always present,
- * never removable, and the fallback whenever another pet is unavailable.
+ * pets directory like any other pet, and people can remove it and add it back.
+ * Removing takes it off the pet list only. Its files stay, because it is the
+ * fallback that returns by itself when no other pet works.
  */
 export const builtInPet = {
   id: "hoodie-cat-motion",
   displayName: "Hoodie Cat",
   description: "A hoodie-wearing cat ready to greet, roam and play fetch.",
   builtIn: true,
-  protected: true,
+  protected: false,
   installed: true,
 } as const;
 

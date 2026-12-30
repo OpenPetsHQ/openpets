@@ -84,7 +84,7 @@ function validateCommonState(value: unknown): { record: Record<string, unknown>;
 /** Validate a serialized V5 state structure before reading or writing disk state. */
 export function validatePersistedState(value: unknown): void {
   const { record, petIds } = validateCommonState(value);
-  if (record.version !== 5 || !(petIds.includes(builtInPet.id) || petIds.includes(legacyBuiltInPetId))) {
+  if (record.version !== 5 || petIds.length === 0) {
     throw new Error("Invalid V5 state version or inventory.");
   }
   const preferences = record.preferences as Record<string, unknown>;
@@ -151,7 +151,7 @@ function migrateLegacyBuiltInPet(record: Record<string, unknown>): Record<string
   delete migrated.starterPetInitialization;
 
   if (isRecord(record.pets) && Array.isArray(record.pets.installed)) {
-    const installed = record.pets.installed.filter((pet) => !(isRecord(pet) && pet.id === legacyBuiltInPetId));
+    const installed = record.pets.installed.map((pet) => isRecord(pet) && pet.id === legacyBuiltInPetId ? builtInPet : pet);
     migrated.pets = { ...record.pets, installed };
   }
 

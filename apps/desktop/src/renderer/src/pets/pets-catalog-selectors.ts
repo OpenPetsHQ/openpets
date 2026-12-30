@@ -116,7 +116,7 @@ export function buildAllPetsList(options: {
     countOwnHeart(stats, { delta: localHeartDeltas[petId] ?? 0, favorited: favoriteSet.has(petId) })
   );
 
-  const rows: PetEntry[] = (state?.pets.installed ?? []).map((p) => {
+  const ownedPetEntry = (p: InstalledPet): PetEntry => {
     const communityId = p.source?.kind === "studio" ? p.source.projectId : undefined;
     if (communityId) installedProjectIds.add(communityId);
     const sharedPet = communityId ? communityById.get(communityId) : undefined;
@@ -175,7 +175,13 @@ export function buildAllPetsList(options: {
       sourceKind: "installed" as const,
       installed: true,
     };
-  });
+  };
+
+  const rows: PetEntry[] = (state?.pets.installed ?? []).map(ownedPetEntry);
+  const removedBuiltIn = state?.pets.removedBuiltIn;
+  if (removedBuiltIn) {
+    rows.push({ ...ownedPetEntry(removedBuiltIn), sourceKind: "catalog", installed: false });
+  }
 
   for (const p of catalogMap.values()) {
     if (installed.has(p.id)) continue;
@@ -303,13 +309,23 @@ export function withPetOutfit(state: StateSnapshot | null, petId: string, outfit
   };
 }
 
+/** Every pet can go, except a team's and the last one that works. */
+export function canRemovePet(
+  pet: { readonly id: string; readonly protected?: boolean },
+  installedPets: readonly InstalledPet[],
+): boolean {
+  if (pet.protected) return false;
+  return installedPets.some((other) => other.id !== pet.id && !other.broken);
+}
+
 export function buildMyPetsList(options: {
   readonly state: StateSnapshot | null;
   readonly allPets: readonly PetEntry[];
   readonly companionForPet: (petId: string) => CompanionRecord | null;
 }): CompanionCardPet[] {
   const { state, allPets, companionForPet } = options;
-  return (state?.pets.installed ?? []).map((installed) => {
+  const installedPets = state?.pets.installed ?? [];
+  return installedPets.map((installed) => {
     const entry = allPets.find((pet) => pet.id === installed.id && pet.installed);
     const outfitId = installed.outfitId ?? defaultOutfitId;
     return {
@@ -325,7 +341,7 @@ export function buildMyPetsList(options: {
       previewWidth: entry?.previewWidth,
       previewHeight: entry?.previewHeight,
       broken: installed.broken,
-      canRemove: !installed.builtIn && !installed.protected,
+      canRemove: canRemovePet(installed, installedPets),
       companion: companionForPet(installed.id),
     };
   });

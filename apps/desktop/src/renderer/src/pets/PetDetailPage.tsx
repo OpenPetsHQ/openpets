@@ -75,6 +75,7 @@ export function PetDetailPage({
   onRequestedTabOpened,
   onBack,
   onInstall,
+  canRemove,
   onRemove,
   onMakePrimary,
   onToggleVisible,
@@ -104,6 +105,8 @@ export function PetDetailPage({
   readonly onRequestedTabOpened?: () => void;
   readonly onBack: () => void;
   readonly onInstall: () => void;
+  /** False for team pets and the only pet that works. */
+  readonly canRemove: boolean;
   readonly onRemove: () => void;
   readonly onMakePrimary: () => void;
   readonly onToggleVisible: () => void;
@@ -123,7 +126,6 @@ export function PetDetailPage({
 }) {
   const { t, locale } = useI18n();
   const usable = Boolean(pet.installed && !pet.broken);
-  const canRemove = Boolean(pet.installed && !pet.builtIn && !pet.protected);
   const isMotion = pet.format === "motion";
   const petLocked = Boolean(isMotion && !pet.installed && pet.unlockState && !pet.unlockState.unlocked);
   const provenanceLine = isMotion

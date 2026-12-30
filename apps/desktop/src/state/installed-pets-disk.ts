@@ -147,7 +147,7 @@ export function normalizeInstalledPet(value: unknown): InstalledPetState | null 
     displayName,
     description: typeof value.description === "string" ? value.description : undefined,
     builtIn: value.id === builtInPet.id ? true : value.builtIn === true,
-    protected: value.id === builtInPet.id ? true : value.protected === true,
+    protected: value.id !== builtInPet.id && value.protected === true,
     installed: true,
     source,
     broken: typeof value.broken === "boolean" ? value.broken : undefined,
@@ -155,7 +155,11 @@ export function normalizeInstalledPet(value: unknown): InstalledPetState | null 
   };
 }
 
-/** Normalize the installed-pets list and report whether any corrupt records were dropped. */
+/**
+ * Normalize the installed-pets list and report whether any corrupt records were dropped.
+ * A V5 list without the built-in pet means the user removed it. It comes back when the list
+ * is older or damaged, and when no other pet works.
+ */
 export function normalizeInstalledPets(
   value: Record<string, unknown>,
   recoveryUserDataPath?: string,
@@ -167,12 +171,14 @@ export function normalizeInstalledPets(
   const teamOwnership = recoveryUserDataPath ? loadTeamPetOwnershipMap(recoveryUserDataPath) : undefined;
   const seen = new Set<string>([builtInPet.id]);
   const normalized: InstalledPetState[] = [];
+  let hasBuiltInPet = value.version !== 5;
   for (const raw of installed) {
     const pet = normalizeInstalledPet(raw);
     if (!pet) {
       droppedInvalid = true;
       continue;
     }
+    if (pet.id === builtInPet.id) hasBuiltInPet = true;
     if (seen.has(pet.id)) continue;
     seen.add(pet.id);
     if (!pet.source && teamOwnership && recoveryUserDataPath) {
@@ -190,7 +196,9 @@ export function normalizeInstalledPets(
   // their UUIDs, personalities, and chat archives survive (never run during normal uninstall).
   if (recoveryUserDataPath && teamOwnership && value.version === 5 && isRecord(value.companions) && Array.isArray(value.companions.companions)) {
     for (const entry of value.companions.companions) {
-      if (!isRecord(entry) || typeof entry.petId !== "string" || seen.has(entry.petId)) continue;
+      if (!isRecord(entry) || typeof entry.petId !== "string") continue;
+      if (entry.petId === builtInPet.id) hasBuiltInPet = true;
+      if (seen.has(entry.petId)) continue;
       if (typeof entry.id !== "string" || !uuidV4Pattern.test(entry.id)) continue;
       try {
         assertSafePetId(entry.petId);
@@ -215,7 +223,9 @@ export function normalizeInstalledPets(
     }
   }
 
-  return { pets: [builtInPet, ...normalized], droppedInvalid };
+  const hasOtherWorkingPet = normalized.some((pet) => !pet.broken);
+  const keepsBuiltInPet = hasBuiltInPet || droppedInvalid || !hasOtherWorkingPet;
+  return { pets: keepsBuiltInPet ? [builtInPet, ...normalized] : normalized, droppedInvalid };
 }
 
 /** Identify pet IDs currently blocked by unresolved install transactions on disk. */

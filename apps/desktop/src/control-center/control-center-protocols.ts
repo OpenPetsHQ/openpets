@@ -1,6 +1,7 @@
 import { protocol } from "electron";
 import { isSafeOutfitId } from "@open-pets/pet-format/wardrobe";
 
+import { builtInPet } from "../pets/built-in-pet.js";
 import { readCodexPetSpritesheet } from "../pets/codex-pets.js";
 import { customScenesDirectory, readCustomScene } from "../pets/custom-scenes.js";
 import { readInstalledMotionClip, readInstalledPetPackage, readInstalledPetPreview } from "../pets/installed-pet-layout.js";
@@ -17,8 +18,9 @@ import { getAppStateSnapshot, getV5DomainRootPath } from "../state/state-store.j
 function installedPetSource(petId: string): "personal" | "team" {
   assertSafePetId(petId);
   const pet = getAppStateSnapshot().pets.installed.find((candidate) => candidate.id === petId && !candidate.broken);
-  if (!pet) throw new Error("This pet is unavailable.");
-  return pet.source?.kind === "team" ? "team" : "personal";
+  // The built-in pet keeps its files when removed, so Get pets can still show it.
+  if (!pet && petId !== builtInPet.id) throw new Error("This pet is unavailable.");
+  return pet?.source?.kind === "team" ? "team" : "personal";
 }
 
 export async function getPetAnimations(petId: string, outfitId: string): Promise<PetAnimationCatalog> {
@@ -107,10 +109,7 @@ export function installInternalUiProtocol(): void {
       // `/{petId}` serves the base atlas; `/{petId}/{outfitId}` one wardrobe outfit.
       const [petId = "", outfitId, ...rest] = url.pathname.replace(/^\//, "").split("/").map((part) => decodeURIComponent(part));
       if (rest.length > 0 || (outfitId !== undefined && !isSafeOutfitId(outfitId))) return new Response(null, { status: 404 });
-      assertSafePetId(petId);
-      const pet = getAppStateSnapshot().pets.installed.find((candidate) => candidate.id === petId && !candidate.broken);
-      if (!pet) return new Response(null, { status: 404 });
-      const spritesheet = await readInstalledPetPreview(petId, pet.source?.kind === "team" ? "team" : "personal", outfitId);
+      const spritesheet = await readInstalledPetPreview(petId, installedPetSource(petId), outfitId);
       return new Response(spritesheet.bytes, {
         headers: {
           "Content-Type": spritesheet.mimeType,

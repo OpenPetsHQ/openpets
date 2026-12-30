@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { register } from "node:module";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
@@ -41,6 +41,7 @@ const state = {
   ...(await import("../../src/state/installed-pets-state.js")),
 };
 const builtIn = await import("../../src/pets/built-in-pet-installation.js");
+const { installPet, removePet } = await import("../../src/pets/pet-installation.js");
 const { builtInPet } = await import("../../src/pets/built-in-pet.js");
 const { recoverPetInstallTransactions } = await import("../../src/pets/pet-install-transaction.js");
 const { validateDesktopPetPackageAssets } = await import("../../src/pets/pet-atlas-validation.js");
@@ -177,7 +178,52 @@ try {
     state.releaseStartupInstallLock();
     await startup();
     assert.deepEqual(readFileSync(ball), expectedBall);
-    assert.throws(() => state.removePetState(builtInPet.id));
+  });
+
+  const dog = { id: "dog", displayName: "Dog" };
+  const installedIds = (): string[] => state.getAppStateSnapshot().pets.installed.map((pet) => pet.id);
+  const restart = async (): Promise<void> => {
+    state.releaseStartupInstallLock();
+    await startup();
+  };
+  const addDog = (root: string): void => {
+    cpSync(syntheticApp.bundleDirectory, join(root, "pets", dog.id), { recursive: true });
+    const manifestPath = join(root, "pets", dog.id, "pet.json");
+    const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as Record<string, unknown>;
+    writeFileSync(manifestPath, JSON.stringify({ ...manifest, id: dog.id, displayName: dog.displayName }));
+    state.upsertPetState(dog);
+  };
+
+  // A removed built-in pet stays away over restarts and artwork updates, until the user adds it back.
+  await profile(async (root) => {
+    await startup();
+    await assert.rejects(() => removePet(builtInPet.id), /only pet/);
+    addDog(root);
+    await removePet(builtInPet.id);
+    assert.deepEqual(installedIds(), [dog.id]);
+    assert.equal(state.getAppStateSnapshot().preferences.defaultPetId, dog.id);
+
+    const ball = join(root, "pets", builtInPet.id, "ball.webp");
+    rmSync(ball);
+    await restart();
+    assert.deepEqual(installedIds(), [dog.id]);
+    assert.ok(existsSync(ball), "its files are kept ready");
+    assert.throws(() => state.removePetState(dog.id), /only pet/);
+
+    await installPet(builtInPet.id);
+    await restart();
+    assert.deepEqual(installedIds(), [builtInPet.id, dog.id]);
+    assert.equal(state.getAppStateSnapshot().preferences.defaultPetId, dog.id);
+  });
+
+  // When the last other pet breaks, the built-in pet returns so there is always one that works.
+  await profile(async (root) => {
+    await startup();
+    addDog(root);
+    await removePet(builtInPet.id);
+    state.markPetBroken(dog.id, "Artwork is missing.");
+    assert.ok(installedIds().includes(builtInPet.id));
+    assert.equal(state.getAppStateSnapshot().preferences.defaultPetId, builtInPet.id);
   });
 
   // A v4 user's Classic built-in becomes the Motion built-in and keeps its name and primary role.

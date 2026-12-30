@@ -1,6 +1,6 @@
 import { isClaudePermissionRequestAllowEligible, type ClaudePermissionQuestion, type ClaudePermissionRequest } from "@open-pets/client";
 import { allowedReactions, type OpenPetsReaction } from "@open-pets/pet-format/reactions";
-import { builtInPet, legacyBuiltInPetId } from "../pets/built-in-pet.js";
+import { legacyBuiltInPetId } from "../pets/built-in-pet.js";
 export { allowedReactions, type OpenPetsReaction } from "@open-pets/pet-format/reactions";
 import { randomUUID } from "node:crypto";
 import { extname, isAbsolute } from "node:path";
@@ -164,7 +164,7 @@ export function parseIpcRequest(raw: string, expectedToken: string): OpenPetsIpc
 }
 
 export function validateInstallPetId(value: unknown): string {
-  if (typeof value !== "string" || !/^[a-z0-9][a-z0-9_-]{0,63}$/.test(value) || value === legacyBuiltInPetId || value === builtInPet.id) {
+  if (typeof value !== "string" || !/^[a-z0-9][a-z0-9_-]{0,63}$/.test(value) || value === legacyBuiltInPetId) {
     throw new IpcProtocolError("invalid_params", "Invalid pet id.");
   }
   return value;

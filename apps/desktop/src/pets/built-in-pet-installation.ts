@@ -6,6 +6,7 @@ import { enumerateMotionBallAssets, motionMaxClipBytes } from "@open-pets/pet-fo
 import { readBoundedRegularFile } from "@open-pets/pet-format/node/files";
 import { builtInPet, builtInPetAssetDirectory } from "./built-in-pet.js";
 import { debug } from "../shared/logger.js";
+import { getAppStateSnapshot } from "../state/state-store.js";
 import { getInstalledPetDir } from "./pet-paths.js";
 import { installPetFromFolderWithResult } from "./pet-installation.js";
 
@@ -13,7 +14,8 @@ let installation: Promise<void> | undefined;
 
 /**
  * Install the bundled Motion Hoodie Cat into the pets directory when it is
- * missing or differs from the bundle. Call after install recovery and before
+ * missing or differs from the bundle. This also renews the files of a cat the
+ * user removed, without adding it back. Call after install recovery and before
  * carriers start. Compare encoded bytes without decoding intact artwork.
  */
 export function ensureBuiltInPetInstalled(): Promise<void> {
@@ -33,7 +35,8 @@ export function ensureBuiltInPetInstalled(): Promise<void> {
     const installed = getInstalledPetDir(builtInPet.id);
     if (await matchesBuiltInPackage(installed, source, expected, assets)) return;
     debug("pet.install", "installing bundled built-in pet", { petId: builtInPet.id, reason: "missing, changed, or damaged files" });
-    const result = await installPetFromFolderWithResult(source, builtInPet.id);
+    const isRemoved = !getAppStateSnapshot().pets.installed.some((pet) => pet.id === builtInPet.id);
+    const result = await installPetFromFolderWithResult(source, builtInPet.id, { filesOnly: isRemoved });
     if (result.petId !== builtInPet.id) throw new Error("Bundled built-in pet id does not match.");
   })().finally(() => {
     installation = undefined;

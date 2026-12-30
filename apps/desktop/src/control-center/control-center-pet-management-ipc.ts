@@ -3,6 +3,7 @@ import type {
   ControlCenterCatalogSearchState,
   ControlCenterCatalogState,
   ControlCenterCatalogUiPet,
+  ControlCenterInstalledPet,
   ControlCenterIpcSenderEvent,
   ControlCenterMotionUnlocksSnapshot,
   ControlCenterPetRatingResult,
@@ -11,6 +12,7 @@ import type {
   ControlCenterSettingsStateSnapshot,
   TypedControlCenterRegisterHandle,
 } from "../ipc/control-center-ipc-contract.js";
+import { builtInPet } from "../pets/built-in-pet.js";
 import { parsePetInsightsTarget, type PetInsightsTarget } from "../pets/pet-insights-snapshot.js";
 import type { getAppStateSnapshot } from "../state/state-store.js";
 import type { OpenPetsStateV1 } from "../state/app-state-types.js";
@@ -425,7 +427,7 @@ async function getPetsStateSnapshot({
 >): Promise<ControlCenterPetsStateSnapshot> {
   const state = getAppStateSnapshot();
   const cachedMeta = state.preferences.installedPetCatalogMeta;
-  const installed = await Promise.all(state.pets.installed.map(async (pet) => {
+  const describePet = async (pet: InstalledPet): Promise<ControlCenterInstalledPet> => {
     const isCatalogBacked = pet.builtIn
       || (pet.source && (pet.source.kind === undefined || pet.source.kind === "catalog"));
     const meta = isCatalogBacked ? cachedMeta?.[pet.id] : undefined;
@@ -449,14 +451,19 @@ async function getPetsStateSnapshot({
         ...rarityFields,
       };
     }
-  }));
+  };
+  const installed = await Promise.all(state.pets.installed.map(describePet));
+  const hasBuiltInPet = installed.some((pet) => pet.builtIn);
   return {
     preferences: {
       defaultPetId: state.preferences.defaultPetId,
       favoritePetIds: state.preferences.favoritePetIds ?? [],
       petRatings: state.preferences.petRatings ?? {},
     },
-    pets: { installed },
+    pets: {
+      installed,
+      ...(hasBuiltInPet ? {} : { removedBuiltIn: await describePet(builtInPet) }),
+    },
   };
 }
 

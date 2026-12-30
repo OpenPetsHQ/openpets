@@ -220,6 +220,8 @@ export type ControlCenterPetsStateSnapshot = {
   };
   readonly pets: {
     readonly installed: readonly ControlCenterInstalledPet[];
+    /** The pet that comes with the app, while the user has removed it; Get pets offers it again. */
+    readonly removedBuiltIn?: ControlCenterInstalledPet;
   };
 };
 

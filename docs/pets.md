@@ -102,9 +102,11 @@ There are three sources a pet can come from at runtime:
    bundled in `apps/desktop/assets/built-in-pet/`. `built-in-pet-installation.ts`
    installs it into `userData/pets/` at startup whenever it is missing or differs
    from the bundle, including missing or damaged clips, balls, and the thumbnail.
-   It renders through the normal installed Motion path. It is
-   protected (never removed) and is the fallback when any other pet is
-   unavailable, even offline. It includes the Blue Hoodie and Amber Raincoat
+   It renders through the normal installed Motion path. It can be removed like any
+   other pet while another working pet is installed; Get pets then offers it again.
+   Removing takes it off the list (a V5 pet list without it means "removed") but
+   keeps its files, so adding it back works offline and it returns by itself when
+   no other pet works. It includes the Blue Hoodie and Amber Raincoat
    outfits, both with full companion states (`listening`, `processing`,
    `focusing`, `speaking`, `resting`), core and care actions (`greet`,
    `acknowledge`, `celebrate`, `error`, `eat`, `petted`), a `held` drag loop, fetch
@@ -276,7 +278,8 @@ organization/item/artifact/release references ensure reconciliation removes only
 matching Team records. Rejected staged or activated Team installs roll back to
 the last approved Team state, while personal catalog and Codex pets remain
 isolated and are never overwritten or removed on ID collision. Removing the Team
-default falls back to the built-in pet.
+default falls back to another working pet, one already on the desktop first, or to
+the built-in pet when there is none.
 
 ## Companions, agent, and LAN pets
 
@@ -649,7 +652,8 @@ entries, only stored/deflate compression, valid Unix modes, required files
 (`pet.json` + its selected `spritesheet.webp` or `spritesheet.svg`, plus
 `outfits/{id}.webp|svg` atlases only when the manifest declares a wardrobe — see [Wardrobe](/wardrobe)), and atomic extraction with private
 permissions. The pet `id` must match `^[a-z0-9][a-z0-9_-]{0,63}$` and cannot be
-`builtin` (the v4 built-in id, still reserved) or the built-in `hoodie-cat-motion`.
+`builtin` (the v4 built-in id, still reserved). Installing `hoodie-cat-motion` puts the built-in pet
+back on the list without a download.
 
 ## Codex pets (local authoring)
 

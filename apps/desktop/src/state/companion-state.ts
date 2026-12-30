@@ -144,10 +144,14 @@ export function normalizeCompanions(
     });
   }
   if (companions.length === 0) throw new Error("At least one installed pet is required.");
+  const isBroken = (companion: CompanionRecord): boolean => Boolean(pets.find((pet) => pet.id === companion.petId)?.broken);
   const requestedPrimary = typeof saved?.primaryCompanionId === "string"
-    ? companions.find((item) => item.id === saved.primaryCompanionId && !pets.find((pet) => pet.id === item.petId)?.broken)
-    : companions.find((item) => item.petId === legacy.defaultPetId && !pets.find((pet) => pet.id === item.petId)?.broken);
-  const primary = requestedPrimary ?? companions.find((item) => !pets.find((pet) => pet.id === item.petId)?.broken);
+    ? companions.find((item) => item.id === saved.primaryCompanionId && !isBroken(item))
+    : companions.find((item) => item.petId === legacy.defaultPetId && !isBroken(item));
+  // When the primary pet is gone, a pet already on the desktop takes over before a hidden one.
+  const primary = requestedPrimary
+    ?? companions.find((item) => item.visible && !isBroken(item))
+    ?? companions.find((item) => !isBroken(item));
   if (!primary) throw new Error("No usable companion is installed.");
   const pluginPresenters: Record<string, string> = {};
   if (saved && isRecord(saved.pluginPresenters)) {
