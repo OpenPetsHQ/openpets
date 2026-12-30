@@ -90,7 +90,15 @@ export type PetWindowShapeState = {
   hasReviewableBubble?: boolean;
 };
 
+/** Tells the pet document which way the pet is walking. */
+export interface PetMotionPublisher {
+  /** A stroll announces its walk up front; `passes` is how many whole strides Motion artwork takes. */
+  beginStroll(direction: "left" | "right", passes?: number): void;
+  endStroll(): void;
+}
+
 export interface PetWindowRecord {
+  motionPublisher?: PetMotionPublisher;
   renderCache?: string;
   loadChain?: Promise<void>;
   documentStorage?: ReturnType<typeof createPetWindowDocumentStorage>;

@@ -15,6 +15,7 @@ import {
   setDefaultPetChatVoiceBridge,
 } from "../pets/default-pet-chat.js";
 import { setMotionWindowHooks } from "../pets/pet-motion-engine.js";
+import { beginPetStroll } from "../pets/pet-stroll.js";
 import { setRoamingPhysicsPreferencesPort } from "../pets/pet-roaming-controller.js";
 import { setSessionOverlayAudioPolicy } from "../pets/pet-session-overlay.js";
 import { isPetWindowThrown } from "../pets/pet-throw.js";
@@ -74,6 +75,7 @@ export function registerDesktopHostPorts(): () => void {
       isDragging: isPetWindowDragging,
       isThrown: isPetWindowThrown,
       screen,
+      beginStroll: beginPetStroll,
     }),
     setRoamingPhysicsPreferencesPort({
       getGravityEnabled: getPetGravityEnabled,

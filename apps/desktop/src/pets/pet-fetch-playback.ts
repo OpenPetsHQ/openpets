@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { BrowserWindow } from "electron";
 import { getMotionOutfitBindings } from "@open-pets/pet-format/motion";
+import { readPetWalkTiming, type PetWalkTiming } from "./pet-walk.js";
 import {
   cancelPetFetchBodyStage,
   getPetFetchBody,
@@ -10,14 +11,17 @@ import {
   startPetFetchBodyStage,
 } from "./pet-window.js";
 
-export type FetchStage = "chaseLeft" | "chaseRight" | "pickup" | "carryLeft" | "carryRight" | "release";
+export type FetchWalkStage = "chaseLeft" | "chaseRight" | "carryLeft" | "carryRight";
+export type FetchStage = FetchWalkStage | "pickup" | "release";
 export interface FetchPlayback {
   readonly revision: string;
   readonly ballUrl: string;
   readonly ballSize: { readonly width: number; readonly height: number };
   readonly pickupOffset: { readonly x: number; readonly y: number };
   readonly releaseOffset: { readonly x: number; readonly y: number };
-  start(stage: FetchStage): Promise<{ finished: Promise<"completed" | "cancelled" | "failed">; cancel(): void }>;
+  walkTiming(stage: FetchWalkStage, motionSpeed: number): PetWalkTiming;
+  /** A walk plays its intro, `passes` whole loops, then its outro. */
+  start(stage: FetchStage, passes?: number): Promise<{ finished: Promise<"completed" | "cancelled" | "failed">; cancel(): void }>;
   dispose(): void;
 }
 
@@ -51,6 +55,7 @@ export async function createPetFetchPlayback(window: BrowserWindow, onInvalidate
   let disposed = false;
   let invalidated = false;
   let current: { cancel(): void } | null = null;
+  let lastStageId: string | null = null;
   const preparation = new AbortController();
   const releaseBlocking = acquirePetFetchBlocking(window);
   const invalidate = () => {
@@ -76,6 +81,8 @@ export async function createPetFetchPlayback(window: BrowserWindow, onInvalidate
     preparation.abort();
     current?.cancel();
     current = null;
+    // Between stages the pet holds its last pose; a finished game must let go of it.
+    if (lastStageId) cancelPetFetchBodyStage(window, lastStageId);
     unobserve();
     window.off("hide", invalidate);
     window.off("closed", invalidate);
@@ -96,10 +103,20 @@ export async function createPetFetchPlayback(window: BrowserWindow, onInvalidate
       revision: appearance.presentationId,
       ballUrl,
       ...geometry,
-      start(stage) {
+      walkTiming(stage, motionSpeed) {
+        const walksLeft = stage.endsWith("Left") !== rect.flipped;
+        const bindings = getMotionOutfitBindings(appearance.assets.metadata, appearance.outfitId);
+        const isChase = stage === "chaseLeft" || stage === "chaseRight";
+        const animationId = isChase
+          ? (walksLeft ? bindings.movement.left : bindings.movement.right)
+          : (walksLeft ? fetch.carryLeft : fetch.carryRight);
+        return readPetWalkTiming(appearance, animationId, motionSpeed);
+      },
+      start(stage, passes) {
         if (disposed) return Promise.reject(new Error("Fetch playback is disposed."));
         current?.cancel();
         const id = randomUUID();
+        lastStageId = id;
         let started = false;
         let settled = false;
         let timer: NodeJS.Timeout | undefined;
@@ -127,15 +144,11 @@ export async function createPetFetchPlayback(window: BrowserWindow, onInvalidate
             cancelPetFetchBodyStage(window, id);
           }, 30_000);
           try {
-            startPetFetchBodyStage(window, id, stage, appearance.presentationId, (outcome) => {
+            startPetFetchBodyStage(window, { id, stage, passes }, appearance.presentationId, (outcome) => {
               if (settled) return;
               if (outcome === "started") {
                 if (started) return;
                 started = true;
-                if (stage !== "pickup" && stage !== "release" && timer) {
-                  clearTimeout(timer);
-                  timer = undefined;
-                }
                 resolve({ finished, cancel: operation.cancel });
               } else {
                 settle(outcome);

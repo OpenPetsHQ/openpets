@@ -27,6 +27,11 @@ if (!process.execArgv.includes("--experimental-test-module-mocks")) {
   let measure: (signal: AbortSignal | undefined) => Promise<Rect> = async () => rect;
   const metadata = {
     format: "motion", version: 2, id: "cat", geometry: { width: 600, height: 640, pixelsPerUnit: 2, footAnchor: { x: 300, y: 640 } },
+    animations: {
+      left: { play: "loop", loop: "left" },
+      right: { play: "loop", intro: "turn", loop: "right" },
+    },
+    clips: { left: {}, right: { playbackRate: 2 }, turn: {} },
     bindings: {
       idle: [{ animation: "idle" }], movement: { left: "left", right: "right" },
       fetch: { pickup: "pickup", release: "release", carryLeft: "left", carryRight: "right",
@@ -35,6 +40,7 @@ if (!process.execArgv.includes("--experimental-test-module-mocks")) {
   };
   const appearance = { presentationId: "revision", outfitId: "default", assets: {
     snapshotId: "snapshot", metadata, ballUrls: { "ball.webp": "file:///ball.webp" },
+    verifiedClips: { left: { durationMs: 500 }, right: { durationMs: 800 }, turn: { durationMs: 600 } },
   } };
   mock.module(new URL("../../src/pets/pet-window.js", import.meta.url), { namedExports: {
     getPetFetchBody: () => appearance,
@@ -51,7 +57,7 @@ if (!process.execArgv.includes("--experimental-test-module-mocks")) {
         engine.setBlocked(leases.size > 0);
       };
     },
-    startPetFetchBodyStage: (_window: unknown, id: string, _stage: string, _revision: string, callback: (value: "started" | "completed" | "cancelled" | "failed") => void) => callbacks.set(id, callback),
+    startPetFetchBodyStage: (_window: unknown, request: { id: string }, _revision: string, callback: (value: "started" | "completed" | "cancelled" | "failed") => void) => callbacks.set(request.id, callback),
     cancelPetFetchBodyStage: (_window: unknown, id: string) => callbacks.get(id)?.("cancelled"),
   } });
   const { createPetFetchPlayback, projectFetchGeometry } = await import("../../src/pets/pet-fetch-playback.js");
@@ -68,6 +74,9 @@ if (!process.execArgv.includes("--experimental-test-module-mocks")) {
   assert.equal(playback.revision, "revision");
   assert.deepEqual(playback.pickupOffset, { x: 280, y: 220 });
   assert.deepEqual(playback.ballSize, { width: 20, height: 10 });
+  // This pet is mirrored, so walking left shows its right-facing artwork.
+  assert.deepEqual(playback.walkTiming("chaseLeft", 1), { introMs: 600, loopMs: 400, outroMs: 0 });
+  assert.deepEqual(playback.walkTiming("chaseRight", 2), { introMs: 0, loopMs: 250, outroMs: 0 });
   const pending = playback.start("pickup");
   const first = [...callbacks.values()].at(-1)!;
   first("started");

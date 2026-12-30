@@ -152,6 +152,7 @@ export async function startPetFetch(petId: string): Promise<void> {
       position: () => { const [x, y] = game.window.getPosition(); return { x, y }; },
       cursor: () => screen.getCursorScreenPoint(),
       area,
+      motionSpeed: () => getAppStateSnapshot().preferences.motionPlaybackSpeed,
       move: (point, durationMs) => motionMovePlay(game.companionId, owner, point, { durationMs, easing: "linear" }),
       release: () => motionReleasePlay(game.companionId, owner),
       onEnd: (reason) => endGame(game, reason),

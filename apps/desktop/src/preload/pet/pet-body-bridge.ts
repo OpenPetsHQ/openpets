@@ -279,13 +279,13 @@ export function installPetBodyBridge(options: PetBodyBridgeOptions): PetBodyBrid
     }, true);
   }
 
-  ipcRenderer.on("openpets:pet-motion", (_event, state: unknown) => {
+  ipcRenderer.on("openpets:pet-motion", (_event, state: unknown, strollPasses: unknown) => {
     if (typeof state !== "string" || !allowedMotionStates.has(state)) {
       return;
     }
     runOnDocumentReady(() => {
       document.documentElement.dataset.motionState = state;
-      bodyCoordinator.setMotionState(state);
+      bodyCoordinator.setMotionState(state, strollPasses);
     });
   });
 

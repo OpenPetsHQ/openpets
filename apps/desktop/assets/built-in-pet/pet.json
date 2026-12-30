@@ -30,7 +30,7 @@
     },
     "running-right-exit": {
       "file": "clips/running-right-exit.webp",
-      "frames": 36,
+      "frames": 34,
       "playbackRate": 1.5
     },
     "running-left": {
@@ -40,7 +40,7 @@
     },
     "running-left-enter": {
       "file": "clips/running-left-enter.webp",
-      "frames": 69,
+      "frames": 39,
       "playbackRate": 1.5
     },
     "running-left-exit": {
@@ -251,22 +251,22 @@
     },
     "fetch-carry-right": {
       "file": "clips/fetch-carry-right.webp",
-      "frames": 45,
+      "frames": 19,
       "playbackRate": 1.5
     },
     "fetch-carry-right-exit": {
       "file": "clips/fetch-carry-right-exit.webp",
-      "frames": 54,
+      "frames": 30,
       "playbackRate": 1.5
     },
     "fetch-carry-left-enter": {
       "file": "clips/fetch-carry-left-enter.webp",
-      "frames": 63,
+      "frames": 40,
       "playbackRate": 1.5
     },
     "fetch-carry-left": {
       "file": "clips/fetch-carry-left.webp",
-      "frames": 56,
+      "frames": 19,
       "playbackRate": 1.5
     },
     "fetch-carry-left-exit": {
@@ -349,12 +349,22 @@
       "frames": 18,
       "playbackRate": 1.5
     },
+    "amber-raincoat-fetch-carry-left-outro": {
+      "file": "clips/amber-raincoat-fetch-carry-left-outro.webp",
+      "frames": 18,
+      "playbackRate": 1.5
+    },
     "amber-raincoat-fetch-carry-right-loop": {
       "file": "clips/amber-raincoat-fetch-carry-right-loop.webp",
       "frames": 24
     },
     "amber-raincoat-fetch-carry-right-intro": {
       "file": "clips/amber-raincoat-fetch-carry-right-intro.webp",
+      "frames": 18,
+      "playbackRate": 1.5
+    },
+    "amber-raincoat-fetch-carry-right-outro": {
+      "file": "clips/amber-raincoat-fetch-carry-right-outro.webp",
       "frames": 18,
       "playbackRate": 1.5
     }
@@ -595,12 +605,14 @@
     "amber-raincoat-fetch-carry-left": {
       "play": "loop",
       "intro": "amber-raincoat-fetch-carry-left-intro",
-      "loop": "amber-raincoat-fetch-carry-left-loop"
+      "loop": "amber-raincoat-fetch-carry-left-loop",
+      "outro": "amber-raincoat-fetch-carry-left-outro"
     },
     "amber-raincoat-fetch-carry-right": {
       "play": "loop",
       "intro": "amber-raincoat-fetch-carry-right-intro",
-      "loop": "amber-raincoat-fetch-carry-right-loop"
+      "loop": "amber-raincoat-fetch-carry-right-loop",
+      "outro": "amber-raincoat-fetch-carry-right-outro"
     }
   },
   "bindings": {

@@ -320,6 +320,40 @@ test("fetch stages use the existing player and release settles after the replace
   f.coordinator.dispose();
 });
 
+test("a fetch walk turns, strides and turns back, then holds its pose for the next stage", () => {
+  const f = fixture();
+  f.appearance.assets.metadata.version = 2;
+  f.appearance.assets.metadata.animations.carry = { play: "loop", intro: "turn", loop: "stride", outro: "turn-back" };
+  f.appearance.assets.metadata.bindings.fetch = { pickup: "wave", release: "wave", carryLeft: "carry", carryRight: "carry" };
+  const target = { snapshotId: "snapshot", presentationId: "presentation", outfitId: "default" };
+  f.update(2, { fetchAction: { ...target, id: "carry", stage: "carryRight", passes: 2 } });
+  const firstCall = f.calls.length - 1;
+  f.calls.at(-1)!.callbacks.onStarted();
+  for (let clip = 0; clip < 4; clip += 1) f.calls.at(-1)!.callbacks.onEnd();
+
+  assert.deepEqual(f.calls.slice(firstCall).map((call) => call.clip), ["turn", "stride", "stride", "turn-back"]);
+  assert.equal(f.bodyResults.filter((result) => result.intentId === "carry").at(-1)!.outcome, "completed");
+
+  f.update(3, { fetchAction: { ...target, id: "release", stage: "release" } });
+  assert.equal(f.calls.at(-1)!.clip, "intro");
+  assert.equal(f.bodyResults.filter((result) => result.intentId === "carry").at(-1)!.outcome, "completed");
+  f.coordinator.dispose();
+});
+
+test("ending the game after a finished fetch stage returns the pet to idle", () => {
+  const f = fixture();
+  f.appearance.assets.metadata.version = 2;
+  f.appearance.assets.metadata.bindings.fetch = { pickup: "wave", release: "wave", carryLeft: "run", carryRight: "run" };
+  f.update(2, { fetchAction: {
+    id: "carry", stage: "carryLeft", passes: 1, snapshotId: "snapshot", presentationId: "presentation", outfitId: "default",
+  } });
+  f.calls.at(-1)!.callbacks.onStarted();
+  f.calls.at(-1)!.callbacks.onEnd();
+  f.update(3, {});
+  assert.equal(f.calls.at(-1)!.clip, "idle");
+  f.coordinator.dispose();
+});
+
 test("flipped fetch directions swap and direct drag cancels without replay", () => {
   const f = fixture();
   f.appearance.assets.metadata.version = 2;
@@ -945,5 +979,47 @@ test("dragging a v2 pet with declared held art plays it in both directions, else
   f.update(3);
   f.coordinator.setDragDirection("run-left");
   assert.equal(f.calls.at(-1)!.clip, "run");
+  f.coordinator.dispose();
+});
+
+function strollFixture() {
+  const f = fixture();
+  Object.assign(f.appearance.assets.metadata.animations, {
+    run: { play: "loop", intro: "turn", loop: "run", outro: "turn-back" },
+  });
+  const endClip = () => f.calls.at(-1)!.callbacks.onEnd();
+  const clip = () => f.calls.at(-1)!.clip;
+  return { ...f, endClip, clip };
+}
+
+test("a stroll turns, takes its strides and turns back even after the window has stopped", () => {
+  const f = strollFixture();
+  f.coordinator.setMotionState("run-left", 2);
+  const played = [f.clip()];
+  for (let i = 0; i < 3; i++) {
+    f.endClip();
+    played.push(f.clip());
+  }
+  assert.deepEqual(played, ["turn", "run", "run", "turn-back"]);
+  f.coordinator.setMotionState("idle");
+  assert.equal(f.clip(), "turn-back");
+  f.endClip();
+  assert.equal(f.clip(), "idle");
+  f.coordinator.dispose();
+});
+
+test("an interrupted stroll stops walking, and a new walk does not wait for the turn back", () => {
+  const f = strollFixture();
+  f.coordinator.setMotionState("run-left", 2);
+  f.coordinator.setMotionState("idle");
+  assert.equal(f.clip(), "idle");
+
+  f.coordinator.setMotionState("run-left", 1);
+  f.endClip();
+  f.endClip();
+  assert.equal(f.clip(), "turn-back");
+  f.coordinator.setMotionState("idle");
+  f.coordinator.setMotionState("run-right");
+  assert.equal(f.clip(), "run");
   f.coordinator.dispose();
 });

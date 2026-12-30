@@ -312,14 +312,13 @@ export function acquirePetFetchBlocking(window: BrowserWindow): () => void {
 
 export function startPetFetchBodyStage(
   window: BrowserWindow,
-  id: string,
-  stage: NonNullable<import("./pet-body-contract.js").PetBodyInput["fetchAction"]>["stage"],
+  request: Pick<NonNullable<import("./pet-body-contract.js").PetBodyInput["fetchAction"]>, "id" | "stage" | "passes">,
   revision: string,
   callback: (outcome: "started" | "completed" | "cancelled" | "failed") => void,
 ): void {
   const body = getPetWindowRecord(window)?.bodyState;
   if (!body || !getPetFetchBody(window)) { callback("cancelled"); return; }
-  body.startFetchAction(id, stage, revision, callback);
+  body.startFetchAction(request, revision, callback);
 }
 
 export function cancelPetFetchBodyStage(window: BrowserWindow, id: string): void {

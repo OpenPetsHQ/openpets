@@ -29,6 +29,8 @@ export interface PetBodyInput {
   readonly fetchAction?: {
     readonly id: string;
     readonly stage: "chaseLeft" | "chaseRight" | "pickup" | "carryLeft" | "carryRight" | "release";
+    /** Whole loops a walk plays between its intro and outro. */
+    readonly passes?: number;
     readonly snapshotId: string;
     readonly presentationId: string;
     readonly outfitId: string;

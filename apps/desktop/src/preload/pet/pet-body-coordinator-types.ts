@@ -36,6 +36,8 @@ export interface BodyVisibilityState {
 export interface FetchActionInput {
   readonly id: string;
   readonly stage: "pickup" | "release" | "chaseLeft" | "chaseRight" | "carryLeft" | "carryRight";
+  /** Whole loops a walk plays between its intro and outro. */
+  readonly passes?: number;
   readonly snapshotId: string;
   readonly presentationId: string;
   readonly outfitId: string;
@@ -138,7 +140,8 @@ export interface PetBodyCoordinatorOptions<TTimer = unknown> {
 export interface PetBodyCoordinator {
   update(next: PetBodyStateSnapshot | null | undefined): boolean;
   setDragDirection(value: unknown): void;
-  setMotionState(value: unknown): void;
+  /** With `strollPasses` the walk turns, takes that many strides and turns back by itself. */
+  setMotionState(value: unknown, strollPasses?: unknown): void;
   setFlipped(value: unknown): void;
   setPlugin(value: unknown): void;
   setReducedMotion(value: unknown): void;
@@ -171,6 +174,10 @@ export interface ActivePlaybackItem extends PlaybackTarget {
   started: boolean;
   /** The pose has been shown long enough, and its outro leads into a quiet rest. */
   settling?: boolean;
+  /** Loops a fetch walk or a stroll still has to play before it slows down. */
+  walkPassesLeft?: number;
+  /** A finished fetch stage holds its last frame until the game moves on. */
+  finished?: boolean;
   phase: "intro" | "body" | "outro" | null;
 }
 

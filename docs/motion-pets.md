@@ -73,6 +73,14 @@ complete `bindings.fetch` declaration for the host's user-started game:
   its decoded dimensions. `ball.pickup` and `ball.release` are `{ x, y }` contact
   points in the package canvas, transformed through the committed layout.
 
+Fetch walks (chase and carry) play their `intro`, a planned number of whole
+loops, then their `outro`. The window glides only during the walking part: it
+waits through roughly the first 40% of the intro and stops about 40% before the
+end of the outro (`pet-walk.ts`). Strolls (`movement.left`/`right`) follow the
+same plan. Author the turn at the standing end of
+those clips. The pet holds each stage's last frame until the next stage starts,
+so matching poses join without a flash of idle.
+
 Every outfit declares its own complete set. The resolver does not inherit fetch
 from another outfit, reinterpret v1 events or replace unsupported Classic art.
 Ball bytes participate in immutable snapshot identity and authorized delivery
@@ -339,7 +347,7 @@ them; instead, v5+ desktop clients read the versioned Motion catalog boundary at
 ## Authoring Motion v2 pets
 
 The bundled reference package is `apps/desktop/assets/built-in-pet/pet.json`
-(`hoodie-cat-motion`, 80 clips across **Blue Hoodie** and **Amber Raincoat**).
+(`hoodie-cat-motion`, 82 clips across **Blue Hoodie** and **Amber Raincoat**).
 Both outfits populate the full Motion v2 surface below.
 
 ### Motion v2 binding names
@@ -413,6 +421,66 @@ Key package limits enforced by `packages/pet-format/src/package.ts` and
    and direct gestures can preempt it. Bind eating and petting as one-shots,
    and the dangling pose as the host-owned `bindings.held` loop. Validate the
    exact package inventory and decode every clip before installing.
+
+#### Walks
+
+Walks need the most care: the window glides while the clip plays, so a pause, an
+extra stride or a jump is easy to see. This applies to `movement` and to the
+fetch carries.
+
+Ask for the turn, the walk and the turn back in one take per direction, so all
+three share the same gait. Use the standing reference as the first and last
+frame. A starting prompt:
+
+> The character starts facing the viewer in the exact pose of the reference.
+> It turns to the LEFT side of the image right away, without waiting first, and
+> takes its first step while turning. It then walks in place at one steady pace
+> in clean side view for at least four full strides, legs clearly alternating
+> and feet on the same ground line. It slows down, turns back to the viewer and
+> ends in the exact starting pose. The camera and the character's position in
+> the frame never move. Plain green background, no shadow, no motion lines.
+
+Use the same wording with RIGHT for the other direction. For a carry, add that
+the ball stays in the mouth from the first to the last frame.
+
+Cut the take into three clips:
+
+- **Loop:** exactly one stride, or a whole number of strides. Its last frame is
+  one normal step before its first frame, not a copy of it.
+- **Turn (`intro`):** at most one or two still frames at the start. End it one
+  step before the loop's first frame, the **first** time the walk reaches that
+  pose. Playing on for another stride only makes the pet slow to leave.
+- **Turn back (`outro`):** start it one step after the loop's last frame, and
+  end in the idle pose.
+- **Both directions:** give the turns about the same length. The feet should be
+  moving by about 40% of the turn, when the window starts to glide.
+
+Then check the package from `apps/desktop`:
+
+```sh
+node scripts/motion-walks.mjs check assets/built-in-pet
+```
+
+It reports long still starts, turns that overrun into the loop, jumps where clips
+meet, broken steps inside a turn, and uneven left and right turns. These are hints based on how much the
+picture changes, so look at the frames before deciding.
+
+Most of these need no new video. Keep only the good frames, in any order:
+
+```sh
+node scripts/motion-walks.mjs cut assets/built-in-pet running-left-enter 0-1,10-46
+```
+
+Ranges can run backwards (`17-0`) and borrow frames from another clip
+(`running-right-enter:25-10`). A good turn played backwards is a good turn back,
+which is how the right walk's `outro` and the Raincoat's carry `outro`s are made.
+To add a clip, copy an existing file, declare it in `pet.json`, then cut it.
+
+The tool moves encoded frames as they are and updates the frame count in
+`pet.json`. It writes nothing if any kept frame would look different. Do not
+re-encode clips or rebuild them with `webpmux`, which shrinks the canvas.
+
+#### Runtime and outfit notes
 
 Runtime snapshots of already-installed Motion packages hard-link clip and ball
 assets into the per-session snapshot directory (falling back to copy when

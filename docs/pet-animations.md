@@ -20,7 +20,7 @@ For adjacent contracts, see:
 
 ## Reference Artwork Baseline
 
-The bundled flagship pet is `hoodie-cat-motion` (`apps/desktop/assets/built-in-pet/pet.json`, Motion v2, 80 clips across **Blue Hoodie** and **Amber Raincoat**). Both outfits populate the complete Motion v2 binding surface with zero unbound clips:
+The bundled flagship pet is `hoodie-cat-motion` (`apps/desktop/assets/built-in-pet/pet.json`, Motion v2, 82 clips across **Blue Hoodie** and **Amber Raincoat**). Both outfits populate the complete Motion v2 binding surface with zero unbound clips:
 
 - `idle` (1 base loop + 3 quiet alternates: a small lean, a sleepy yawn, and an ear twitch with a glance at the tail)
 - `movement` (`left`, `right`; Blue Hoodie includes `intro`/`outro`, Amber Raincoat uses loop clips)
@@ -42,7 +42,7 @@ All binding definitions live in `packages/pet-format/src/motion.ts` and `package
 | --- | --- | --- | --- | --- | --- |
 | `bindings.idle[0]` | `loop` | Yes | Active | Default resting body when no higher-priority intent applies (`apps/desktop/src/pet-body-coordinator.cjs`). | Quiet breathing base loop. |
 | `bindings.idle[1..]` | `loop` (played once per offer) | No | Active | Host scheduler offers a quiet variation every `15–30 s` of quiet time (see *Idle pacing*) without repeating the previous alternate back-to-back (`apps/desktop/src/pet-activity-policy.ts`, `pet-activity-service.ts` → `offerVariation()`). | Mixes naturally with default-on idle tricks (`activities[]`). |
-| `bindings.movement.left`, `.right` | `loop` (`intro`/`outro` optional) | Yes | Active | Built-in **Wander around** (`apps/desktop/src/pet-motion-engine.ts`: `180–320 px` over `2.0–3.2 s` every `8–18 s`, automatically paused during `resting` and while a trick plays), **Fetch** chase (`pet-fetch.ts`), and community **Walkabout** plugin (`pet.moveTo` / `wander`). | Multi-second strolls let `intro → loop → outro` play cleanly. Future: also drives screen-edge walk-in / walk-out presence. |
+| `bindings.movement.left`, `.right` | `loop` (`intro`/`outro` optional) | Yes | Active | Built-in **Wander around** (`apps/desktop/src/pet-motion-engine.ts`: `180–320 px` at about `10 ms` per pixel every `8–18 s`, away from a screen edge that leaves no room, automatically paused during `resting` and while a trick plays), **Fetch** chase (`pet-fetch.ts`), and community **Walkabout** plugin (`pet.moveTo` / `wander`). | Strolls play turn → whole strides → turn back, and the window moves only while the feet do (`pet-stroll.ts`, `pet-walk.ts`). Future: also drives screen-edge walk-in / walk-out presence. |
 | `activities[]` (Tricks: e.g. `stretch`, `groom`, `lookaround`) | `once` (`intro`/`clip`/`outro`, 1–12 s) | No | Active (default-on) | Manual play from Control Center / pet context menu (`Tricks ▸`); automatic cadence of `60–120 s` of quiet time with a `180 s` per-trick cooldown (see *Idle pacing*) in `pet-activity-service.ts`. | Pets without saved activity overrides (`preferences.enabledPetActivityIds?.[petId]` === `undefined`) auto-enable all declared tricks via `resolveEnabledPetActivityIds`; explicit toggles (including turning all off `[]`) persist cleanly. |
 
 ### Companion States (`bindings.states.*`)
@@ -77,7 +77,7 @@ Finite one-shot animations triggered via `perform` through `apps/desktop/src/com
 | Binding | Playback | Status | Current Runtime Triggers & Owners | Target / Notes |
 | --- | --- | --- | --- | --- |
 | `bindings.held` | `loop` | Active | Dragging a Motion v2 pet once pointer movement exceeds the 4 px drag threshold (`apps/desktop/pet-preload.cjs` → `setDragDirection` → `pet-body-coordinator.cjs`). Direction-agnostic so swinging left/right keeps one continuous loop; plain clicks never flash `held`. | Clean click-vs-drag separation. |
-| `bindings.fetch` (`pickup`, `carryLeft`, `carryRight`, `release`, `ball`) | mixed | Active | Right-click → **Play fetch...** (`apps/desktop/src/pet-fetch.ts`, `pet-fetch-session.ts`, `pet-fetch-playback.ts`). Ending a session cleanly after ≥1 completed round triggers an advisory `celebrate`. | Host-owned exclusive play session. |
+| `bindings.fetch` (`pickup`, `carryLeft`, `carryRight`, `release`, `ball`) | mixed | Active | Right-click → **Play fetch...** (`apps/desktop/src/pet-fetch.ts`, `pet-fetch-session.ts`, `pet-walk.ts`, `pet-fetch-playback.ts`). Chase and carry play turn → whole strides → turn back, and the window moves only while the feet do. Ending a session cleanly after ≥1 completed round triggers an advisory `celebrate`. | Host-owned exclusive play session. |
 
 ---
 
@@ -221,6 +221,7 @@ Tracked here so future polish stays coordinated across desktop host, official pl
 3. **Brief `speaking` pulse on non-TTS text bubbles** — play a short `speaking` motion when a speech bubble opens on an idle pet without TTS audio.
 4. **Optional `resting` in `openpets.anxiety-aid-tools`** and light `acknowledge`/`greet` in remaining catalog plugins (`day-routine`, `mood-check-in`, `fortune-cookie`, `magic-8-ball`).
 5. **Offstage walk-in / walk-out presence (`v5-later.md`)** — `entering` / `onstage` / `leaving` / `offstage` carrier presence primitive using `movement.left`/`right` to power both summon/dismiss shortcuts and scheduled automations.
+6. **Raincoat walk turns** — `amber-left`/`amber-right` have no `intro` or `outro`, so strolls and fetch chases still snap between facing you and walking. Needs new video (see *Walks* in [Motion pets](/motion-pets)).
 
 ---
 

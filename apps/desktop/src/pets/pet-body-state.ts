@@ -156,7 +156,9 @@ export function createPetBodyState(
     const previous = fetchAttempt;
     if (!previous) return;
     fetchAttempt = null;
-    if (input.fetchAction?.id === previous.id) {
+    // The pet holds its last pose until the next stage starts or the game lets go of it.
+    const holdsPose = outcome === "completed" && input.fetchAction?.stage !== "release";
+    if (input.fetchAction?.id === previous.id && !holdsPose) {
       if (publish) update({ fetchAction: undefined });
       else input = { ...input, fetchAction: undefined };
     }
@@ -166,18 +168,31 @@ export function createPetBodyState(
     committedMotionAppearance() {
       return !appearancePending && !input.suspended ? presented : null;
     },
-    startFetchAction(id: string, stage: NonNullable<PetBodyInput["fetchAction"]>["stage"], revision: string, onResult: (outcome: "started" | "completed" | "cancelled" | "failed") => void) {
+    startFetchAction(
+      request: Pick<NonNullable<PetBodyInput["fetchAction"]>, "id" | "stage" | "passes">,
+      revision: string,
+      onResult: (outcome: "started" | "completed" | "cancelled" | "failed") => void,
+    ) {
       if (!presented || appearancePending || input.suspended || input.paused || presented.presentationId !== revision) {
         onResult("cancelled");
         return;
       }
       finishFinite("cancelled");
       finishFetch("cancelled");
-      fetchAttempt = { id, epoch: input.epoch, appearance: presented, onResult };
-      update({ fetchAction: { id, stage, snapshotId: presented.assets.snapshotId, presentationId: revision, outfitId: presented.outfitId } });
+      fetchAttempt = { id: request.id, epoch: input.epoch, appearance: presented, onResult };
+      update({ fetchAction: {
+        ...request,
+        snapshotId: presented.assets.snapshotId,
+        presentationId: revision,
+        outfitId: presented.outfitId,
+      } });
     },
     cancelFetchAction(id: string) {
-      if (fetchAttempt?.id === id) finishFetch("cancelled");
+      if (fetchAttempt?.id === id) {
+        finishFetch("cancelled");
+      } else if (input.fetchAction?.id === id) {
+        update({ fetchAction: undefined });
+      }
     },
     startFiniteAction(
       id: string,

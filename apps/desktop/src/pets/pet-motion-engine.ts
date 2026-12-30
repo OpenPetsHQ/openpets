@@ -22,6 +22,21 @@ export interface MotionWindowHooks {
   readonly isDragging: WindowStatePredicate;
   readonly isThrown: WindowStatePredicate;
   readonly screen?: ScreenImpl;
+  /** Starts the walking animation that goes with a stroll. */
+  readonly beginStroll?: (win: BrowserWindow, request: PetStrollRequest) => PetStroll;
+}
+
+export interface PetStrollRequest {
+  readonly direction: "left" | "right";
+  readonly wantedMs: number;
+}
+
+export interface PetStroll {
+  /** The pet is still turning on the spot for this long. */
+  readonly delayMs: number;
+  readonly moveMs: number;
+  /** Called once when the glide finishes or is interrupted. */
+  end(): void;
 }
 
 const defaultWindowPredicate: WindowStatePredicate = () => false;
@@ -148,7 +163,7 @@ type MotionState = {
   moveResolve: (() => void) | null;
   sizeWindow: BrowserWindow | null;
   windowSize: WindowSize | null;
-  /** Active move-to interpolation target. Null when idle. */
+  /** Active move-to interpolation target. Null when idle. A negative `elapsed` waits before gliding. */
   moveTarget: { x: number; y: number; startX: number; startY: number; elapsed: number; durationMs: number; easing: string } | null;
   /** Sub-pixel fractional accumulator to prevent rounding-induced stall. */
   fracX: number;
@@ -157,6 +172,9 @@ type MotionState = {
 
 const motionStates = new Map<string, { accessor: WindowAccessor; state: MotionState }>();
 const loopIntervalMs = 16;
+const strollMsPerPixel = 10;
+/** Anything shorter would be walking on the spot against a screen edge. */
+const shortestStrollPx = 60;
 /** Slower watch rate once nothing moves; still notices drags, display and confinement changes. */
 const restIntervalMs = 100;
 
@@ -415,7 +433,7 @@ export function motionMoveTo(petHandleId: string, accessor: WindowAccessor, targ
   return startMove(petHandleId, accessor, target, opts, opts.owner ? "plugin" : "explicit");
 }
 
-function startMove(petHandleId: string, accessor: WindowAccessor, target: Point, opts: { durationMs?: number; easing?: string; owner?: MotionOwner }, kind: "plugin" | "play" | "roam" | "explicit"): Promise<void> {
+function startMove(petHandleId: string, accessor: WindowAccessor, target: Point, opts: { delayMs?: number; durationMs?: number; easing?: string; owner?: MotionOwner }, kind: "plugin" | "play" | "roam" | "explicit"): Promise<void> {
   const state = stateFor(petHandleId, accessor);
   const window = accessor();
   if (!window || window.isDestroyed()) return Promise.resolve();
@@ -426,7 +444,7 @@ function startMove(petHandleId: string, accessor: WindowAccessor, target: Point,
   state.moveKind = kind;
   const [startX, startY] = window.getPosition();
   const clamped = clampPosition(state.confinementPetId, target, getWindowSize(state, window));
-  state.moveTarget = { x: clamped.x, y: clamped.y, startX, startY, elapsed: 0, durationMs: Math.min(Math.max(opts.durationMs ?? 700, 100), 10_000), easing: opts.easing ?? "ease-in-out" };
+  state.moveTarget = { x: clamped.x, y: clamped.y, startX, startY, elapsed: -(opts.delayMs ?? 0), durationMs: Math.min(Math.max(opts.durationMs ?? 700, 100), 10_000), easing: opts.easing ?? "ease-in-out" };
   const result = new Promise<void>((resolve) => { state.moveResolve = resolve; });
   syncLoop(petHandleId, accessor, state);
   return result;
@@ -523,10 +541,7 @@ function tickPet(petHandleId: string, accessor: WindowAccessor, state: MotionSta
     state.roamDelay -= sharedTickerIntervalMs;
     if (state.roamDelay <= 0) {
       state.roamDelay = 8_000 + Math.random() * 10_000;
-      const direction = Math.random() < 0.5 ? -1 : 1;
-      const distance = 180 + Math.round(Math.random() * 140);
-      const durationMs = 2_000 + Math.round(Math.random() * 1_200);
-      void startMove(petHandleId, accessor, { x: x + direction * distance, y }, { durationMs, easing: "linear" }, "roam");
+      startStroll(petHandleId, accessor, state, window, { x, y });
     }
   }
 
@@ -543,7 +558,7 @@ function tickPet(petHandleId: string, accessor: WindowAccessor, state: MotionSta
   // moveTarget overrides X (and Y when no physics) — single writer for wander/patrol
   if (state.moveTarget) {
     state.moveTarget.elapsed += loopIntervalMs;
-    const progress = Math.min(state.moveTarget.elapsed / state.moveTarget.durationMs, 1);
+    const progress = Math.min(Math.max(state.moveTarget.elapsed, 0) / state.moveTarget.durationMs, 1);
     const t = easeProgress(progress, state.moveTarget.easing);
     rawX = state.moveTarget.startX + (state.moveTarget.x - state.moveTarget.startX) * t;
     if (!automatic || !state.physics) {
@@ -603,6 +618,30 @@ function tickPet(petHandleId: string, accessor: WindowAccessor, state: MotionSta
   const falling = airborne || (state.physics !== null && state.physics.vy !== 0);
   const automaticMotion = automatic && (falling || state.follow !== null);
   return positionChanged || automaticMotion || state.moveTarget !== null;
+}
+
+/** Walks a short way left or right, turning around when that side has no room. */
+function startStroll(petHandleId: string, accessor: WindowAccessor, state: MotionState, window: BrowserWindow, from: Point): void {
+  const distance = 180 + Math.round(Math.random() * 140);
+  const side = Math.random() < 0.5 ? -1 : 1;
+  const windowSize = getWindowSize(state, window);
+  const target = [side, -side]
+    .map((direction) => clampPosition(state.confinementPetId, { x: from.x + direction * distance, y: from.y }, windowSize))
+    .find((candidate) => Math.abs(candidate.x - from.x) >= shortestStrollPx);
+  if (!target) return;
+
+  const walkedPx = Math.abs(target.x - from.x);
+  const wantedMs = walkedPx * strollMsPerPixel;
+  const stroll = registeredHooks?.beginStroll?.(window, {
+    direction: target.x < from.x ? "left" : "right",
+    wantedMs,
+  });
+  const move = startMove(petHandleId, accessor, target, {
+    delayMs: stroll?.delayMs,
+    durationMs: stroll?.moveMs ?? wantedMs,
+    easing: "linear",
+  }, "roam");
+  void move.then(() => stroll?.end());
 }
 
 /**

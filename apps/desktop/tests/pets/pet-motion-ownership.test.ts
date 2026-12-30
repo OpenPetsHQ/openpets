@@ -18,6 +18,8 @@ import {
   motionSetFullscreenStatus,
   motionSetRoaming,
   motionHoldWindowRoaming,
+  setMotionWindowHooks,
+  type PetStrollRequest,
 } from "../../src/pets/pet-motion-engine.js";
 import { _setScreenForTesting as setDisplayScreen, invalidateDisplayCache } from "../../src/platform/display.js";
 
@@ -161,4 +163,47 @@ test("resting pauses automatic roaming and cancels an active roam stroll", () =>
   assert.equal(_sharedTickerActiveForTesting(), false, "a trick still holds the pet in place");
   motionHoldWindowRoaming(pet.window, "trick", false);
   assert.equal(_sharedTickerActiveForTesting(), true);
+});
+
+test("a stroll stays put during the turn, heads for open space and ends once", async () => {
+  const pet = setup();
+  // The left edge leaves no room, so the pet must choose the other side.
+  pet.window.setBounds({ x: 10, y: 100, width: 192, height: 208 });
+  const requests: PetStrollRequest[] = [];
+  let ended = 0;
+  const removeHooks = setMotionWindowHooks({
+    isDragging: () => false,
+    isThrown: () => false,
+    beginStroll: (_window, request) => {
+      requests.push(request);
+      return { delayMs: 160, moveMs: 320, end: () => { ended += 1; } };
+    },
+  });
+  motionSetFullscreenStatus("clear");
+  motionSetRoaming("pet", pet.accessor, true);
+  for (let i = 0; i < 9; i++) _tickMotionForTesting();
+  assert.equal(pet.position().x, 10);
+  for (let i = 0; i < 25; i++) _tickMotionForTesting();
+  await Promise.resolve();
+  assert.equal(requests[0].direction, "right");
+  assert.ok(pet.position().x >= 190);
+  assert.equal(ended, 1);
+  removeHooks();
+});
+
+test("an interrupted stroll also ends its walk", async () => {
+  const pet = setup();
+  let ended = 0;
+  const removeHooks = setMotionWindowHooks({
+    isDragging: () => false,
+    isThrown: () => false,
+    beginStroll: () => ({ delayMs: 160, moveMs: 320, end: () => { ended += 1; } }),
+  });
+  motionSetFullscreenStatus("clear");
+  motionSetRoaming("pet", pet.accessor, true);
+  _tickMotionForTesting();
+  motionHoldWindowRoaming(pet.window, "resting", true);
+  await Promise.resolve();
+  assert.equal(ended, 1);
+  removeHooks();
 });

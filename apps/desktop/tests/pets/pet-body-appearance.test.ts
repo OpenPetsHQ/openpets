@@ -78,9 +78,9 @@ it("fetch stage receipts ignore old request and document generations", () => {
   const epoch = snapshots.at(-1)!.input.epoch;
   const target = { epoch, snapshotId: "snapshot", presentationId: appearance.presentationId, outfitId: "default" };
   state.result({ ...target, playbackId: 1, outcome: "started" });
-  state.startFetchAction("first", "pickup", appearance.presentationId, outcome => outcomes.push(`first:${outcome}`));
+  state.startFetchAction({ id: "first", stage: "pickup" }, appearance.presentationId, outcome => outcomes.push(`first:${outcome}`));
   state.result({ ...target, playbackId: 2, intentId: "first", outcome: "started" });
-  state.startFetchAction("second", "release", appearance.presentationId, outcome => outcomes.push(`second:${outcome}`));
+  state.startFetchAction({ id: "second", stage: "release" }, appearance.presentationId, outcome => outcomes.push(`second:${outcome}`));
   state.result({ ...target, playbackId: 2, intentId: "first", outcome: "completed" });
   state.result({ ...target, epoch: "stale", playbackId: 3, intentId: "second", outcome: "started" });
   state.documentLost();

@@ -13,6 +13,12 @@ Build and release automation scripts for the OpenPets desktop application. Handl
 
 ## Flow
 
+**Motion Walks** (`motion-walks.mjs`, manual authoring tool, see `docs/motion-pets.md`):
+```
+check: decode turn/loop/turn-back clips → compare frames → report pauses, overruns, jumps, uneven turns
+cut: keep listed encoded frames → decode and compare with the original → write clip + pet.json frame count
+```
+
 **Clean Package Output** (`clean-package-output.cjs`):
 ```
 Resolve dist-electron path → Validate path components → rmSync recursive

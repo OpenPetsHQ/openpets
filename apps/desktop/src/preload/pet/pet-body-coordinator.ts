@@ -147,7 +147,7 @@ export function createPetBodyCoordinator<TTimer = unknown>(
     const previous = active;
     active = null;
     player.stop();
-    if (previous.kind !== "activity") {
+    if (previous.kind !== "activity" && !previous.finished) {
       send(previous.appearance, previous.id, "cancelled", previous.intentId, previous.epoch);
     }
   }
@@ -251,6 +251,7 @@ export function createPetBodyCoordinator<TTimer = unknown>(
     if ((active?.kind === "event" || active?.kind === "semantic" || active?.kind === "fetch") && active.appearance.presentationId === appearance.presentationId) {
       return active;
     }
+    if (isTurningBack(active) && active?.appearance.presentationId === appearance.presentationId) return active;
     if (movement) {
       const direction = flipped ? (movement === "left" ? "right" : "left") : movement;
       return { kind: "movement", key: movement, animation: bindings(appearance).movement[direction], appearance, epoch: snapshot.input.epoch };
@@ -259,6 +260,11 @@ export function createPetBodyCoordinator<TTimer = unknown>(
       return active;
     }
     return contextTarget(appearance);
+  }
+
+  /** The window has stopped by now, but the pet still finishes turning to the user. */
+  function isTurningBack(item: ActivePlaybackItem | null): boolean {
+    return item?.kind === "movement" && item.walkPassesLeft !== undefined && item.phase === "outro";
   }
 
   function same(a: PlaybackTarget | null, b: PlaybackTarget | null): boolean {
@@ -380,7 +386,7 @@ export function createPetBodyCoordinator<TTimer = unknown>(
     });
   }
 
-  function start(target: PlaybackTarget | null, immediate = false): void {
+  function start(target: PlaybackTarget | null, immediate = false, walkPasses?: number): void {
     cancelActive();
     if (!target || disposed) return;
     if (!target.appearance.assets.metadata.animations[target.animation]) return;
@@ -391,6 +397,7 @@ export function createPetBodyCoordinator<TTimer = unknown>(
       startedAt: now(),
       started: false,
       phase: null,
+      walkPassesLeft: walkPasses,
     };
     active = item;
     playPhase(item, immediate || reducedMotion ? "body" : "intro");
@@ -459,12 +466,47 @@ export function createPetBodyCoordinator<TTimer = unknown>(
     deferred("boundary");
   }
 
+  /** Turn, whole strides, turn back: a walk always ends standing, never mid-step. */
+  function continueWalk(item: ActivePlaybackItem, phase: "intro" | "body", passesLeft: number, outro?: string): void {
+    const remainingPasses = phase === "body" ? passesLeft - 1 : passesLeft;
+    item.walkPassesLeft = remainingPasses;
+    if (remainingPasses > 0) {
+      playPhase(item, "body", phase === "body");
+    } else if (outro) {
+      playPhase(item, "outro");
+    } else if (item.kind === "movement") {
+      finishStroll();
+    } else {
+      finishFetchStage(item);
+    }
+  }
+
+  function finishStroll(): void {
+    movement = null;
+    active = null;
+    reconcile();
+  }
+
+  /** Keeps the last frame up: the next stage continues from exactly this pose. */
+  function finishFetchStage(item: ActivePlaybackItem): void {
+    item.finished = true;
+    send(item.appearance, item.id, "completed", item.intentId, item.epoch);
+  }
+
   function phaseEnded(item: ActivePlaybackItem, phase: "intro" | "body" | "outro"): void {
     if (active !== item || item.phase !== phase || disposed) return;
     const animation = item.appearance.assets.metadata.animations[item.animation];
     if (!animation) return;
+    if (item.walkPassesLeft !== undefined && phase !== "outro") {
+      continueWalk(item, phase, item.walkPassesLeft, animation.outro);
+      return;
+    }
     if (phase === "intro") {
       playPhase(item, "body");
+      return;
+    }
+    if (item.kind === "movement" && item.walkPassesLeft !== undefined) {
+      finishStroll();
       return;
     }
     if (phase === "outro" && item.settling && !transition && !candidate) {
@@ -476,8 +518,12 @@ export function createPetBodyCoordinator<TTimer = unknown>(
         finishActivity(activity, "completed");
         return;
       }
-      if (item.kind === "fetch" && item.key === "release") releaseAwaiting = item;
-      else if (item.kind === "event" || item.kind === "semantic" || item.kind === "fetch") {
+      if (item.kind === "fetch" && item.key !== "release") {
+        finishFetchStage(item);
+        return;
+      }
+      if (item.kind === "fetch") releaseAwaiting = item;
+      else if (item.kind === "event" || item.kind === "semantic") {
         send(item.appearance, item.id, "completed", item.intentId, item.epoch);
       }
       if ((animation.play === "once" || item.isIdleVariation) && item.kind === "context" && item.key === "idle") {
@@ -776,6 +822,7 @@ export function createPetBodyCoordinator<TTimer = unknown>(
       ) {
         if (activity) finishActivity(activity, "cancelled", false);
         pendingVariation = null;
+        const isWalk = committed.assets.metadata.animations[resolvedFetch.animation]?.play === "loop";
         start({
           kind: "fetch",
           key: resolvedFetch.stage,
@@ -783,7 +830,7 @@ export function createPetBodyCoordinator<TTimer = unknown>(
           animation: resolvedFetch.animation,
           appearance: committed,
           epoch: next.input.epoch,
-        });
+        }, false, isWalk ? fetchAction.passes ?? 1 : undefined);
       } else {
         onResult({
           epoch: next.input.epoch,
@@ -875,7 +922,7 @@ export function createPetBodyCoordinator<TTimer = unknown>(
     reconcile(true);
   }
 
-  function setMotionState(value: unknown): void {
+  function setMotionState(value: unknown, strollPasses?: unknown): void {
     const next = value === "run-left" ? "left" : value === "run-right" ? "right" : null;
     if (next === movement) return;
     movement = next;
@@ -883,8 +930,23 @@ export function createPetBodyCoordinator<TTimer = unknown>(
       pendingVariation = null;
       if (activity) finishActivity(activity, "cancelled", false);
       if (classicSemantic) finishClassicSemantic(classicSemantic, "cancelled", false);
+      if (typeof strollPasses === "number" && startStroll(strollPasses)) return;
+    }
+    if (isTurningBack(active)) {
+      if (!next) return;
+      cancelActive();
     }
     reconcile(true);
+  }
+
+  /** False when something more important is on screen, or nothing may play right now. */
+  function startStroll(passes: number): boolean {
+    if (reducedMotion || candidate || snapshot?.input.paused) return false;
+    const target = desired(committed);
+    if (target?.kind !== "movement") return false;
+    cancelTransition();
+    start(target, false, passes);
+    return true;
   }
 
   function setFlipped(value: unknown): void {

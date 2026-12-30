@@ -1,5 +1,6 @@
 import { createVelocityTracker, gravityAcceleration, stepThrow, type ThrowState } from "./pet-throw-core.js";
 import type { FetchPlayback, FetchStage } from "./pet-fetch-playback.js";
+import { planPetWalk } from "./pet-walk.js";
 
 export interface FetchPoint { readonly x: number; readonly y: number }
 export interface FetchArea { readonly x: number; readonly y: number; readonly width: number; readonly height: number }
@@ -17,6 +18,8 @@ export interface FetchSessionPorts {
   readonly position: () => FetchPoint;
   readonly cursor: () => FetchPoint;
   readonly area: FetchArea;
+  /** The user's Motion speed, which the walking clips play at. */
+  readonly motionSpeed: () => number;
   readonly move: (target: FetchPoint, durationMs: number) => Promise<void>;
   readonly release: () => void;
   readonly onEnd: (reason: string) => void;
@@ -25,6 +28,7 @@ export interface FetchSessionPorts {
   readonly now?: () => number;
   readonly setTimer?: (callback: () => void, delay: number) => ReturnType<typeof setInterval>;
   readonly clearTimer?: (timer: ReturnType<typeof setInterval>) => void;
+  readonly wait?: (delayMs: number) => Promise<void>;
   /** A game left waiting for a throw this long ends by itself. */
   readonly idleTimeoutMs?: number;
   readonly setIdleTimer?: (callback: () => void, delay: number) => ReturnType<typeof setTimeout>;
@@ -32,6 +36,10 @@ export interface FetchSessionPorts {
 }
 
 const defaultIdleTimeoutMs = 90_000;
+/** Closer than this the pet just shifts over; turning around for it would look silly. */
+const shortestWalkPx = 24;
+const runMsPerPixel = 4;
+const shuffleMs = 150;
 
 function clamp(value: number, low: number, high: number): number {
   return Math.max(low, Math.min(value, Math.max(low, high)));
@@ -72,6 +80,7 @@ export function createFetchSession(ports: FetchSessionPorts) {
   const now = ports.now ?? Date.now;
   const setTimer = ports.setTimer ?? setInterval;
   const clearTimer = ports.clearTimer ?? clearInterval;
+  const wait = ports.wait ?? ((delayMs: number) => new Promise<void>((resolve) => { setTimeout(resolve, delayMs); }));
   const setIdleTimer = ports.setIdleTimer ?? ((callback: () => void, delay: number) => {
     const handle = setTimeout(callback, delay);
     handle.unref?.();
@@ -89,7 +98,6 @@ export function createFetchSession(ports: FetchSessionPorts) {
   let dragOffset: FetchPoint = { x: 0, y: 0 };
   let lastTick = 0;
   let dragStarted = 0;
-  let stageGeneration = 0;
 
   function disarmIdle(): void {
     if (idleTimer !== undefined) clearIdleTimer(idleTimer);
@@ -110,7 +118,6 @@ export function createFetchSession(ports: FetchSessionPorts) {
   function end(reason: string): void {
     if (phase === "ended") return;
     phase = "ended";
-    stageGeneration += 1;
     disarmIdle();
     clearClock();
     velocity.reset();
@@ -120,12 +127,10 @@ export function createFetchSession(ports: FetchSessionPorts) {
     ports.onEnd(reason);
   }
   function live(): boolean { return phase !== "ended"; }
-  async function startStage(stage: FetchStage) {
-    // Replacing a loop intentionally retires it before playback.start cancels it.
-    const generation = ++stageGeneration;
+  async function startStage(stage: FetchStage, passes?: number) {
     let started: Awaited<ReturnType<FetchPlayback["start"]>>;
     try {
-      started = await ports.playback.start(stage);
+      started = await ports.playback.start(stage, passes);
     } catch (error) {
       ports.onStage(stage, "failed");
       throw error;
@@ -133,13 +138,10 @@ export function createFetchSession(ports: FetchSessionPorts) {
     ports.onStage(stage, "started");
     const terminal = (outcome: "completed" | "cancelled" | "failed") => {
       ports.onStage(stage, outcome);
-      const isLoop = stage !== "pickup" && stage !== "release";
-      if (isLoop && live() && generation === stageGeneration) {
-        end(`fetch ${stage} ended unexpectedly: ${outcome}`);
-      }
+      if (outcome !== "completed") end(`fetch ${stage} ended unexpectedly: ${outcome}`);
     };
     void started.finished.then(terminal, () => terminal("failed"));
-    if (!live() || generation !== stageGeneration) {
+    if (!live()) {
       started.cancel();
       throw new Error("Fetch ended.");
     }
@@ -149,13 +151,26 @@ export function createFetchSession(ports: FetchSessionPorts) {
     const started = await startStage(stage);
     if (await started.finished !== "completed" || !live()) throw new Error(`Fetch ${stage} did not complete.`);
   }
+  /** Glides only while the feet are walking, and returns once the pet stands facing the user again. */
+  async function walk(kind: "chase" | "carry", target: FetchPoint): Promise<void> {
+    const from = ports.position();
+    const distance = Math.hypot(target.x - from.x, target.y - from.y);
+    if (distance < shortestWalkPx) {
+      await ports.move(target, shuffleMs);
+      return;
+    }
+    const stage = target.x < from.x ? `${kind}Left` as const : `${kind}Right` as const;
+    const plan = planPetWalk(distance * runMsPerPixel, ports.playback.walkTiming(stage, ports.motionSpeed()));
+    const started = await startStage(stage, plan.passes);
+    await wait(plan.delayMs);
+    if (!live()) return;
+    await ports.move(target, plan.moveMs);
+    await started.finished;
+  }
   async function round(): Promise<void> {
     phase = "round";
-    const position = ports.position();
     const target = clampWindow({ x: center.x - ports.playback.pickupOffset.x, y: center.y - ports.playback.pickupOffset.y }, ports.area, ports.windowSize);
-    const direction = target.x < position.x ? "Left" : "Right";
-    await startStage(`chase${direction}`);
-    await ports.move(target, duration(position, target));
+    await walk("chase", target);
     if (!live()) return;
     const arrived = ports.position();
     if (Math.hypot(arrived.x + ports.playback.pickupOffset.x - center.x, arrived.y + ports.playback.pickupOffset.y - center.y) > 2) {
@@ -164,10 +179,8 @@ export function createFetchSession(ports: FetchSessionPorts) {
     // The first pickup frame already contains the ball.
     ports.ball.hide();
     await finite("pickup");
-    const returnFrom = ports.position();
     const home = clampWindow(ports.origin, ports.area, ports.windowSize);
-    await startStage(home.x < returnFrom.x ? "carryLeft" : "carryRight");
-    await ports.move(home, duration(returnFrom, home));
+    await walk("carry", home);
     if (!live()) return;
     const actualHome = ports.position();
     if (Math.hypot(actualHome.x - home.x, actualHome.y - home.y) > 2) {
@@ -180,9 +193,6 @@ export function createFetchSession(ports: FetchSessionPorts) {
     ports.ball.show(center);
     armIdle();
     ports.onRoundComplete();
-  }
-  function duration(from: FetchPoint, to: FetchPoint): number {
-    return clamp(Math.hypot(to.x - from.x, to.y - from.y) * 4, 100, 10_000);
   }
   function bounds() {
     const area = ports.area;

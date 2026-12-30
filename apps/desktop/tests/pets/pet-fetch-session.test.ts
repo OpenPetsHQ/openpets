@@ -24,7 +24,8 @@ function fixture(deferCarry = false, blockArrival = false, area = { x: -1000, y:
   const chaseMove = deferred<void>();
   const playback: FetchPlayback = {
     revision: "r", ballUrl: "file:///ball.webp", ballSize: { width: 20, height: 20 },
-    pickupOffset: { x: 80, y: 150 }, releaseOffset: { x: 82, y: 150 },
+    pickupOffset: { x: 80, y: 150 }, releaseOffset: { x: 282, y: 150 },
+    walkTiming: () => ({ introMs: 1000, loopMs: 500, outroMs: 1000 }),
     async start(stage) {
       stages.push(stage);
       events.push(stage);
@@ -48,8 +49,11 @@ function fixture(deferCarry = false, blockArrival = false, area = { x: -1000, y:
     position: () => position,
     cursor: () => cursor,
     area,
+    motionSpeed: () => 1,
+    wait: async (delayMs) => { if (delayMs > 0) events.push("standing"); },
     move: async (target) => {
       moveCount += 1;
+      events.push("glide");
       if (deferChase && moveCount === 1) await chaseMove.promise;
       if (deferCarry && moveCount === 2) await carryMove.promise;
       if (!blockArrival) position = target;
@@ -92,18 +96,21 @@ game.session.endDrag();
 for (let i = 0; i < 1000 && game.hasTimer(); i += 1) game.advance();
 await flush();
 assert.ok(game.stages[0] === "chaseRight" || game.stages[0] === "chaseLeft");
+assert.ok(game.events.indexOf("standing") < game.events.indexOf("glide"), "the pet turns before the window moves");
+assert.equal(game.stages.includes("pickup"), false, "pickup waits until the pet has slowed down and turned back");
+game.loops[0]!.resolve("completed");
+await flush();
 assert.ok(game.events.indexOf("hide") < game.events.indexOf("pickup"));
 assert.equal(game.events.filter((event) => event.startsWith("show:")).length, 1);
-game.loops[0]!.resolve("cancelled");
-await flush();
 assert.equal(game.releases(), 0);
 game.finite[0]!.resolve("completed");
 await flush();
 assert.ok(game.stages[2] === "carryLeft" || game.stages[2] === "carryRight");
+assert.equal(game.stages.includes("release"), false);
+game.loops[1]!.resolve("completed");
+await flush();
 assert.equal(game.stages[3], "release");
 assert.equal(game.events.filter((event) => event.startsWith("show:")).length, 1);
-game.loops[1]!.resolve("cancelled");
-await flush();
 assert.equal(game.releases(), 0);
 game.finite[1]!.resolve("completed");
 await flush();
@@ -116,8 +123,12 @@ assert.equal(game.hasTimer(), true);
 game.session.endDrag();
 for (let i = 0; i < 1000 && game.hasTimer(); i += 1) game.advance();
 await flush();
+game.loops[2]!.resolve("completed");
+await flush();
 assert.equal(game.stages.filter((stage) => stage === "pickup").length, 2);
 game.finite[2]!.resolve("completed");
+await flush();
+game.loops[3]!.resolve("completed");
 await flush();
 game.finite[3]!.resolve("completed");
 await flush();
@@ -135,6 +146,8 @@ cancelled.session.beginDrag();
 cancelled.session.endDrag();
 for (let i = 0; i < 1000 && cancelled.hasTimer(); i += 1) cancelled.advance();
 await flush();
+cancelled.loops[0]!.resolve("completed");
+await flush();
 assert.equal(cancelled.stages.at(-1), "pickup");
 cancelled.session.end("cancelled");
 cancelled.finite[0]!.resolve("completed");
@@ -146,6 +159,8 @@ const interruptedCarry = fixture(true);
 interruptedCarry.session.beginDrag();
 interruptedCarry.session.endDrag();
 for (let i = 0; i < 1000 && interruptedCarry.hasTimer(); i += 1) interruptedCarry.advance();
+await flush();
+interruptedCarry.loops[0]!.resolve("completed");
 await flush();
 interruptedCarry.finite[0]!.resolve("completed");
 await flush();
@@ -178,6 +193,8 @@ for (const outcome of ["failed", "cancelled"] as const) {
   carry.session.beginDrag();
   carry.session.endDrag();
   for (let i = 0; i < 1000 && carry.hasTimer(); i += 1) carry.advance();
+  await flush();
+  carry.loops[0]!.resolve("completed");
   await flush();
   carry.finite[0]!.resolve("completed");
   await flush();
@@ -215,6 +232,8 @@ blocked.sample({ x: -250, y: 450 });
 blocked.session.endDrag();
 for (let i = 0; i < 1000 && blocked.hasTimer(); i += 1) blocked.advance();
 await flush();
+blocked.loops[0]!.resolve("completed");
+await flush();
 assert.equal(blocked.stages.includes("pickup"), false);
 assert.equal(blocked.events.includes("hide"), false);
 assert.equal(blocked.releases(), 1);
@@ -225,6 +244,8 @@ confined.session.beginDrag();
 confined.sample({ x: 800, y: 450 });
 confined.session.endDrag();
 for (let i = 0; i < 1000 && confined.hasTimer(); i += 1) confined.advance();
+await flush();
+confined.loops[0]?.resolve("completed");
 await flush();
 assert.equal(confined.stages.includes("pickup"), true);
 const contact = confined.contact();
@@ -240,7 +261,8 @@ let moves = 0;
 const waiting = createFetchSession({
   playback: {
     revision: "r", ballUrl: "file:///ball.webp", ballSize: { width: 20, height: 20 },
-    pickupOffset: { x: 50, y: 100 }, releaseOffset: { x: 50, y: 100 },
+    pickupOffset: { x: 50, y: 100 }, releaseOffset: { x: 250, y: 100 },
+    walkTiming: () => ({ introMs: 0, loopMs: 500, outroMs: 0 }),
     start: () => pendingStart.promise,
     dispose() {},
   },
@@ -248,6 +270,7 @@ const waiting = createFetchSession({
   origin: { x: 0, y: 0 }, windowSize: { width: 100, height: 100 },
   position: () => ({ x: 0, y: 0 }), cursor: () => ({ x: 50, y: 100 }),
   area: { x: 0, y: 0, width: 1000, height: 800 },
+  motionSpeed: () => 1,
   move: async () => { moves += 1; }, release() {}, onEnd() {}, onStage() {}, onRoundComplete() {},
   now: () => clock,
   setTimer: (callback) => { pendingTick = callback; return 1 as unknown as ReturnType<typeof setInterval>; },
@@ -271,6 +294,7 @@ assert.equal(moves, 0);
     playback: {
       revision: "r", ballUrl: "file:///ball.webp", ballSize: { width: 20, height: 20 },
       pickupOffset: { x: 50, y: 100 }, releaseOffset: { x: 50, y: 100 },
+      walkTiming: () => ({ introMs: 0, loopMs: 500, outroMs: 0 }),
       start: () => new Promise(() => {}),
       dispose() {},
     },
@@ -278,6 +302,7 @@ assert.equal(moves, 0);
     origin: { x: 0, y: 0 }, windowSize: { width: 100, height: 100 },
     position: () => ({ x: 0, y: 0 }), cursor: () => ({ x: 50, y: 100 }),
     area: { x: 0, y: 0, width: 1000, height: 800 },
+    motionSpeed: () => 1,
     move: async () => {}, release() {}, onEnd: (reason) => ended.push(reason), onStage() {}, onRoundComplete() {},
     now: () => 0,
     setTimer: () => 1 as unknown as ReturnType<typeof setInterval>,

@@ -443,12 +443,13 @@ function installMotionStatePublisher(window: BrowserWindow): void {
   let lastX = window.getPosition()[0];
   let lastSent: PetMotionState = "idle";
   let idleTimer: NodeJS.Timeout | null = null;
+  let strolling = false;
 
-  const sendMotionState = (state: PetMotionState): void => {
+  const sendMotionState = (state: PetMotionState, strollPasses?: number): void => {
     if (window.isDestroyed() || lastSent === state) return;
     lastSent = state;
     setPetGazeMotionState(window, state);
-    window.webContents.send("openpets:pet-motion", state);
+    window.webContents.send("openpets:pet-motion", state, strollPasses);
   };
 
   const scheduleIdle = (): void => {
@@ -466,11 +467,27 @@ function installMotionStatePublisher(window: BrowserWindow): void {
     const [x] = window.getPosition();
     const deltaX = x - lastX;
     lastX = x;
+    // A stroll already announced its whole walk; its steps are too small to detect here.
+    if (strolling) return;
 
     if (Math.abs(deltaX) >= 3) {
       sendMotionState(deltaX > 0 ? "run-right" : "run-left");
     }
     scheduleIdle();
+  };
+
+  ensurePetWindowRecord(window).motionPublisher = {
+    beginStroll(direction, passes) {
+      strolling = true;
+      if (idleTimer) clearTimeout(idleTimer);
+      idleTimer = null;
+      sendMotionState("idle");
+      sendMotionState(direction === "left" ? "run-left" : "run-right", passes);
+    },
+    endStroll() {
+      strolling = false;
+      sendMotionState("idle");
+    },
   };
 
   window.on("move", handleMove);
