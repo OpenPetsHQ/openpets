@@ -1,17 +1,49 @@
 import { useState } from "react";
-import { IconMessage } from "@tabler/icons-react";
 
 import { useI18n } from "../i18n.js";
-import { FeelingIcon } from "./manager-check-ins/FeelingIcon.js";
 import { FEELING_CONFIGS } from "./manager-check-ins/manager-check-ins-state.js";
+import { TeamPet, type TeamPetPose } from "./TeamPet.js";
 import { managerCheckInFeelingCodes, type ManagerCheckInFeelingCode } from "./teams-types.js";
 
-const answers: Record<ManagerCheckInFeelingCode, { readonly labelKey: string; readonly noteKey: string }> = {
-  good: { labelKey: "cc.teams.feeling.good", noteKey: "cc.teams.demo.note.good" },
-  steady: { labelKey: "cc.teams.feeling.steady", noteKey: "cc.teams.demo.note.steady" },
-  stretched: { labelKey: "cc.teams.feeling.stretched", noteKey: "cc.teams.demo.note.stretched" },
-  struggling: { labelKey: "cc.teams.feeling.struggling", noteKey: "cc.teams.demo.note.struggling" },
-  need_support: { labelKey: "cc.teams.feeling.need_support", noteKey: "cc.teams.demo.note.need_support" },
+interface DemoAnswer {
+  readonly labelKey: string;
+  readonly noteKey: string;
+  readonly faceUrl: string;
+  /** What the pet does when it hears this answer. */
+  readonly reaction: TeamPetPose;
+}
+
+const answers: Record<ManagerCheckInFeelingCode, DemoAnswer> = {
+  good: {
+    labelKey: "cc.teams.feeling.good",
+    noteKey: "cc.teams.demo.note.good",
+    faceUrl: "teams/feeling-good.webp",
+    reaction: "celebrate",
+  },
+  steady: {
+    labelKey: "cc.teams.feeling.steady",
+    noteKey: "cc.teams.demo.note.steady",
+    faceUrl: "teams/feeling-steady.webp",
+    reaction: "idle",
+  },
+  stretched: {
+    labelKey: "cc.teams.feeling.stretched",
+    noteKey: "cc.teams.demo.note.stretched",
+    faceUrl: "teams/feeling-stretched.webp",
+    reaction: "breathe",
+  },
+  struggling: {
+    labelKey: "cc.teams.feeling.struggling",
+    noteKey: "cc.teams.demo.note.struggling",
+    faceUrl: "teams/feeling-struggling.webp",
+    reaction: "comfort",
+  },
+  need_support: {
+    labelKey: "cc.teams.feeling.need_support",
+    noteKey: "cc.teams.demo.note.need_support",
+    faceUrl: "teams/feeling-need-support.webp",
+    reaction: "listen",
+  },
 };
 
 /**
@@ -22,7 +54,8 @@ const answers: Record<ManagerCheckInFeelingCode, { readonly labelKey: string; re
 export function CheckInDemo() {
   const { t } = useI18n();
   const [feeling, setFeeling] = useState<ManagerCheckInFeelingCode>("need_support");
-  const note = t(answers[feeling].noteKey);
+  const answer = answers[feeling];
+  const note = t(answer.noteKey);
 
   return (
     <section className="cc-teams-section">
@@ -36,25 +69,36 @@ export function CheckInDemo() {
 
         <div className="cc-teams-desk">
           <h3 className="cc-stage-pill">{t("cc.teams.demo.desk")}</h3>
-          <div className="cc-teams-ask" role="group" aria-labelledby="cc-teams-ask-title">
+          <div
+            className={`cc-teams-ask tone-${FEELING_CONFIGS[feeling].tone}`}
+            role="group"
+            aria-labelledby="cc-teams-ask-title"
+          >
             <strong id="cc-teams-ask-title">{t("cc.teams.demo.question")}</strong>
             <div className="cc-teams-feelings">
-              {managerCheckInFeelingCodes.map((code) => (
-                <button
-                  key={code}
-                  type="button"
-                  className={`cc-teams-feeling tone-${FEELING_CONFIGS[code].tone}`}
-                  aria-pressed={feeling === code}
-                  onClick={() => setFeeling(code)}
-                >
-                  <FeelingIcon code={code} size={24} />
-                  <span>{t(answers[code].labelKey)}</span>
-                </button>
-              ))}
+              {managerCheckInFeelingCodes.map((code) => {
+                const label = t(answers[code].labelKey);
+                return (
+                  <button
+                    key={code}
+                    type="button"
+                    className="cc-teams-feeling"
+                    aria-label={label}
+                    aria-pressed={feeling === code}
+                    title={label}
+                    onClick={() => setFeeling(code)}
+                  >
+                    <img src={answers[code].faceUrl} alt="" draggable={false} />
+                  </button>
+                );
+              })}
             </div>
-            <p className="cc-teams-ask-note">{note}</p>
+            <div className="cc-teams-answer">
+              <b>{t(answer.labelKey)}</b>
+              <p>{note}</p>
+            </div>
           </div>
-          <span className="cc-teams-desk-pet" aria-hidden="true" />
+          <TeamPet pose={answer.reaction} className="cc-teams-desk-pet" />
         </div>
 
         <div className="cc-teams-dashboard">
@@ -67,6 +111,7 @@ export function CheckInDemo() {
             <ul aria-label={t("cc.teams.tab.checkins")} aria-live="polite">
               <DashboardEntry key={feeling} name="Maya" time={t("cc.teams.demo.justNow")} feeling={feeling} note={note} isLive />
               <DashboardEntry name="Noah" time={t("teams.checkIn.relativeDate.today")} feeling="good" note={t("cc.teams.demo.note.noah")} />
+              <DashboardEntry name="Aiko" time={t("teams.checkIn.relativeDate.today")} feeling="steady" note={t("cc.teams.demo.note.aiko")} />
             </ul>
           </div>
         </div>
@@ -88,25 +133,19 @@ function DashboardEntry({ name, time, feeling, note, isLive = false }: {
   readonly isLive?: boolean;
 }) {
   const { t } = useI18n();
-  const { tone } = FEELING_CONFIGS[feeling];
+  const { labelKey, faceUrl } = answers[feeling];
 
   return (
-    <li className={`cc-teams-entry tone-${tone} ${isLive ? "is-live" : ""}`}>
-      <div className="cc-teams-entry-head">
-        <span className="cc-teams-avatar" aria-hidden="true">{name.slice(0, 1)}</span>
-        <div>
+    <li className={`cc-teams-entry tone-${FEELING_CONFIGS[feeling].tone} ${isLive ? "is-live" : ""}`}>
+      <img src={faceUrl} alt="" draggable={false} />
+      <div>
+        <div className="cc-teams-entry-head">
           <strong>{name}</strong>
           <small>{time}</small>
         </div>
-        <span className={`cc-checkin-badge tone-${tone}`}>
-          <FeelingIcon code={feeling} />
-          <span>{t(answers[feeling].labelKey)}</span>
-        </span>
+        <b>{t(labelKey)}</b>
+        <p>{note}</p>
       </div>
-      <p>
-        <IconMessage size={14} aria-hidden="true" />
-        {note}
-      </p>
     </li>
   );
 }

@@ -5,12 +5,13 @@ import type { PetChoiceRound, StudioChallengeSummary } from "../../../studio/stu
 import { safeStudioMediaUrl } from "../components/PetSprite.js";
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n.js";
-import { resolveChallengeArt } from "./challenge-art.js";
+import { resolveChallengeArt, type ChallengeArt } from "./challenge-art.js";
+import { ChallengeBandContent } from "./ChallengeBand.js";
 import { PetLink, type PetLinkTarget } from "./PetLink.js";
 
-/** A win in the feed: shaped like any other post, with the trophy where the author goes. */
-function WinnerPost({ trophyUrl, title, context, pictureUrl, pet, action, onOpenPet }: {
-  readonly trophyUrl: string;
+/** A win in the feed: the gold band of a winning post, then the pet or photo that won. */
+function WinnerPost({ art, title, context, pictureUrl, pet, action, onOpenPet }: {
+  readonly art: ChallengeArt;
   readonly title: string;
   readonly context: string;
   readonly pictureUrl: string | undefined;
@@ -19,16 +20,10 @@ function WinnerPost({ trophyUrl, title, context, pictureUrl, pet, action, onOpen
   readonly onOpenPet: (pet: PetLinkTarget) => void;
 }) {
   return (
-    <article className="cc-feed-card">
-      <header className="cc-feed-card-header">
-        <div className="cc-feed-actor">
-          <img src={trophyUrl} alt="" className="cc-winner-trophy" />
-          <div className="cc-feed-actor-meta">
-            <PetLink pet={pet} className="cc-feed-actor-name" onOpenPet={onOpenPet}>{title}</PetLink>
-            <span className="cc-feed-actor-sub">{context}</span>
-          </div>
-        </div>
-      </header>
+    <article className="cc-feed-card is-challenge is-won is-tone-cup">
+      <PetLink pet={pet} className="cc-challenge-band" onOpenPet={onOpenPet}>
+        <ChallengeBandContent art={art} title={title} detail={context} />
+      </PetLink>
       {pictureUrl && (
         <PetLink pet={pet} className="cc-post-stage cc-winner-stage" onOpenPet={onOpenPet}>
           <img src={pictureUrl} alt="" loading="lazy" />
@@ -55,7 +50,7 @@ export function PetChoiceWinnerCard({ round, installedPetIds, installingId, onIn
 
   return (
     <WinnerPost
-      trophyUrl={resolveChallengeArt({ slug: "pet-vote" }).imageUrl}
+      art={resolveChallengeArt({ slug: "pet-vote" })}
       title={t("cc.feed.petVote.wonTitle")}
       context={`${round.theme} · ${votes}`}
       pictureUrl={safeStudioMediaUrl(winner?.imageUrl ?? undefined)}
@@ -87,7 +82,7 @@ export function PhotoPrizeCard({ challenge, installedPetIds, installingId, onIns
 
   return (
     <WinnerPost
-      trophyUrl={resolveChallengeArt(challenge).imageUrl}
+      art={resolveChallengeArt(challenge)}
       title={t("cc.feed.petVote.photoPetTitle")}
       context={`${name} · ${challenge.title}`}
       pictureUrl={safeStudioMediaUrl(challenge.winner?.moment?.images[0]?.url)}

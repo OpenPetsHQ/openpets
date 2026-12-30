@@ -1,9 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   IconCheck,
+  IconCheckbox,
+  IconLayoutList,
   IconLink,
   IconRefresh,
   IconSparkles,
+  IconSpeakerphone,
+  IconTrophy,
   IconX,
 } from "@tabler/icons-react";
 
@@ -102,6 +106,7 @@ export function FeedPage({
   onOpenPlugin,
   onBrowseAllPets,
   onCreatePet,
+  onOpenCreators,
   onOpenFeedbackPets,
   onInstallPlugin,
   onRefreshPetsState,
@@ -139,6 +144,7 @@ export function FeedPage({
   readonly onOpenPlugin: (pluginId: string) => void;
   readonly onBrowseAllPets: () => void;
   readonly onCreatePet: () => void;
+  readonly onOpenCreators: () => void;
   readonly onOpenFeedbackPets?: () => void;
   readonly onInstallPlugin: (
     pluginId: string,
@@ -392,10 +398,10 @@ export function FeedPage({
   const hasUnvotedBallot = feed.openRound?.myVote === null;
   const latestUpdate = feed.officialPosts.find((post) => post.pinned) ?? feed.officialPosts[0] ?? null;
   const mainTabs: readonly PageTab<CommunityTabId>[] = [
-    { id: "feed", label: t("cc.feed.tab.feed") },
-    { id: "challenges", label: t("cc.feed.tab.challenges") },
-    { id: "pet-vote", label: t("cc.feed.tab.petVote"), dot: hasUnvotedBallot },
-    { id: "updates", label: t("cc.feed.tab.updates") },
+    { id: "feed", label: t("cc.feed.tab.feed"), icon: <IconLayoutList /> },
+    { id: "challenges", label: t("cc.feed.tab.challenges"), icon: <IconTrophy /> },
+    { id: "pet-vote", label: t("cc.feed.tab.petVote"), icon: <IconCheckbox />, dot: hasUnvotedBallot },
+    { id: "updates", label: t("cc.feed.tab.updates"), icon: <IconSpeakerphone /> },
   ];
   const inDetailView = Boolean(activeCreatorUsername || activeChallengeSlug);
 
@@ -591,6 +597,7 @@ export function FeedPage({
           onOpenChallenge={handleOpenChallenge}
           onOpenPetVoteTab={() => handleSelectTab("pet-vote")}
           onOpenUpdatesTab={() => handleSelectTab("updates")}
+          onOpenCreators={onOpenCreators}
           onPostMoment={() => handleOpenComposer()}
           onOpenCreator={handleOpenCreator}
           onToggleHeart={feed.handleHeartClick}

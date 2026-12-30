@@ -49,6 +49,7 @@ export function StudioPage({
   onProjectRemoved,
   onOpenBuyCredits,
   onOpenGetPets,
+  onOpenCreators,
   onOpenInstalledPet,
   onOpenSignIn,
   onPetInstalled,
@@ -76,6 +77,7 @@ export function StudioPage({
   readonly onProjectRemoved: (projectId: string) => void;
   readonly onOpenBuyCredits: (options?: OpenBuyCreditsOptions) => void;
   readonly onOpenGetPets: () => void;
+  readonly onOpenCreators: () => void;
   readonly onOpenInstalledPet: (petId: string) => void;
   readonly onOpenSignIn: (reopenCreate?: boolean) => void;
   readonly onPetInstalled: (petId: string) => void;
@@ -247,6 +249,7 @@ export function StudioPage({
           onCreate={() => setCreateOpen(true)}
           onSignIn={() => onOpenSignIn(true)}
           onBrowsePets={onOpenGetPets}
+          onOpenCreators={onOpenCreators}
         />
       )}
 

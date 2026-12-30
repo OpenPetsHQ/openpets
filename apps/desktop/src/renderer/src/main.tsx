@@ -371,7 +371,9 @@ function ControlCenter() {
 
   return (
     <AppShell
-      route={router.currentRoute}
+      route={router.currentRoute === "creators"
+        ? router.detailReturnTarget?.route ?? "feed"
+        : router.currentRoute}
       logoUrl={openPetsLogoUrl}
       companionCount={pets.state ? pets.myPets.length : null}
       whatsNewUnreadCount={communityUnreadCount}

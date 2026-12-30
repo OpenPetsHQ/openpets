@@ -23,18 +23,6 @@ export type TeamAccessRequest = {
   readonly message: string;
 };
 
-export type TeamAccessRequestFailure =
-  /** The details were rejected. */
-  | "invalid"
-  /** openpets.dev could not be reached. */
-  | "offline"
-  /** openpets.dev answered, but could not take the request. */
-  | "unavailable";
-
-export type TeamAccessRequestResult =
-  | { readonly ok: true }
-  | { readonly ok: false; readonly reason: TeamAccessRequestFailure };
-
 export function isEmailAddress(value: string): boolean {
   return value.length <= TEAM_ACCESS_REQUEST_LIMITS.email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 }

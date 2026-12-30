@@ -234,6 +234,7 @@ const api: ControlCenterApi = {
   openCreatorPage: (creatorId) => invoke("openpets:open-creator-page", creatorId),
   openMarketplacePage: (pluginId) => invoke("openpets:open-marketplace-page", pluginId),
   requestTeamAccess: (request) => invoke("openpets:teams-request-access", request),
+  sendCreatorRequest: (request) => invoke("openpets:creators-send-request", request),
   openOrganizationsPage: () => invoke("openpets:open-organizations-page"),
   removePet: (petId) => invoke("openpets:remove-pet", petId),
   onRouteChange: (callback) => subscribe("openpets:control-center-route", callback),

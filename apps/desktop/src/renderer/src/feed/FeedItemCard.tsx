@@ -11,7 +11,6 @@ import {
   IconPaw,
   IconPuzzle,
   IconTrash,
-  IconTrophy,
   IconX,
 } from "@tabler/icons-react";
 
@@ -20,6 +19,7 @@ import type {
   FeedMoment,
   FeedMomentPet,
   ShareLinkTarget,
+  StudioChallengeSummary,
   StudioCommentTargetKind,
   StudioHeartTargetKind,
   StudioReportTargetKind,
@@ -32,6 +32,8 @@ import { useI18n } from "../i18n.js";
 import { getCatalogPetSpriteLayout } from "../pet-preview-state.js";
 import { formatCompactCount } from "../pets/pet-browser-helpers.js";
 import { RarityBadge } from "../pets/motion-rarity.js";
+import { resolveChallengeArt } from "./challenge-art.js";
+import { ChallengeBand, type ChallengeRole } from "./ChallengeBand.js";
 import { MomentPetPicture } from "./MomentPetPicture.js";
 import { PetLink, type PetLinkTarget } from "./PetLink.js";
 import { PictureLightbox, type LightboxPicture } from "./PictureLightbox.js";
@@ -56,21 +58,29 @@ function eventContextLabel(item: FeedItem, t: (key: string, params?: Record<stri
       const hearts = typeof item.data.hearts === "number" ? String(item.data.hearts) : "";
       return hearts ? t("cc.feed.event.milestone", { count: hearts }) : t("cc.feed.event.milestoneGeneric");
     }
-    case "challenge_entry": {
-      const ch = item.data.challenge as { readonly title?: unknown } | undefined;
-      return typeof ch?.title === "string" && ch.title
-        ? t("cc.feed.event.challengeEntryNamed", { title: ch.title })
-        : t("cc.feed.event.challengeEntry");
-    }
-    case "challenge_won": {
-      const ch = item.data.challenge as { readonly title?: unknown } | undefined;
-      return typeof ch?.title === "string" && ch.title
-        ? t("cc.feed.event.challengeWonNamed", { title: ch.title })
-        : t("cc.feed.event.challengeWon");
-    }
+    // The band on top of the card names the challenge.
+    case "challenge_entry":
+    case "challenge_won":
+      return null;
     case "moment":
       return item.moment?.playdate ? t("cc.feed.event.playdate") : null;
   }
+}
+
+/** The challenge a post was entered in or won; older entry posts name it only in the event. */
+function resolvePostChallenge(item: FeedItem): { readonly slug: string; readonly title: string } | null {
+  const event = item.data.challenge as { readonly slug?: unknown; readonly title?: unknown } | undefined;
+  if (typeof event?.slug === "string" && event.slug && typeof event.title === "string" && event.title) {
+    return { slug: event.slug, title: event.title };
+  }
+  return item.moment?.challenge ?? null;
+}
+
+/** A shared pet carries a challenge only when it was made from that contest's winning photo. */
+function resolveChallengeRole(item: FeedItem): ChallengeRole {
+  if (item.kind === "challenge_won") return "winner";
+  if (item.kind === "pet_shared") return "prize";
+  return "entry";
 }
 
 function resolveHeartInfo(item: FeedItem): {
@@ -232,25 +242,17 @@ function MomentBody({ moment, onOpenPet, onOpenLightbox }: {
   );
 }
 
-/** The line under the author: what happened, linked to the challenge or pet it is about. */
-function PostContext({ item, onOpenChallenge, onOpenPet }: {
+/** The line under the author: what happened, linked to the pet it is about. */
+function PostContext({ item, onOpenPet }: {
   readonly item: FeedItem;
-  readonly onOpenChallenge: (slug: string) => void;
   readonly onOpenPet: (pet: PetLinkTarget) => void;
 }) {
   const { t } = useI18n();
   const label = eventContextLabel(item, t);
   if (label === null) {
-    return <span className="cc-feed-actor-context">@{item.actor.username}</span>;
-  }
-  const challenge = item.data.challenge as { readonly slug?: unknown } | undefined;
-  if (typeof challenge?.slug === "string" && challenge.slug) {
-    const { slug } = challenge;
-    return (
-      <button type="button" className="cc-pet-link cc-feed-actor-context is-event" onClick={() => onOpenChallenge(slug)}>
-        {label}
-      </button>
-    );
+    return item.actor.name && item.actor.name !== item.actor.username
+      ? <span className="cc-feed-actor-context">@{item.actor.username}</span>
+      : null;
   }
   const original = item.kind === "pet_remixed" ? item.pet?.remixOf ?? null : null;
   return (
@@ -260,6 +262,7 @@ function PostContext({ item, onOpenChallenge, onOpenPet }: {
 
 export function FeedItemCard({
   item,
+  activeChallenges,
   installedPetIds,
   installedPluginIds,
   installingId,
@@ -277,6 +280,7 @@ export function FeedItemCard({
   onReport,
 }: {
   readonly item: FeedItem;
+  readonly activeChallenges: readonly StudioChallengeSummary[];
   readonly installedPetIds: ReadonlySet<string>;
   readonly installedPluginIds: ReadonlySet<string>;
   readonly installingId: string | null;
@@ -327,8 +331,15 @@ export function FeedItemCard({
 
   const { plugin } = item;
   const pluginIconUrl = safeStudioMediaUrl(plugin?.iconUrl ?? undefined);
-  // Entry and win posts already name their challenge under the author.
-  const challenge = item.kind === "moment" ? item.moment?.challenge ?? null : null;
+  const challenge = resolvePostChallenge(item);
+  const runningChallenge = activeChallenges.find((candidate) => candidate.slug === challenge?.slug) ?? null;
+  const challengeArt = challenge ? resolveChallengeArt(runningChallenge ?? challenge) : null;
+  const challengeRole = resolveChallengeRole(item);
+  const cardClassName = [
+    "cc-feed-card",
+    challengeArt && challengeRole === "entry" ? `is-challenge ${challengeArt.toneClass}` : "",
+    challengeArt && challengeRole !== "entry" ? "is-challenge is-won is-tone-cup" : "",
+  ].filter(Boolean).join(" ");
 
   function openComments(): void {
     if (commentTarget) {
@@ -337,7 +348,16 @@ export function FeedItemCard({
   }
 
   return (
-    <article className="cc-feed-card">
+    <article className={cardClassName}>
+      {challenge && challengeArt && (
+        <ChallengeBand
+          art={challengeArt}
+          title={challenge.title}
+          role={challengeRole}
+          running={runningChallenge}
+          onOpen={() => onOpenChallenge(challenge.slug)}
+        />
+      )}
       <header className="cc-feed-card-header">
         <div className="cc-feed-actor">
           <button
@@ -363,9 +383,7 @@ export function FeedItemCard({
               {actorName}
             </button>
             <span className="cc-feed-actor-sub">
-              {item.kind === "challenge_won" && <IconTrophy size={13} aria-hidden="true" />}
-              <PostContext item={item} onOpenChallenge={onOpenChallenge} onOpenPet={onOpenPet} />
-              <span aria-hidden="true">·</span>
+              <PostContext item={item} onOpenPet={onOpenPet} />
               <span className="cc-feed-actor-time">{formatTimeAgo(item.createdAt, locale)}</span>
             </span>
           </div>
@@ -506,12 +524,6 @@ export function FeedItemCard({
         )}
 
         <div className="cc-post-actions-end">
-          {challenge && (
-            <button type="button" className="cc-feed-challenge-tag" onClick={() => onOpenChallenge(challenge.slug)}>
-              <IconTrophy size={12} aria-hidden="true" />
-              {challenge.title}
-            </button>
-          )}
           {item.pet && (
             <PostInstallButton
               label={isInstallingThisPet ? t("cc.feed.installing") : t("cc.feed.installPet")}

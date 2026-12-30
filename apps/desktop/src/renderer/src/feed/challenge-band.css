@@ -1,0 +1,102 @@
+/* A challenge post wears a soft tint of its challenge's colour: a band on top and a thin edge around the card. */
+
+.cc-feed-card.is-challenge {
+  --band: color-mix(in srgb, var(--tone) 50%, var(--cc-card));
+  border-color: var(--tone);
+}
+
+/* A win keeps the full gold, so it still stands out from entries. */
+.cc-feed-card.is-won {
+  --band: var(--tone);
+}
+
+/* The picture of a win starts right under the band. */
+.cc-challenge-band + .cc-post-stage {
+  margin-top: 0;
+}
+
+.cc-challenge-band {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 7px 14px 7px 12px;
+  border: 0;
+  background: var(--band);
+  color: var(--tone-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cc-challenge-band-art {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 42px;
+}
+
+.cc-challenge-band-art img {
+  display: block;
+  width: 42px;
+  height: 44px;
+  object-fit: contain;
+}
+
+.cc-challenge-band-art img.is-picture {
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  object-fit: cover;
+}
+
+.cc-challenge-band-copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  font-size: 12.5px;
+  line-height: 1.35;
+}
+
+.cc-challenge-band-copy strong {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cc-challenge-band > svg {
+  flex: none;
+  transition: transform 120ms ease;
+}
+
+.cc-challenge-band:hover {
+  color: var(--tone-ink);
+}
+
+/* A win whose pet is not ready yet leads nowhere. */
+span.cc-challenge-band {
+  cursor: default;
+}
+
+span.cc-challenge-band > svg {
+  display: none;
+}
+
+.cc-challenge-band:hover > svg {
+  transform: translateX(3px);
+}
+
+.cc-challenge-band:focus-visible {
+  outline: 2px solid var(--cc-accent);
+  outline-offset: -3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cc-challenge-band > svg {
+    transition: none;
+  }
+}

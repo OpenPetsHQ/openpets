@@ -30,6 +30,7 @@ const FeedPage = lazy(() => import("../feed/FeedPage.js").then((m) => ({ default
 const NotificationsPage = lazy(() => import("../feed/NotificationsPage.js").then((m) => ({ default: m.NotificationsPage })));
 const StudioPage = lazy(() => import("../studio/StudioPage.js").then((m) => ({ default: m.StudioPage })));
 const AgentsPage = lazy(() => import("../integrations/index.js").then((m) => ({ default: m.AgentsPage })));
+const CreatorsPage = lazy(() => import("../creators/CreatorsPage.js").then((m) => ({ default: m.CreatorsPage })));
 const TeamsView = lazy(() => import("../teams/TeamsView.js").then((m) => ({ default: m.TeamsView })));
 
 /**
@@ -205,6 +206,7 @@ export function ControlCenterRoutes(options: {
           router.setFeedbackDeepLink({ category: "pet", compose: true });
           router.navigateToRoute("feedback");
         }}
+        onOpenCreators={() => router.openCreators({ route: "get-pets", backLabel: t("cc.nav.getPets") })}
       />
     );
   }
@@ -318,6 +320,7 @@ export function ControlCenterRoutes(options: {
         onOpenPlugin={(pluginId) => router.openPluginsDeepLink({ pluginId, returnTarget: feedReturnTarget })}
         onBrowseAllPets={() => router.navigateToRoute("get-pets")}
         onCreatePet={() => router.openStudioDeepLink({ create: true })}
+        onOpenCreators={() => router.openCreators(feedReturnTarget)}
         onOpenFeedbackPets={() => {
           router.setFeedbackDeepLink({ category: "pet", compose: true });
           router.navigateToRoute("feedback");
@@ -412,6 +415,7 @@ export function ControlCenterRoutes(options: {
           onProjectRemoved={(projectId) => studioProjects.removeProject(projectId, studioSessionKey)}
           onOpenBuyCredits={onOpenBuyCredits}
           onOpenGetPets={() => router.navigateToRoute("get-pets")}
+          onOpenCreators={() => router.openCreators({ route: "studio", backLabel: t("cc.nav.studio") })}
           onOpenInstalledPet={(petId) => openDeepLinkedPet("pets", petId)}
           onOpenSignIn={(reopenCreate) =>
             globalSession.openSignIn(
@@ -422,6 +426,16 @@ export function ControlCenterRoutes(options: {
             void pets.loadPetsData();
             openDeepLinkedPet("pets", petId);
           }}
+        />
+      );
+    }
+    if (router.currentRoute === "creators") {
+      return (
+        <CreatorsPage
+          api={api}
+          backLabel={router.detailReturnTarget?.backLabel ?? t("cc.nav.feed")}
+          onBack={router.closeDetail}
+          onOpenStudio={() => router.navigateToRoute("studio")}
         />
       );
     }

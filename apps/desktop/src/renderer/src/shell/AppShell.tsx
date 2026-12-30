@@ -28,8 +28,8 @@ import { useAnchoredPopover } from "../hooks/useAnchoredPopover.js";
 import { useI18n } from "../i18n.js";
 import { studioArtUrl } from "../studio/studio-art.js";
 
-/** Sidebar destinations. "get-pets" and "notifications" are renderer-only; "ai-setup" redirects into Agents > AI Setup. */
-export type ShellRoute = "pets" | "feed" | "get-pets" | "studio" | "plugins" | "assistant" | "integrations" | "teams" | "feedback" | "settings" | "notifications";
+/** Page routes. "get-pets", "notifications" and "creators" are renderer-only, and "creators" has no sidebar item; "ai-setup" redirects into Agents > AI Setup. */
+export type ShellRoute = "pets" | "feed" | "get-pets" | "studio" | "plugins" | "assistant" | "integrations" | "teams" | "feedback" | "settings" | "notifications" | "creators";
 
 export interface ShellAccountFooterState {
   readonly loading: boolean;

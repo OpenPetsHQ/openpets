@@ -12,16 +12,9 @@ import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n.js";
 import { CheckInDemo } from "./CheckInDemo.js";
 import { RequestAccessDialog } from "./RequestAccessDialog.js";
+import { TeamsHero } from "./TeamsHero.js";
 import type { TeamsApi } from "./teams-types.js";
 import "./teams-intro.css";
-
-const nudges = [
-  { art: "morning.webp", labelKey: "cc.teams.nudge.morning" },
-  { art: "focus.webp", labelKey: "cc.teams.nudge.focus" },
-  { art: "water.webp", labelKey: "cc.teams.nudge.water" },
-  { art: "stretch.webp", labelKey: "cc.teams.nudge.stretch" },
-  { art: "breathe.webp", labelKey: "cc.teams.nudge.breathe" },
-] as const;
 
 const promises = [
   {
@@ -43,7 +36,7 @@ const promises = [
 
 /**
  * Teams for someone who is not in one: what it does for a workplace, a check-in
- * to try, and a request form. People who were invited find their way at the end.
+ * to try, what they can make their own, and a request form. People who were invited find their way at the end.
  */
 export function TeamsIntro({ api, checkingInvitation, onCheckInvitation }: {
   readonly api: Pick<TeamsApi, "requestTeamAccess" | "openOrganizationsPage">;
@@ -56,53 +49,32 @@ export function TeamsIntro({ api, checkingInvitation, onCheckInvitation }: {
 
   return (
     <div className="cc-teams-intro">
-      <section className="cc-teams-hero" data-pet-tone="sky">
-        <div className="cc-teams-hero-copy">
-          <h1>{t("cc.teams.intro.title")}</h1>
-          <p>{t("cc.teams.intro.body")}</p>
-          <Button onClick={openRequest}>{t("cc.teams.request.cta")}</Button>
-          <small>{t("cc.teams.intro.note")}</small>
-        </div>
-        <img src="teams/hero.webp" alt="" draggable={false} fetchPriority="high" />
-      </section>
+      <TeamsHero onRequestAccess={openRequest} />
 
       <CheckInDemo />
 
-      <section className="cc-teams-section">
-        <div className="cc-teams-section-head">
-          <h2>{t("cc.teams.nudges.title")}</h2>
-          <p>{t("cc.teams.nudges.body")}</p>
-        </div>
-        <ul className="cc-teams-nudges">
-          {nudges.map((nudge) => (
-            <li key={nudge.art}>
-              <img src={`teams/${nudge.art}`} alt="" loading="lazy" draggable={false} />
-              <strong>{t(nudge.labelKey)}</strong>
-            </li>
-          ))}
-        </ul>
+      <section className="cc-teams-own">
+        <article className="cc-teams-panel" data-pet-tone="mint">
+          <img src="teams/mascot.webp" alt="" loading="lazy" draggable={false} />
+          <h2>{t("cc.teams.mascot.title")}</h2>
+          <p>{t("cc.teams.mascot.body")}</p>
+        </article>
+        <article className="cc-teams-panel" data-pet-tone="lilac">
+          <img src="teams/plugins.webp" alt="" loading="lazy" draggable={false} />
+          <h2>{t("cc.teams.plugins.title")}</h2>
+          <p>{t("cc.teams.plugins.body")}</p>
+        </article>
       </section>
 
-      <section className="cc-teams-company">
-        <div className="cc-teams-mascot" data-pet-tone="mint">
-          <img src="teams/mascot.webp" alt="" loading="lazy" draggable={false} />
-          <div>
-            <h2>{t("cc.teams.mascot.title")}</h2>
-            <p>{t("cc.teams.mascot.body")}</p>
-          </div>
-        </div>
-        <ul className="cc-teams-promises">
-          {promises.map((promise) => (
-            <li key={promise.titleKey}>
-              <span className="cc-panel-icon" aria-hidden="true">{promise.icon}</span>
-              <div>
-                <strong>{t(promise.titleKey)}</strong>
-                <p>{t(promise.bodyKey)}</p>
-              </div>
-            </li>
-          ))}
-        </ul>
-      </section>
+      <ul className="cc-teams-promises">
+        {promises.map((promise) => (
+          <li key={promise.titleKey}>
+            <span className="cc-panel-icon" aria-hidden="true">{promise.icon}</span>
+            <strong>{t(promise.titleKey)}</strong>
+            <p>{t(promise.bodyKey)}</p>
+          </li>
+        ))}
+      </ul>
 
       <section className="cc-teams-closing" data-pet-tone="sky">
         <div>

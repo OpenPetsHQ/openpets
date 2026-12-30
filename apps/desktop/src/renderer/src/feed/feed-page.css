@@ -427,6 +427,12 @@ body.theme-dark .cc-vote-strip {
   flex: none;
 }
 
+/* The dot belongs to the pair: a time on its own starts the line without one. */
+.cc-feed-actor-context + .cc-feed-actor-time::before {
+  content: "·" / "";
+  margin-right: 5px;
+}
+
 :where(.cc-feed-actor-avatar, .cc-feed-actor-name, .cc-pet-link) {
   padding: 0;
   border: 0;
@@ -558,12 +564,6 @@ body.theme-dark .cc-vote-strip {
   gap: 20px;
   min-block-size: 220px;
   padding: 28px 16px;
-}
-
-.cc-winner-trophy {
-  inline-size: 40px;
-  block-size: 44px;
-  object-fit: contain;
 }
 
 .cc-winner-stage img {
@@ -1063,25 +1063,6 @@ body.theme-dark .cc-feed-installed-chip {
 .cc-feed-link-btn.is-subtle {
   color: var(--cc-ink-2);
   font-size: 12px;
-}
-
-.cc-feed-challenge-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 3px 8px;
-  border-radius: 999px;
-  border: none;
-  background: color-mix(in srgb, #d97706 14%, var(--cc-surface));
-  color: #b45309;
-  font-size: 11.5px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-body.theme-dark .cc-feed-challenge-tag {
-  background: color-mix(in srgb, #f59e0b 20%, var(--cc-surface));
-  color: #fbbf24;
 }
 
 .cc-post-menu-wrap {
@@ -1593,7 +1574,6 @@ dialog.cc-modal.cc-feed-lightbox-modal {
 .cc-feed-icon-btn:focus-visible,
 .cc-feed-link-btn:focus-visible,
 .cc-feed-inline-user:focus-visible,
-.cc-feed-challenge-tag:focus-visible,
 .cc-popover-menu-item:focus-visible,
 .cc-photo-contest-drop:focus-visible,
 .cc-feed-lightbox-close:focus-visible,

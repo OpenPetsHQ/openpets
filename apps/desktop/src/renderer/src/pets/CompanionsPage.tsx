@@ -53,9 +53,9 @@ export type CompanionCardPet = {
 };
 
 /**
- * The Companions page: a picker of the user's pets, primary first and the
- * ones on the desktop before hidden ones. Opening a card shows that pet's
- * page; details are never edited here.
+ * The Companions page: one grid of the user's pets, primary first and the ones
+ * on the desktop before hidden ones, which are faded. Opening a card shows that
+ * pet's page; details are never edited here.
  */
 export function CompanionsPage({ pets, status, onRetry, primaryCompanionId, busy, motionPlaybackApi, onOpen, onToggleVisible, onToggleFavorite, customScenes, onChooseScene, onRemove, onGetPets, onOpenStudio, onImportFile }: {
   readonly pets: readonly CompanionCardPet[];
@@ -91,9 +91,11 @@ export function CompanionsPage({ pets, status, onRetry, primaryCompanionId, busy
     if (pet.format === "motion") return 1;
     return 2;
   };
-  const ordered = [...pets].sort((left, right) => rank(left) - rank(right));
+  const wasHidden = useHiddenWhenFirstShown(pets);
+  const ordered = [...pets].sort((left, right) => (
+    Number(wasHidden(left)) - Number(wasHidden(right)) || rank(left) - rank(right)
+  ));
   const onDesktop = ordered.filter((pet) => pet.companion?.visible);
-  const hidden = ordered.filter((pet) => !pet.companion?.visible);
   const primaryPet = ordered.find((pet) => isPrimary(pet) && pet.companion !== null && !pet.broken)
     ?? ordered.find((pet) => pet.companion !== null && !pet.broken)
     ?? null;
@@ -142,10 +144,7 @@ export function CompanionsPage({ pets, status, onRetry, primaryCompanionId, busy
       />
 
       {status === "loading" ? (
-        <section className="cc-group">
-          <h2 className="cc-group-title">{t("cc.companions.onDesktop")}</h2>
-          <PetCardSkeletons count={3} className="cc-card-grid" label={t("cc.companions.title")} />
-        </section>
+        <PetCardSkeletons count={3} className="cc-card-grid" label={t("cc.companions.title")} />
       ) : status === "failed" ? (
         <IllustratedEmpty
           art="empty-offline"
@@ -164,30 +163,7 @@ export function CompanionsPage({ pets, status, onRetry, primaryCompanionId, busy
         />
       ) : (
         <>
-          {onDesktop.length > 0 ? (
-            <section className="cc-group">
-              <h2 className="cc-group-title">
-                {t("cc.companions.onDesktop")} <span className="cc-count">{onDesktop.length}</span>
-              </h2>
-              <div className="cc-card-grid">
-                {onDesktop.map(renderCard)}
-                {pets.length <= 2 && (
-                  <button
-                    type="button"
-                    className="cc-card-ghost"
-                    disabled={busy}
-                    onClick={() => setAdding(true)}
-                  >
-                    <span className="cc-card-ghost-icon" aria-hidden="true">
-                      <IconPlus size={20} />
-                    </span>
-                    <strong>{t("cc.companions.add")}</strong>
-                    <span>{t("cc.companions.emptyBody")}</span>
-                  </button>
-                )}
-              </div>
-            </section>
-          ) : (
+          {onDesktop.length === 0 && (
             <div className="cc-notice is-info" role="status">
               <IconEyeOff />
               <span>{t("cc.companions.allHidden")}</span>
@@ -206,14 +182,23 @@ export function CompanionsPage({ pets, status, onRetry, primaryCompanionId, busy
               )}
             </div>
           )}
-          {hidden.length > 0 && (
-            <section className="cc-group">
-              <h2 className="cc-group-title">
-                {t("cc.companions.hidden")} <span className="cc-count">{hidden.length}</span>
-              </h2>
-              <div className="cc-card-grid">{hidden.map(renderCard)}</div>
-            </section>
-          )}
+          <div className="cc-card-grid">
+            {ordered.map(renderCard)}
+            {pets.length <= 2 && (
+              <button
+                type="button"
+                className="cc-card-ghost"
+                disabled={busy}
+                onClick={() => setAdding(true)}
+              >
+                <span className="cc-card-ghost-icon" aria-hidden="true">
+                  <IconPlus size={20} />
+                </span>
+                <strong>{t("cc.companions.add")}</strong>
+                <span>{t("cc.companions.emptyBody")}</span>
+              </button>
+            )}
+          </div>
         </>
       )}
 
@@ -227,6 +212,18 @@ export function CompanionsPage({ pets, status, onRetry, primaryCompanionId, busy
       </div>
     </MotionPreviewPlaybackContext.Provider>
   );
+}
+
+/**
+ * Whether a pet was hidden when this page first showed it. Sorting by that, not
+ * by the live value, keeps a card in place when its desktop switch is flipped.
+ */
+function useHiddenWhenFirstShown(pets: readonly CompanionCardPet[]): (pet: CompanionCardPet) => boolean {
+  const [hiddenById] = useState(() => new Map<string, boolean>());
+  for (const pet of pets) {
+    if (!hiddenById.has(pet.id)) hiddenById.set(pet.id, !pet.companion?.visible);
+  }
+  return (pet) => hiddenById.get(pet.id) ?? false;
 }
 
 function CompanionCard({ pet, primary, busy, reducedMotion = false, getPetAnimations, onOpen, onToggleVisible, onToggleFavorite, customScenes, onChooseScene, onRemove }: {

@@ -141,9 +141,14 @@ server packs.
 
 Until this computer joins a team or has an invitation waiting, the Teams route is
 a pitch for people who could bring OpenPets to their workplace
-(`renderer/src/teams/TeamsIntro.tsx`): what it does, a check-in to try on the
-page (sample data, nothing is sent) and **Request access**. Its claims must match
-what Teams ships today; the art lives in `renderer/public/teams/`. The request
+(`renderer/src/teams/TeamsIntro.tsx`). The hero names everything a company gets
+(breaks, check-ins, its own mascot, its own plugins) and a pet acts out one at a
+time. A progress bar on that offer runs the show: when it is full the next one
+starts, pointing at the offers pauses it, and picking one stops it. Below it are a check-in to try (sample data, nothing is sent) and **Request
+access**. Its claims must match what Teams ships today. The dog is Biscuit, a
+Motion pet made for workplaces; the page plays smaller copies of its clips from
+`renderer/public/teams/`. Teams itself still delivers Classic pets only, so the
+page must not promise Biscuit to companies. The request
 form stays in the app: the main process checks it
 (`teams/team-access-request-contract.ts`) and posts it to the endpoint the
 website form uses, `https://openpets.dev/api/organization-requests`, marked
@@ -161,6 +166,21 @@ permission approval in the Teams route. The approval view displays the artifact'
 requested permissions and declared network hosts; organization configuration does
 not bypass it, and approval is bound to the current artifact. Rejected staged or
 activated Team installs roll back to the last approved state.
+
+### Creators page
+
+The Creators page (`renderer/src/creators/CreatorsPage.tsx`) is for people with an
+audience or a character of their own: streamers, artists and brands. It opens from
+Get pets, Community and Studio, has no sidebar item, and goes back to the page that
+opened it. It says what OpenPets offers, what a good idea needs, and that every idea
+is reviewed. It must not promise a pet to everyone who asks.
+
+The form needs no account. It asks for the idea, a link to review (optional for
+"Other") and an email address. The main process checks it
+(`creators/creator-request-contract.ts`) and posts it to the endpoint the website's
+creator form uses, `https://openpets.dev/api/creator-requests`, through the same
+`shared/site-request.ts` as Teams access requests. Only the outcome and the kind of
+person are logged. Keep the offer in step with the website's `/partners` pages.
 
 ### Manager Check-ins
 
@@ -1061,9 +1081,10 @@ the pets that used it back on their default scene.
 
 Every installed pet has one persistent **companion** (`companion-state.ts`); there
 are no duplicate copies of a catalog pet. The Control Center **Companions** page
-shows one card per companion, grouped into **On your desktop**
-and **Hidden**, each with an **On desktop** switch and the pet drawn in the outfit
-it is set to wear now; **Add pet** opens one dialog with three picture cards that
+shows one card per companion in a single grid, each with an **On desktop** switch
+and the pet drawn in the outfit it is set to wear now. Hidden pets are faded and
+come last when the page opens; flipping the switch fades a card in place, so it
+never jumps away. **Add pet** opens one dialog with three picture cards that
 lead straight to the pet gallery, Pet Studio or the pet-file picker
 (`pets/AddPetDialog.tsx`). Opening a card shows the pet
 page: a header (name, Primary/Motion badges, a small Rate button for catalog

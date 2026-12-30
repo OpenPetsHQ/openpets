@@ -3,6 +3,7 @@ import { IconLogin, IconSparkles } from "@tabler/icons-react";
 
 import { STUDIO_STYLE_IDS, type StudioActionCosts } from "../../../studio/studio-billing-contract.js";
 import { Button } from "../components/ui/Button.js";
+import { LinkTile, LinkTiles } from "../components/ui/LinkTile.js";
 import { useI18n } from "../i18n.js";
 import { CreditCost } from "./CreditCost.js";
 import { studioArtUrl, studioStyleArtUrl, type StudioArtFile } from "./studio-art.js";
@@ -27,12 +28,13 @@ const steps: readonly { readonly art: StudioArtFile; readonly titleKey: string; 
 ];
 
 /** Studio before the first pet: what it makes, how, and what it costs. */
-export function StudioWelcome({ signedIn, costs, onCreate, onSignIn, onBrowsePets }: {
+export function StudioWelcome({ signedIn, costs, onCreate, onSignIn, onBrowsePets, onOpenCreators }: {
   readonly signedIn: boolean;
   readonly costs: StudioActionCosts;
   readonly onCreate: () => void;
   readonly onSignIn: () => void;
   readonly onBrowsePets: () => void;
+  readonly onOpenCreators: () => void;
 }) {
   const { t } = useI18n();
 
@@ -88,6 +90,17 @@ export function StudioWelcome({ signedIn, costs, onCreate, onSignIn, onBrowsePet
           ))}
         </ul>
       </section>
+
+      <LinkTiles>
+        <LinkTile
+          art="creators/brands.webp"
+          tone="peach"
+          title={t("cc.creators.entry.title")}
+          body={t("cc.creators.entry.body")}
+          action={t("cc.creators.entry.action")}
+          onClick={onOpenCreators}
+        />
+      </LinkTiles>
     </div>
   );
 }

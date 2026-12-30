@@ -7,17 +7,17 @@ import {
   TEAM_HOSTING_CHOICES,
   TEAM_SIZES,
   type TeamAccessRequest,
-  type TeamAccessRequestFailure,
-  type TeamAccessRequestResult,
   type TeamHostingChoice,
   type TeamSize,
 } from "../../../teams/team-access-request-contract.js";
+import type { SiteRequestFailure, SiteRequestResult } from "../../../shared/site-request.js";
 import { AccessibleDialog } from "../components/ui/AccessibleDialog.js";
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n.js";
 import { PageNotice, Segmented } from "../shell/page-kit.js";
+import { TeamPet } from "./TeamPet.js";
 
-const failureKeys: Record<TeamAccessRequestFailure, string> = {
+const failureKeys: Record<SiteRequestFailure, string> = {
   invalid: "cc.teams.request.error.invalid",
   offline: "cc.teams.request.error.offline",
   unavailable: "cc.teams.request.error.unavailable",
@@ -33,7 +33,7 @@ const hostingLabelKeys: Record<TeamHostingChoice, string> = {
 export function RequestAccessDialog({ isOpen, onClose, onSend }: {
   readonly isOpen: boolean;
   readonly onClose: () => void;
-  readonly onSend: (request: TeamAccessRequest) => Promise<TeamAccessRequestResult>;
+  readonly onSend: (request: TeamAccessRequest) => Promise<SiteRequestResult>;
 }) {
   const { t } = useI18n();
   const titleId = useId();
@@ -101,7 +101,7 @@ export function RequestAccessDialog({ isOpen, onClose, onSend }: {
     >
       {sentTo ? (
         <div className="cc-teams-sent" role="status">
-          <img src="teams/sent.webp" alt="" draggable={false} />
+          <TeamPet pose="celebrate" />
           <h2 id={titleId}>{t("cc.teams.request.sent.title")}</h2>
           <p>{t("cc.teams.request.sent.body", { email: sentTo })}</p>
           <Button onClick={onClose}>{t("cc.teams.request.sent.done")}</Button>

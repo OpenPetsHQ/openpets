@@ -1,0 +1,297 @@
+/* Creators: the offer for people with an audience or a character, and the form that proposes one. */
+
+.cc-creators {
+  container: creators / inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.cc-creators > .cc-back {
+  margin-bottom: -12px;
+}
+
+.cc-creators :is(h1, h2, p, ul, ol) {
+  margin: 0;
+}
+
+.cc-creators :is(ul, ol) {
+  padding: 0;
+  list-style: none;
+}
+
+.cc-creators h2 {
+  color: var(--cc-ink);
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.cc-creators p {
+  color: var(--cc-ink-2);
+  font-size: 13.5px;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+/* The desk in the picture stands on the bottom edge of the panel. */
+
+.cc-creators-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+  align-items: end;
+  gap: 24px;
+  overflow: hidden;
+  padding: 28px 28px 0 36px;
+  border-radius: 22px;
+  background: var(--cc-stage);
+}
+
+.cc-creators-hero-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  align-self: center;
+  gap: 14px;
+  padding-bottom: 28px;
+}
+
+.cc-creators-hero h1 {
+  color: var(--cc-ink);
+  font-size: 30px;
+  font-weight: 750;
+  line-height: 1.12;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+
+.cc-creators-hero p {
+  font-size: 14.5px;
+  line-height: 1.55;
+}
+
+.cc-creators-hero small {
+  color: var(--cc-ink-2);
+  font-size: 12.5px;
+}
+
+.cc-creators-hero img {
+  display: block;
+  width: 100%;
+  height: auto;
+  user-select: none;
+}
+
+.cc-shell .cc-creators-hero .btn {
+  min-height: 40px;
+  padding: 0 18px;
+  font-size: 14px;
+}
+
+.cc-creators-offers {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.cc-creators-offers button {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--cc-card-line);
+  border-radius: 16px;
+  background: var(--cc-card);
+  color: var(--cc-ink-2);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cc-creators-offers button:hover {
+  border-color: var(--cc-accent);
+}
+
+.cc-creators-offers button:focus-visible {
+  outline: 2px solid var(--cc-accent);
+  outline-offset: 2px;
+}
+
+.cc-creators-offer-art {
+  display: grid;
+  place-items: center;
+  height: 164px;
+  padding: 14px;
+  background: var(--cc-stage);
+}
+
+.cc-creators-offer-art img {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+  user-select: none;
+}
+
+.cc-creators-offer-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px 16px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.cc-creators-offer-copy strong {
+  color: var(--cc-ink);
+  font-size: 15px;
+}
+
+.cc-creators-details {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 40px;
+}
+
+.cc-creators-details section {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.cc-creators-look {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.cc-creators-look li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 14px;
+}
+
+.cc-creators-look strong {
+  color: var(--cc-ink);
+  font-size: 14px;
+}
+
+.cc-creators .cc-creators-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-left: 1.4em;
+  color: var(--cc-ink-2);
+  font-size: 13.5px;
+  line-height: 1.5;
+  list-style: decimal;
+}
+
+.cc-creators-steps li {
+  padding-left: 6px;
+}
+
+.cc-creators-steps li::marker {
+  color: var(--cc-ink);
+  font-weight: 700;
+}
+
+dialog.cc-modal.cc-creators-request {
+  --cc-modal-width: min(500px, calc(100vw - 3rem));
+}
+
+.cc-creators-form {
+  gap: 16px;
+}
+
+.cc-creators-form .cc-input:not(.cc-textarea) {
+  height: 38px;
+}
+
+.cc-creators-form .cc-segmented {
+  display: flex;
+}
+
+.cc-creators-form .cc-segmented button {
+  flex: 1;
+  height: 32px;
+  padding: 0 6px;
+  white-space: nowrap;
+}
+
+.cc-creators-form-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.cc-shell .cc-creators-form .btn {
+  min-height: 40px;
+}
+
+.cc-creators-sent {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  text-align: center;
+}
+
+.cc-creators-sent img {
+  width: auto;
+  height: 160px;
+}
+
+.cc-creators-sent :is(h2, p) {
+  margin: 0;
+}
+
+.cc-creators-sent p {
+  max-width: 38ch;
+  margin-bottom: 6px;
+  color: var(--cc-ink-2);
+  font-size: 13.5px;
+  overflow-wrap: anywhere;
+}
+
+@container creators (max-width: 640px) {
+  .cc-creators-hero {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    padding: 28px 28px 0;
+  }
+
+  .cc-creators-hero img {
+    max-width: 420px;
+    margin: 0 auto;
+  }
+
+  .cc-creators-offers {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cc-creators-offers button {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .cc-creators-offer-art {
+    flex: none;
+    align-self: stretch;
+    width: 170px;
+    height: auto;
+    min-height: 116px;
+  }
+
+  .cc-creators-offer-art img {
+    height: 100px;
+  }
+
+  .cc-creators-details {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+  }
+}

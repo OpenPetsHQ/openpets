@@ -72,6 +72,7 @@ import { createStudioClient } from "../studio/studio-client.js";
 import { studioProjectIdFromDownloadUrl } from "../studio/studio-contract.js";
 import { ElectronStudioSessionStore } from "../studio/studio-session.js";
 import { getManagerCheckInService } from "../teams/manager-check-in-service.js";
+import { sendCreatorRequest } from "../creators/creator-request.js";
 import { sendTeamAccessRequest } from "../teams/team-access-request.js";
 import { getTeamService } from "../teams/team-service.js";
 import { AnnouncementsService, resolveAnnouncementsPreviewEnv } from "../updates/announcements-service.js";
@@ -114,6 +115,7 @@ import {
   installControlCenterSettingsIpcHandlers,
   isLaunchAtLoginSupported,
 } from "./control-center-settings-ipc.js";
+import { installControlCenterCreatorsIpcHandlers } from "./control-center-creators-ipc.js";
 import { installControlCenterTeamsIpcHandlers } from "./control-center-teams-ipc.js";
 import { installControlCenterUpdatesIpcHandlers } from "./control-center-updates-ipc.js";
 import { installControlCenterVoiceDevicesIpcHandlers } from "./control-center-voice-devices-ipc.js";
@@ -586,6 +588,20 @@ export function installInternalUiHandlers(): void {
       return result;
     },
     openOrganizationsPage: () => openExternalUrl("https://openpets.dev/organizations"),
+  });
+
+  installControlCenterCreatorsIpcHandlers({
+    registerHandle,
+    sendCreatorRequest: async (request) => {
+      const result = await sendCreatorRequest(request);
+      // The answers identify a person, so only the outcome is logged.
+      if (result.ok) {
+        debug("ui", "creator request sent", { kind: request.kind });
+      } else {
+        warn("ui", "creator request failed", { reason: result.reason });
+      }
+      return result;
+    },
   });
 
   installControlCenterPluginIpcHandlers({

@@ -65,6 +65,7 @@ export function FeedStreamTab({
   onOpenChallenge,
   onOpenPetVoteTab,
   onOpenUpdatesTab,
+  onOpenCreators,
   onPostMoment,
   onOpenCreator,
   onToggleHeart,
@@ -104,6 +105,7 @@ export function FeedStreamTab({
   readonly onOpenChallenge: (slug: string) => void;
   readonly onOpenPetVoteTab: () => void;
   readonly onOpenUpdatesTab: () => void;
+  readonly onOpenCreators: () => void;
   readonly onPostMoment: () => void;
   readonly onOpenCreator: (username: string) => void;
   readonly onToggleHeart: (kind: StudioHeartTargetKind, id: string, nextOn: boolean) => void;
@@ -129,6 +131,7 @@ export function FeedStreamTab({
           <FeedItemCard
             key={entry.key}
             item={entry.item}
+            activeChallenges={activeChallenges}
             installedPetIds={installedPetIds}
             installedPluginIds={installedPluginIds}
             installingId={installingId}
@@ -241,6 +244,7 @@ export function FeedStreamTab({
           onOpenPetVote={onOpenPetVoteTab}
           onOpenChallenge={onOpenChallenge}
           onOpenUpdates={onOpenUpdatesTab}
+          onOpenCreators={onOpenCreators}
         />
       </div>
     </div>

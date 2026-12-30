@@ -53,7 +53,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
   align-items: end;
-  gap: 20px;
+  gap: 0 20px;
   overflow: hidden;
   padding: 32px 28px 0 36px;
   border-radius: 22px;
@@ -88,11 +88,156 @@
   font-size: 12.5px;
 }
 
-.cc-teams-hero img {
+.cc-teams-hero-art {
+  position: relative;
+  align-self: end;
+  height: 324px;
+}
+
+.cc-teams-hero-art img {
   display: block;
+  user-select: none;
+}
+
+.cc-teams-hero-art > img {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: 430px;
+  max-width: none;
+  translate: -50% 0;
+}
+
+.cc-teams-hero-art picture {
+  position: absolute;
+  bottom: 34px;
+  left: 50%;
+  width: 272px;
+  translate: -52% 0;
+}
+
+.cc-teams-hero-art picture img {
   width: 100%;
   height: auto;
-  user-select: none;
+}
+
+.cc-teams-hero-speech {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: max-content;
+  max-width: 320px;
+  padding: 11px 18px;
+  border-radius: 18px;
+  background: var(--cc-card);
+  color: var(--cc-ink);
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.3;
+  text-align: center;
+  translate: -50% 0;
+}
+
+.cc-teams-hero-speech::after {
+  content: "";
+  position: absolute;
+  top: calc(100% - 1px);
+  left: 50%;
+  width: 18px;
+  height: 10px;
+  background: var(--cc-card);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  translate: -50% 0;
+}
+
+/* What a company gets, always in view. The one on stage is filled. */
+.cc-teams-offers {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0 -28px 0 -36px;
+  padding: 12px;
+  background: var(--cc-card);
+}
+
+.cc-teams-offers button {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 14px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--cc-surface-2);
+  color: var(--cc-ink-2);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 160ms ease;
+}
+
+.cc-teams-offers button:hover {
+  background: var(--cc-pet-tone);
+}
+
+.cc-teams-offers button[aria-pressed="true"] {
+  background: var(--cc-accent-soft);
+}
+
+.cc-teams-offers strong + span {
+  margin-bottom: 14px;
+}
+
+.cc-teams-offers strong {
+  color: var(--cc-ink);
+  font-size: 15.5px;
+}
+
+.cc-teams-offers button[aria-pressed="true"] strong {
+  color: var(--cc-accent-ink);
+}
+
+.cc-teams-offers span {
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.cc-teams-offers .cc-teams-offer-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-bottom: 8px;
+  border-radius: 11px;
+  background: var(--cc-pet-tone);
+  color: var(--cc-ink);
+  transition: background-color 160ms ease, color 160ms ease;
+}
+
+.cc-teams-offers button:hover .cc-teams-offer-icon {
+  background: var(--cc-card);
+}
+
+.cc-teams-offers button[aria-pressed="true"] .cc-teams-offer-icon {
+  background: var(--cc-accent);
+  color: #fff;
+}
+
+/* How long the offer on stage has left. It sits at the foot of every card, so the row stays level. */
+.cc-teams-offers .cc-teams-offer-progress {
+  overflow: hidden;
+  height: 5px;
+  margin-top: auto;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--cc-ink) 10%, transparent);
+}
+
+.cc-teams-offers .cc-teams-offer-progress i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--cc-accent);
 }
 
 .cc-shell .cc-teams-hero .btn,
@@ -142,11 +287,13 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  align-items: center;
+  gap: 14px;
   width: 100%;
-  padding: 16px;
-  border-radius: 16px;
+  padding: 22px 20px 20px;
+  border-radius: 22px;
   background: var(--cc-card);
+  text-align: center;
 }
 
 /* The card points at the pet that asks. */
@@ -164,127 +311,148 @@
 
 .cc-teams-ask strong {
   color: var(--cc-ink);
-  font-size: 15px;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
 }
 
-.cc-teams-feelings {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 6px;
-}
-
-.cc-teams-feeling,
-.cc-teams-entry {
+:is(.cc-teams-ask, .cc-teams-entry) {
   --tone: var(--cc-accent-ink);
 }
 
-:is(.cc-teams-feeling, .cc-teams-entry).tone-green {
+:is(.cc-teams-ask, .cc-teams-entry).tone-green {
   --tone: var(--cc-ok);
 }
 
-:is(.cc-teams-feeling, .cc-teams-entry).tone-amber {
+:is(.cc-teams-ask, .cc-teams-entry).tone-amber {
   --tone: #b45309;
 }
 
-:is(.cc-teams-feeling, .cc-teams-entry).tone-orange {
+:is(.cc-teams-ask, .cc-teams-entry).tone-orange {
   --tone: #c2410c;
 }
 
-:is(.cc-teams-feeling, .cc-teams-entry).tone-rose {
+:is(.cc-teams-ask, .cc-teams-entry).tone-rose {
   --tone: var(--cc-danger);
 }
 
-body.theme-dark :is(.cc-teams-feeling, .cc-teams-entry).tone-amber {
+body.theme-dark :is(.cc-teams-ask, .cc-teams-entry).tone-amber {
   --tone: #fbbf24;
 }
 
-body.theme-dark :is(.cc-teams-feeling, .cc-teams-entry).tone-orange {
+body.theme-dark :is(.cc-teams-ask, .cc-teams-entry).tone-orange {
   --tone: #fb923c;
 }
 
-.cc-teams-feeling {
+.cc-teams-feelings {
   display: flex;
-  flex-direction: column;
-  align-items: center;
+  justify-content: center;
   gap: 6px;
-  min-width: 0;
-  padding: 10px 1px;
-  border: 1px solid var(--cc-card-line);
-  border-radius: 12px;
-  background: var(--cc-card);
-  color: var(--cc-ink-2);
-  font: inherit;
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1.2;
-  cursor: pointer;
-  transition: background-color 140ms ease, border-color 140ms ease;
 }
 
-.cc-teams-feeling:hover {
-  border-color: var(--tone);
+.cc-teams-feeling {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 62px;
+  height: 62px;
+  padding: 0;
+  border: 0;
+  border-radius: 18px;
+  background: transparent;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.cc-teams-feeling img {
+  width: 44px;
+  height: 44px;
+  transition: scale 160ms ease;
+}
+
+.cc-teams-feeling:hover img {
+  scale: 1.1;
 }
 
 .cc-teams-feeling[aria-pressed="true"] {
-  border-color: var(--tone);
-  background: color-mix(in srgb, var(--tone) 12%, var(--cc-card));
-  color: var(--cc-ink);
+  background: color-mix(in srgb, var(--tone) 15%, var(--cc-card));
 }
 
-.cc-teams-feeling svg {
-  flex: none;
+.cc-teams-feeling[aria-pressed="true"] img {
+  scale: 1.18;
+}
+
+.cc-teams-answer b,
+.cc-teams-entry b {
   color: var(--tone);
-}
-
-.cc-teams-ask .cc-teams-ask-note {
-  padding: 9px 12px;
-  border: 1px solid var(--cc-field-line);
-  border-radius: 10px;
-  background: var(--cc-field);
-  color: var(--cc-ink);
   font-size: 13px;
+  font-weight: 700;
 }
 
-/* A real team pet, standing on the desk: six frames side by side. */
+.cc-teams-answer p {
+  margin-top: 2px;
+  color: var(--cc-ink);
+  font-size: 15px;
+}
+
+/* Biscuit standing on the desk. Its picture has headroom for jumps, which may pass behind the card. */
 .cc-teams-desk-pet {
   position: relative;
+  z-index: -1;
   align-self: center;
-  width: 156px;
-  height: 169px;
-  margin-bottom: 18px;
+  width: 256px;
+  height: 244px;
+  margin: -40px 0 14px;
 }
 
 .cc-teams-desk-pet::before {
   content: "";
   position: absolute;
-  right: 8%;
-  bottom: -6%;
-  left: 8%;
-  height: 16%;
+  right: 26%;
+  bottom: -3%;
+  left: 24%;
+  height: 11%;
   border-radius: 50%;
   background: radial-gradient(ellipse at center, var(--cc-scene-contact) 0%, transparent 70%);
 }
 
-.cc-teams-desk-pet::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: url("/teams/desk-pet.webp") 0 0 / 600% 100% no-repeat;
+.cc-teams-desk-pet img {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  user-select: none;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .cc-teams-desk-pet::after {
-    animation: cc-teams-pet-idle 1.65s steps(6, jump-none) infinite;
-  }
-
   .cc-teams-entry.is-live {
     animation: cc-teams-entry-in 260ms ease-out;
   }
+
+  .cc-teams-hero-speech {
+    animation: cc-teams-speech-in 240ms ease-out;
+  }
+
+  .cc-teams-offer-progress .is-running {
+    animation: cc-teams-offer-time 6s linear;
+  }
+
+  /* Reading an offer holds it on stage. */
+  .cc-teams-offers:is(:hover, :focus-within) .is-running {
+    animation-play-state: paused;
+  }
 }
 
-@keyframes cc-teams-pet-idle {
-  to {
-    background-position-x: 100%;
+@keyframes cc-teams-offer-time {
+  from {
+    transform: translateX(-100%);
+  }
+}
+
+@keyframes cc-teams-speech-in {
+  from {
+    opacity: 0;
+    scale: 0.94;
   }
 }
 
@@ -330,41 +498,44 @@ body.theme-dark :is(.cc-teams-feeling, .cc-teams-entry).tone-orange {
 .cc-teams-window ul {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 14px;
 }
 
 .cc-teams-entry {
   display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 14px;
-  border: 1px solid var(--cc-card-line);
-  border-radius: 12px;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 18px;
+}
+
+.cc-teams-entry + .cc-teams-entry {
+  border-top: 1px solid var(--cc-line);
 }
 
 .cc-teams-entry.is-live {
-  border-color: color-mix(in srgb, var(--tone) 45%, var(--cc-card));
-  background: color-mix(in srgb, var(--tone) 7%, var(--cc-card));
+  background: color-mix(in srgb, var(--tone) 9%, var(--cc-card));
+}
+
+.cc-teams-entry > img {
+  flex: none;
+  width: 44px;
+  height: 44px;
+}
+
+.cc-teams-entry > div {
+  flex: 1;
+  min-width: 0;
 }
 
 .cc-teams-entry-head {
   display: flex;
-  align-items: center;
+  align-items: baseline;
+  justify-content: space-between;
   gap: 10px;
-}
-
-.cc-teams-entry-head > div {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 0;
 }
 
 .cc-teams-entry-head strong {
   color: var(--cc-ink);
-  font-size: 14px;
-  line-height: 1.25;
+  font-size: 14.5px;
 }
 
 .cc-teams-entry-head small {
@@ -372,33 +543,9 @@ body.theme-dark :is(.cc-teams-feeling, .cc-teams-entry).tone-orange {
   font-size: 12px;
 }
 
-.cc-teams-entry-head .cc-checkin-badge {
-  flex: none;
-}
-
-.cc-teams-avatar {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  background: var(--cc-accent);
-  color: #ffffff;
-  font-size: 14px;
-  font-weight: 700;
-}
-
 .cc-teams-entry p {
-  display: flex;
-  align-items: center;
-  gap: 7px;
   color: var(--cc-ink);
-}
-
-.cc-teams-entry p svg {
-  flex: none;
-  color: var(--cc-muted);
+  font-size: 13.5px;
 }
 
 .cc-teams-demo-notes {
@@ -412,89 +559,53 @@ body.theme-dark :is(.cc-teams-feeling, .cc-teams-entry).tone-orange {
   font-size: 12.5px;
 }
 
-/* Nudges */
+/* What a company makes its own, then what a workplace wants to know first. */
 
-.cc-teams-nudges {
+.cc-teams-own {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.cc-teams-nudges li {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  padding: 16px 8px 14px;
-  border: 1px solid var(--cc-card-line);
-  border-radius: 16px;
-  background: var(--cc-card);
-  text-align: center;
-}
-
-.cc-teams-nudges img {
-  width: 100%;
-  height: 104px;
-  object-fit: contain;
-}
-
-.cc-teams-nudges strong {
-  color: var(--cc-ink);
-  font-size: 13px;
-  font-weight: 650;
-}
-
-/* The company's own mascot, and what a workplace wants to know first. */
-
-.cc-teams-company {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  align-items: center;
-  gap: 36px;
-}
-
-.cc-teams-mascot {
-  display: flex;
-  flex-direction: column;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
-  padding: 24px;
+}
+
+.cc-teams-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 26px 24px 24px;
   border-radius: 18px;
   background: var(--cc-stage);
 }
 
-.cc-teams-mascot img {
+.cc-teams-panel img {
   align-self: center;
   width: auto;
   max-width: 100%;
-  height: 190px;
+  height: 200px;
+  margin-bottom: 14px;
   object-fit: contain;
-}
-
-.cc-teams-mascot > div {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+  user-select: none;
 }
 
 .cc-teams-promises {
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 28px;
 }
 
 .cc-teams-promises li {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.cc-teams-promises .cc-panel-icon {
+  margin-bottom: 8px;
 }
 
 .cc-teams-promises strong {
   color: var(--cc-ink);
   font-size: 14.5px;
-}
-
-.cc-teams-promises p {
-  margin-top: 2px;
 }
 
 /* Closing call to action, then the way in for people who were invited. */
@@ -612,27 +723,18 @@ dialog.cc-modal.cc-teams-request {
     padding: 28px 28px 0;
   }
 
-  .cc-teams-hero img {
-    max-width: 440px;
-    margin: 0 auto;
+  .cc-teams-offers {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin: 0 -28px;
   }
 
   .cc-teams-demo,
-  .cc-teams-demo-notes,
-  .cc-teams-company {
+  .cc-teams-demo-notes {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .cc-teams-company {
-    gap: 24px;
   }
 
   /* Stacked, the answer comes first and the pet stands at the foot of the picture. */
   .cc-teams-dashboard {
     padding-bottom: 28px;
-  }
-
-  .cc-teams-nudges {
-    grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
   }
 }

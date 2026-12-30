@@ -286,6 +286,11 @@ export function useControlCenterRouter(options: {
     }
   }), [api, onRouteResetPetFilters]);
 
+  const openCreators = useCallback((returnTarget: DetailReturnTarget): void => {
+    navigateToRoute("creators");
+    setDetailReturnTarget(returnTarget);
+  }, [navigateToRoute]);
+
   const openStudioDeepLink = useCallback((options: { readonly projectId?: string; readonly create?: boolean } = {}): void => {
     petDeepLinkGenRef.current += 1;
     pendingDeepLinkPetIdRef.current = null;
@@ -330,6 +335,7 @@ export function useControlCenterRouter(options: {
     openPluginsDeepLink,
     openFeedDeepLink,
     openStudioDeepLink,
+    openCreators,
     openFeedUpdatesDeepLink,
     activatePetDeepLinkState,
   };

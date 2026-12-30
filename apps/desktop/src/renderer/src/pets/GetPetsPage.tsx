@@ -3,7 +3,6 @@ import {
   IconArrowsSort,
   IconBrush,
   IconChevronDown,
-  IconChevronRight,
   IconExternalLink,
   IconFileZip,
   IconFilterOff,
@@ -28,6 +27,7 @@ import type { PetInstallProgress } from "../../../pets/pet-installation.js";
 import type { PersistedPetRating } from "../../../pets/pet-rating-contract.js";
 import { PetCardSkeletons } from "../components/ui/Loading.js";
 import { Button } from "../components/ui/Button.js";
+import { LinkTile, LinkTiles } from "../components/ui/LinkTile.js";
 import { useI18n } from "../i18n";
 import type { PetSpriteLayout } from "../pet-preview-state.js";
 import {
@@ -136,6 +136,7 @@ export function GetPetsPage({
   onImportFile,
   onOpenWebsiteGallery,
   onRequestPet,
+  onOpenCreators,
 }: {
   readonly motionPets: readonly GetPetsCardPet[];
   readonly classicPets: readonly GetPetsCardPet[];
@@ -173,6 +174,7 @@ export function GetPetsPage({
   readonly onImportFile: () => void;
   readonly onOpenWebsiteGallery: () => void;
   readonly onRequestPet?: () => void;
+  readonly onOpenCreators: () => void;
 }) {
   const { t } = useI18n();
   const reducedMotion = usePrefersReducedMotion();
@@ -502,17 +504,26 @@ export function GetPetsPage({
         )}
       </section>
 
-      {onRequestPet && (
-        <div className="cc-inline-cta">
-          <span>
-            <strong>{t("cc.feedback.cta.petBannerTitle")}</strong>{" "}
-            {t("cc.feedback.cta.petBannerBody")}
-          </span>
-          <Button variant="secondary" size="compact" icon={<IconChevronRight />} iconPosition="right" onClick={onRequestPet}>
-            {t("cc.feedback.cta.requestPet")}
-          </Button>
-        </div>
-      )}
+      <LinkTiles>
+        {onRequestPet && (
+          <LinkTile
+            art="illustrations/empty-vote.webp"
+            tone="lilac"
+            title={t("cc.feedback.cta.petBannerTitle")}
+            body={t("cc.feedback.cta.petBannerBody")}
+            action={t("cc.feedback.cta.requestPet")}
+            onClick={onRequestPet}
+          />
+        )}
+        <LinkTile
+          art="creators/brands.webp"
+          tone="peach"
+          title={t("cc.creators.entry.title")}
+          body={t("cc.creators.entry.body")}
+          action={t("cc.creators.entry.action")}
+          onClick={onOpenCreators}
+        />
+      </LinkTiles>
     </div>
   );
 }

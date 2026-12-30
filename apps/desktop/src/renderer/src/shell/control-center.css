@@ -1489,7 +1489,6 @@ body.theme-dark .cc-segmented button.active {
 
 .cc-switch:focus-visible,
 .cc-segmented button:focus-visible,
-.cc-tab:focus-visible,
 .cc-outfit:focus-visible,
 .cc-anim-tile:focus-visible,
 .cc-card-open:focus-visible,
@@ -1773,6 +1772,10 @@ body.theme-dark .cc-segmented button.active {
 .cc-card.is-hidden .cc-card-art > :not(.cc-format-badge) {
   opacity: 0.45;
   filter: grayscale(0.6);
+}
+
+.cc-card.is-hidden .cc-card-name {
+  color: var(--cc-muted);
 }
 
 /* A pet card shows the pet standing in its scene, floor along the bottom edge. */
@@ -2914,25 +2917,6 @@ body.theme-dark .cc-vibe-chip.is-selected {
   gap: 4px 12px;
 }
 
-.cc-inline-cta {
-  margin-top: 8px;
-  padding: 14px 16px;
-  border-radius: var(--cc-radius);
-  border: 1px dashed var(--cc-line-strong);
-  background: color-mix(in srgb, var(--cc-bg) 55%, var(--cc-surface));
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  font-size: 13px;
-  color: var(--cc-ink-2);
-}
-
-.cc-inline-cta strong {
-  color: var(--cc-ink);
-}
-
 .cc-search {
   position: relative;
   display: flex;
@@ -3929,6 +3913,13 @@ body.theme-dark .cc-stage-pill {
   border-radius: 50%;
   background: var(--cc-accent);
   flex: none;
+}
+
+/* Inside the tab, so the ring neither crosses the line below nor touches the next tab. */
+.cc-tab:focus-visible {
+  border-radius: 8px 8px 0 0;
+  outline: 2px solid var(--cc-accent);
+  outline-offset: -2px;
 }
 
 .cc-tab:hover:not(.active) {

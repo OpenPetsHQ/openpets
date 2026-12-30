@@ -4,6 +4,7 @@ import { orderPetChoiceCandidates } from "../../../studio/feed-timeline.js";
 import type { PetChoiceRound, StudioChallengeSummary } from "../../../studio/studio-contract.js";
 import type { ResolvedAnnouncement } from "../../../updates/announcements-contract.js";
 import { safeStudioMediaUrl } from "../components/PetSprite.js";
+import { LinkTile } from "../components/ui/LinkTile.js";
 import { useI18n } from "../i18n.js";
 import { resolveChallengeArt } from "./challenge-art.js";
 import { formatTimeLeft, useMinuteClock } from "./time-left.js";
@@ -20,6 +21,7 @@ export function FeedHappeningNow({
   onOpenPetVote,
   onOpenChallenge,
   onOpenUpdates,
+  onOpenCreators,
 }: {
   readonly openRound: PetChoiceRound | null;
   readonly viewerId: string | null;
@@ -28,6 +30,7 @@ export function FeedHappeningNow({
   readonly onOpenPetVote: () => void;
   readonly onOpenChallenge: (slug: string) => void;
   readonly onOpenUpdates: () => void;
+  readonly onOpenCreators: () => void;
 }) {
   const { t } = useI18n();
   const nowSeconds = useMinuteClock();
@@ -64,6 +67,15 @@ export function FeedHappeningNow({
           <strong>{t("cc.feed.releaseStrip.readNotes")}</strong>
         </button>
       )}
+
+      <LinkTile
+        art="creators/brands.webp"
+        tone="peach"
+        title={t("cc.creators.entry.title")}
+        body={t("cc.creators.entry.body")}
+        action={t("cc.creators.entry.action")}
+        onClick={onOpenCreators}
+      />
     </aside>
   );
 }

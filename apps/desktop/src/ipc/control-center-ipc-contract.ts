@@ -149,7 +149,9 @@ import type {
   FeedbackSimilarItem,
   FeedbackVoteResult,
 } from "../updates/feedback-contract.js";
-import type { TeamAccessRequest, TeamAccessRequestResult } from "../teams/team-access-request-contract.js";
+import type { CreatorRequest } from "../creators/creator-request-contract.js";
+import type { SiteRequestResult } from "../shared/site-request.js";
+import type { TeamAccessRequest } from "../teams/team-access-request-contract.js";
 import type { UpdateStatus } from "../updates/update-contract.js";
 import type { UnifiedUpdateSnapshot } from "../updates/update-coordinator-core.js";
 import type {
@@ -1831,7 +1833,11 @@ export interface ControlCenterInvokeMap {
   };
   "openpets:teams-request-access": {
     readonly args: readonly [request: TeamAccessRequest];
-    readonly result: TeamAccessRequestResult;
+    readonly result: SiteRequestResult;
+  };
+  "openpets:creators-send-request": {
+    readonly args: readonly [request: CreatorRequest];
+    readonly result: SiteRequestResult;
   };
   "openpets:open-organizations-page": {
     readonly args: readonly [];
@@ -2187,6 +2193,7 @@ export interface ControlCenterApi {
   readonly openCreatorPage: InvokeMethod<"openpets:open-creator-page">;
   readonly openMarketplacePage: InvokeMethod<"openpets:open-marketplace-page">;
   readonly requestTeamAccess: InvokeMethod<"openpets:teams-request-access">;
+  readonly sendCreatorRequest: InvokeMethod<"openpets:creators-send-request">;
   readonly openOrganizationsPage: InvokeMethod<"openpets:open-organizations-page">;
   readonly removePet: InvokeMethod<"openpets:remove-pet">;
   readonly onRouteChange: EventSubscriber<"openpets:control-center-route">;

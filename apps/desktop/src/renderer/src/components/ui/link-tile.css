@@ -1,0 +1,73 @@
+.cc-link-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: 14px;
+}
+
+.cc-link-tile {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  overflow: hidden;
+  padding: 0;
+  border: 1px solid var(--cc-card-line);
+  border-radius: var(--cc-radius);
+  background: var(--cc-card);
+  color: var(--cc-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* On its own a tile keeps the width of a pair, so the text stays by the picture. */
+.cc-link-tile:only-child {
+  max-width: 560px;
+}
+
+.cc-link-tile:hover {
+  border-color: var(--cc-accent);
+}
+
+.cc-link-tile:focus-visible {
+  outline: 2px solid var(--cc-accent);
+  outline-offset: 2px;
+}
+
+.cc-link-tile-art {
+  display: grid;
+  place-items: center;
+  padding: 12px;
+  background: var(--cc-stage);
+}
+
+.cc-link-tile-art img {
+  display: block;
+  width: 88px;
+  height: 72px;
+  object-fit: contain;
+}
+
+.cc-link-tile-copy {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  padding: 14px 16px;
+  color: var(--cc-ink-2);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.cc-link-tile-copy strong {
+  color: var(--cc-ink);
+  font-size: 14px;
+  line-height: 1.3;
+}
+
+.cc-link-tile-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-top: 4px;
+  color: var(--cc-accent-ink);
+  font-weight: 600;
+}

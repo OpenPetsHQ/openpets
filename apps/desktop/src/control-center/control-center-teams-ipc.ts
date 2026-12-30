@@ -8,8 +8,8 @@ import { isValidManagerCheckInCursor } from "../teams/manager-check-in-contract.
 import {
   parseTeamAccessRequest,
   type TeamAccessRequest,
-  type TeamAccessRequestResult,
 } from "../teams/team-access-request-contract.js";
+import type { SiteRequestResult } from "../shared/site-request.js";
 
 export function isValidManagerCheckInHistoryCursor(value: unknown): boolean {
   return value === undefined || isValidManagerCheckInCursor(value);
@@ -27,7 +27,7 @@ export function installControlCenterTeamsIpcHandlers(options: {
   readonly syncManagerCheckInsNow: () => Promise<ControlCenterManagerCheckInSnapshot>;
   readonly getManagerCheckInsHistory: (cursor: string | undefined) => Promise<ControlCenterManagerCheckInHistoryPage>;
   readonly setManagerCheckInsDevicePaused: (paused: boolean) => Promise<ControlCenterManagerCheckInSnapshot>;
-  readonly requestTeamAccess: (request: TeamAccessRequest) => Promise<TeamAccessRequestResult>;
+  readonly requestTeamAccess: (request: TeamAccessRequest) => Promise<SiteRequestResult>;
   readonly openOrganizationsPage: () => Promise<void>;
 }): void {
   options.registerHandle("openpets:teams-snapshot", () => options.getTeamsSnapshot());

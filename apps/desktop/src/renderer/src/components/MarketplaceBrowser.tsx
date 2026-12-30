@@ -4,6 +4,7 @@ import type { ControlCenterApi } from "../../../ipc/control-center-ipc-contract.
 import { useI18n } from "../i18n.js";
 import { IllustratedEmpty, PageNotice, SearchInput, Select } from "../shell/page-kit.js";
 import { Button } from "./ui/Button.js";
+import { LinkTile, LinkTiles } from "./ui/LinkTile.js";
 import { PawMark, SkeletonGroup, SkeletonText } from "./ui/Loading.js";
 import type { MarketplacePlugin, MarketplacePage } from "../../../plugins/plugin-marketplace-types.js";
 
@@ -331,15 +332,16 @@ export function MarketplaceBrowser({
             </div>
           )}
           {onRequestPlugin && (
-            <div className="cc-inline-cta">
-              <span>
-                <strong>{t("cc.feedback.cta.pluginBannerTitle")}</strong>{" "}
-                {t("cc.feedback.cta.pluginBannerBody")}
-              </span>
-              <Button variant="secondary" size="compact" icon={<IconChevronRight />} iconPosition="right" onClick={onRequestPlugin}>
-                {t("cc.feedback.cta.requestPlugin")}
-              </Button>
-            </div>
+            <LinkTiles>
+              <LinkTile
+                art="illustrations/empty-plugins.webp"
+                tone="mint"
+                title={t("cc.feedback.cta.pluginBannerTitle")}
+                body={t("cc.feedback.cta.pluginBannerBody")}
+                action={t("cc.feedback.cta.requestPlugin")}
+                onClick={onRequestPlugin}
+              />
+            </LinkTiles>
           )}
         </>
       )}
