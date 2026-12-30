@@ -1,0 +1,686 @@
+/* A creator's profile and the dialog that edits it. Both draw the header with ProfileBanner.tsx. */
+
+.cc-profile-hero {
+  border: 1px solid var(--cc-card-line);
+  border-radius: var(--cc-radius);
+  background: var(--cc-surface);
+  overflow: hidden;
+}
+
+/* Studio keeps covers at 3:1. */
+.cc-profile-cover {
+  position: relative;
+  aspect-ratio: 3 / 1;
+  inline-size: 100%;
+  max-block-size: 280px;
+  background: var(--cc-stage);
+  overflow: hidden;
+}
+
+.cc-profile-cover-picture {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+/* The companion and won trophies stand on the cover's ground. */
+
+.cc-profile-stand {
+  position: absolute;
+  inset-block-end: 3%;
+  inset-inline-end: 3%;
+  display: flex;
+  align-items: flex-end;
+  gap: 1%;
+  block-size: 62%;
+}
+
+.cc-profile-stand-pet {
+  display: block;
+  block-size: 100%;
+  aspect-ratio: 12 / 13;
+}
+
+.cc-profile-stand-trophy {
+  block-size: 74%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.cc-profile-stand-trophy img {
+  display: block;
+  block-size: 100%;
+  inline-size: auto;
+  object-fit: contain;
+  object-position: bottom;
+}
+
+/* Pet pictures come at fixed sizes; on a profile they fill the place they are given. */
+.cc-profile-pet-picture > :is(svg.sprite-frame, .pet-preview-image-shell, img) {
+  display: block;
+  inline-size: 100% !important;
+  block-size: 100% !important;
+  object-fit: contain;
+}
+
+.cc-profile-hero-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 0 24px 22px;
+}
+
+.cc-profile-bar {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.cc-profile-avatar {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 116px;
+  block-size: 116px;
+  margin-block-start: -58px;
+  border: 5px solid var(--cc-surface);
+  border-radius: 50%;
+  background: var(--cc-art);
+  overflow: hidden;
+}
+
+.cc-profile-avatar > img {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+.cc-profile-avatar.is-pet {
+  padding: 3px;
+}
+
+.cc-profile-avatar.is-pet > img {
+  object-fit: contain;
+}
+
+.cc-profile-avatar.is-initial {
+  background: var(--cc-accent-soft);
+  color: var(--cc-accent-ink);
+  font-size: 42px;
+  font-weight: 700;
+}
+
+.cc-profile-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-block-start: 14px;
+}
+
+.cc-profile-names h2 {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.cc-profile-handle {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 3px 0 0;
+  color: var(--cc-muted);
+  font-size: 13px;
+}
+
+.cc-profile-bio {
+  max-inline-size: 64ch;
+  margin: 10px 0 0;
+  color: var(--cc-ink-2);
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.cc-profile-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 24px;
+}
+
+.cc-profile-stats {
+  display: flex;
+  gap: 24px;
+  margin: 0;
+}
+
+.cc-profile-stats > div {
+  display: flex;
+  flex-direction: column-reverse;
+}
+
+.cc-profile-stats dt {
+  color: var(--cc-muted);
+  font-size: 12px;
+}
+
+.cc-profile-stats dd {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+}
+
+.cc-profile-companion {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.cc-profile-companion-art {
+  display: block;
+  flex: none;
+  inline-size: 42px;
+  block-size: 42px;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--cc-pet-tone, var(--cc-art));
+}
+
+.cc-profile-companion-copy {
+  display: flex;
+  flex-direction: column;
+}
+
+.cc-profile-companion-copy small {
+  color: var(--cc-muted);
+  font-size: 12px;
+}
+
+.cc-profile-companion-copy strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.cc-profile-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-inline-start: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--cc-muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cc-profile-badges img {
+  display: block;
+  inline-size: 44px;
+  block-size: 44px;
+  object-fit: contain;
+}
+
+.cc-profile-badges:hover {
+  color: var(--cc-ink);
+}
+
+.cc-profile-report-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-block-start: 14px;
+  border-block-start: 1px solid var(--cc-line);
+}
+
+/* Trophies tab */
+
+.cc-profile-trophies {
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+}
+
+.cc-earned-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
+  gap: 22px 12px;
+}
+
+.cc-earned-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.cc-earned-tile img {
+  inline-size: 96px;
+  block-size: 96px;
+  margin-block-end: 8px;
+  object-fit: contain;
+}
+
+.cc-earned-tile strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.cc-earned-tile small {
+  color: var(--cc-muted);
+  font-size: 12px;
+}
+
+.cc-earned-tile.is-not-yet img {
+  filter: grayscale(1);
+  opacity: 0.38;
+}
+
+.cc-earned-tile.is-not-yet strong {
+  color: var(--cc-muted);
+  font-weight: 500;
+}
+
+/* Edit profile dialog */
+
+dialog.cc-modal.cc-edit-profile-dialog {
+  --cc-modal-width: min(660px, calc(100vw - 3rem));
+}
+
+/* In a short window the section scrolls, so saving never does. */
+.cc-profile-editor {
+  min-block-size: 0;
+}
+
+.cc-profile-editor > .cc-dialog-footer,
+.cc-profile-editor > .cc-notice {
+  flex: none;
+}
+
+.cc-profile-preview {
+  flex: none;
+  border: 1px solid var(--cc-card-line);
+  border-radius: var(--cc-radius);
+  overflow: hidden;
+}
+
+.cc-profile-preview button {
+  position: relative;
+  display: block;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.cc-profile-preview-cover {
+  inline-size: 100%;
+}
+
+.cc-profile-preview .cc-profile-cover {
+  max-block-size: 184px;
+}
+
+.cc-profile-preview-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 16px 12px;
+}
+
+.cc-profile-avatar-button {
+  flex: none;
+  margin-block-start: -34px;
+}
+
+.cc-profile-preview .cc-profile-avatar {
+  inline-size: 84px;
+  block-size: 84px;
+  margin: 0;
+  border-width: 4px;
+}
+
+.cc-profile-preview .cc-profile-avatar.is-initial {
+  font-size: 30px;
+}
+
+.cc-profile-preview-names {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  padding-block-start: 8px;
+}
+
+.cc-profile-preview-names strong {
+  font-size: 17px;
+  overflow-wrap: anywhere;
+}
+
+.cc-profile-preview-names span {
+  color: var(--cc-muted);
+  font-size: 12.5px;
+}
+
+.cc-profile-change {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  inline-size: 28px;
+  block-size: 28px;
+  border-radius: 50%;
+  background: rgba(12, 18, 34, 0.72);
+  color: #fff;
+}
+
+.cc-profile-preview-cover .cc-profile-change {
+  inset-block-start: 10px;
+  inset-inline-end: 10px;
+}
+
+.cc-profile-avatar-button .cc-profile-change {
+  inset-block-end: 2px;
+  inset-inline-end: 0;
+}
+
+.cc-profile-preview button:hover .cc-profile-change {
+  background: var(--cc-accent);
+}
+
+.cc-profile-editor > .cc-segmented {
+  flex: none;
+  align-self: flex-start;
+}
+
+/* One height for every section, so the dialog keeps its size while switching. */
+.cc-profile-editor-panel {
+  flex: 0 1 250px;
+  min-block-size: 110px;
+  margin-inline: -6px;
+  padding: 6px;
+  overflow-y: auto;
+}
+
+.cc-profile-about {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 12px;
+}
+
+.cc-profile-about .is-wide {
+  grid-column: 1 / -1;
+}
+
+.cc-profile-about .cc-input:not(.cc-textarea) {
+  height: 36px;
+}
+
+.cc-profile-bio-label {
+  display: flex;
+  justify-content: space-between;
+}
+
+.cc-profile-bio-label small {
+  color: var(--cc-muted);
+  font-weight: 400;
+}
+
+.cc-edit-handle-input {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--cc-field-line);
+  border-radius: 8px;
+  background: var(--cc-field);
+  color: var(--cc-muted);
+}
+
+.cc-edit-handle-input:focus-within {
+  border-color: var(--cc-accent);
+  box-shadow: 0 0 0 1px var(--cc-accent);
+  background: var(--cc-surface);
+}
+
+.cc-edit-handle-input input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--cc-ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.cc-pet-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+  gap: 14px 8px;
+}
+
+.cc-pet-choice,
+.cc-cover-choice {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-inline-size: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--cc-ink-2);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.cc-pet-choice.active,
+.cc-cover-choice.active {
+  color: var(--cc-ink);
+  font-weight: 600;
+}
+
+.cc-pet-choice-art {
+  display: grid;
+  place-items: center;
+  inline-size: 72px;
+  block-size: 72px;
+  padding: 7px;
+  border-radius: 50%;
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  background: var(--cc-art);
+  color: var(--cc-muted);
+}
+
+.cc-pet-choice-art.is-photo {
+  padding: 0;
+}
+
+.cc-pet-choice-art.is-photo img {
+  inline-size: 100%;
+  block-size: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+}
+
+.cc-pet-choice-initial {
+  color: var(--cc-accent-ink);
+  font-size: 26px;
+  font-weight: 700;
+}
+
+.cc-pet-choice-name {
+  max-inline-size: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cc-pet-choice > .cc-pick-check {
+  inset: 0 calc(50% - 38px) auto auto;
+}
+
+.cc-cover-choices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px 12px;
+}
+
+.cc-cover-choice-art {
+  position: relative;
+  display: grid;
+  place-items: center;
+  inline-size: 100%;
+  aspect-ratio: 3 / 1;
+  border-radius: 10px;
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  background: var(--cc-art);
+  color: var(--cc-muted);
+}
+
+.cc-cover-choice-art img {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+}
+
+:is(.cc-pet-choice, .cc-cover-choice):hover > :is(.cc-pet-choice-art, .cc-cover-choice-art) {
+  outline-color: var(--cc-line-strong);
+}
+
+:is(.cc-pet-choice, .cc-cover-choice).active > :is(.cc-pet-choice-art, .cc-cover-choice-art),
+:is(.cc-pet-choice, .cc-cover-choice):focus-visible > :is(.cc-pet-choice-art, .cc-cover-choice-art) {
+  outline-color: var(--cc-accent);
+}
+
+:is(.cc-pet-choice, .cc-cover-choice):focus-visible {
+  outline: none;
+}
+
+.is-upload > :is(.cc-pet-choice-art, .cc-cover-choice-art) {
+  border: 1.5px dashed var(--cc-field-line);
+  background: var(--cc-field);
+  color: var(--cc-accent-ink);
+}
+
+.is-upload.is-dropping > :is(.cc-pet-choice-art, .cc-cover-choice-art) {
+  border-color: var(--cc-accent);
+  background: var(--cc-accent-soft);
+}
+
+:is(.cc-profile-preview-cover, .cc-profile-avatar-button, .cc-profile-badges, .cc-profile-stand-trophy):focus-visible {
+  outline: 2px solid var(--cc-accent);
+  outline-offset: -2px;
+  border-radius: 10px;
+}
+
+/* Cropper */
+
+.cc-cropper {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.cc-cropper-frame {
+  position: relative;
+  align-self: center;
+  border-radius: 14px;
+  background: var(--cc-art);
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+}
+
+.cc-cropper-frame:active {
+  cursor: grabbing;
+}
+
+.cc-cropper-frame:focus-visible {
+  outline: 2px solid var(--cc-accent);
+  outline-offset: 2px;
+}
+
+.cc-cropper-frame.is-banner {
+  inline-size: 100%;
+}
+
+.cc-cropper-frame.is-round {
+  inline-size: 320px;
+}
+
+.cc-cropper-frame canvas {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+}
+
+/* Shows what the round picture leaves out. */
+.cc-cropper-frame.is-round::after {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  box-shadow: 0 0 0 200px color-mix(in srgb, var(--cc-surface) 74%, transparent);
+  content: "";
+  pointer-events: none;
+}
+
+.cc-cropper-hint {
+  margin: 0;
+  color: var(--cc-muted);
+  font-size: 12.5px;
+  text-align: center;
+}
+
+.cc-cropper-zoom {
+  display: flex;
+  align-items: center;
+  align-self: center;
+  gap: 8px;
+}
+
+.cc-cropper-zoom input {
+  inline-size: 220px;
+  accent-color: var(--cc-accent);
+}
+
+@media (max-width: 860px) {
+  .cc-profile-bar {
+    flex-wrap: wrap;
+  }
+
+  .cc-profile-badges {
+    margin-inline-start: 0;
+  }
+}
+
+@media (max-height: 720px) {
+  .cc-profile-preview .cc-profile-cover {
+    max-block-size: 104px;
+  }
+}

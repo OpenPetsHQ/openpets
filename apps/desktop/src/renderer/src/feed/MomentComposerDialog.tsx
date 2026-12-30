@@ -6,6 +6,7 @@ import { STUDIO_FEED_LIMITS, type FeedMoment, type StudioResult } from "../../..
 import { AccessibleDialog } from "../components/ui/AccessibleDialog.js";
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n.js";
+import type { PetSpriteLayout } from "../pet-preview-state.js";
 import { PageNotice, Select } from "../shell/page-kit.js";
 import { resolveChallengeArt } from "./challenge-art.js";
 
@@ -13,6 +14,16 @@ export interface ComposerPetOption {
   readonly id: string;
   readonly displayName: string;
   readonly source: "catalog" | "community";
+  readonly picture: ComposerPetPicture;
+}
+
+/** What `PetPreviewCard` needs to draw an installed pet. */
+export interface ComposerPetPicture {
+  readonly src: string;
+  readonly spriteLayout?: PetSpriteLayout;
+  readonly previewFormat?: "image" | "atlas";
+  readonly previewWidth?: number;
+  readonly previewHeight?: number;
 }
 
 export function MomentComposerDialog({

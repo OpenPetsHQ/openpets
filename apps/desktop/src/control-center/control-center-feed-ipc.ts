@@ -16,6 +16,7 @@ import type {
 import { marketplaceOrigin } from "../plugins/plugin-marketplace.js";
 import type { StudioAuthLinkParseResult } from "../studio/studio-auth-link-protocol.js";
 import { createCommunityGallery } from "../studio/community-gallery.js";
+import { isProfileCoverTemplateId, type ProfileCoverTemplateId } from "../studio/profile-cover-templates.js";
 import type { StudioClient } from "../studio/studio-client.js";
 import {
   buildSafeStudioWebUrl,
@@ -27,6 +28,7 @@ import {
   STUDIO_SAFE_ID_PATTERN,
   STUDIO_USERNAME_PATTERN,
   type FeedMoment,
+  type StudioAccountSummary,
   type StudioAuthProviders,
   type StudioProfilePreferencesInput,
   type StudioResult,
@@ -78,6 +80,7 @@ export interface ControlCenterFeedIpcDependencies {
     options: ControlCenterFeedOpenDialogOptions,
   ) => Promise<{ readonly canceled: boolean; readonly filePaths: readonly string[] }>;
   readonly readImageFile?: (path: string) => Promise<Uint8Array>;
+  readonly readCoverTemplate: (id: ProfileCoverTemplateId) => Promise<Uint8Array>;
   readonly writeClipboardText: (text: string) => void;
   readonly openExternal: (url: string) => Promise<void>;
   readonly origin?: () => string;
@@ -110,6 +113,7 @@ export function installControlCenterFeedIpcHandlers({
   showOpenDialog,
   readImageFile = (filePath) =>
     readBoundedUserPickedFile(filePath, STUDIO_FEED_LIMITS.maxUploadBytes, "moment image"),
+  readCoverTemplate,
   writeClipboardText,
   openExternal,
   origin = marketplaceOrigin,
@@ -466,7 +470,7 @@ export function installControlCenterFeedIpcHandlers({
   );
 
   // -------------------------------------------------------------------------
-  // Creator Profiles, Cover Upload & Notifications
+  // Creator Profiles, Profile Images & Notifications
   // -------------------------------------------------------------------------
 
   registerHandle("openpets:feed-creator-profile-get", async (_event, rawUsername: unknown) => {
@@ -545,39 +549,67 @@ export function installControlCenterFeedIpcHandlers({
       payload.companion = parsed;
     }
     const updated = await client.updateProfilePreferences(auth.data, payload as StudioProfilePreferencesInput);
-    if (!updated.ok) {
-      return logFailure("studio-profile-update", updated);
-    }
-    sessionStore.updateUserIfTokenMatches(auth.data, updated.data);
-    return { ok: true, data: await buildSessionSnapshot(false) } as const;
+    return applyAccountUpdate("studio-profile-update", auth.data, updated);
   });
 
-  registerHandle("openpets:studio-cover-upload", async (_event, rawHandle: unknown) => {
+  async function applyAccountUpdate(
+    scope: string,
+    token: string,
+    updated: StudioResult<StudioAccountSummary>,
+  ): Promise<StudioResult<StudioSessionSnapshot>> {
+    if (!updated.ok) {
+      return logFailure(scope, updated);
+    }
+    sessionStore.updateUserIfTokenMatches(token, updated.data);
+    return { ok: true, data: await buildSessionSnapshot(false) };
+  }
+
+  async function uploadStagedProfileImage(
+    scope: string,
+    rawHandle: unknown,
+    upload: (token: string, image: StagedFeedImageRecord) => Promise<StudioResult<StudioAccountSummary>>,
+  ): Promise<StudioResult<StudioSessionSnapshot>> {
     const auth = requireSignedInToken();
     if (!auth.ok) return auth;
     const handle = typeof rawHandle === "string" ? rawHandle : "";
-    const record = stagedImages.get(handle);
-    if (!record) {
-      return { ok: false, kind: "validation", message: "That cover image expired. Please choose it again." } as const;
+    const image = stagedImages.get(handle);
+    if (!image) {
+      return { ok: false, kind: "validation", message: "That image expired. Please choose it again." };
     }
-    const updated = await client.uploadCover(auth.data, record.bytes, record.name, record.mimeType);
-    if (!updated.ok) {
-      return logFailure("studio-cover-upload", updated);
+    const updated = await upload(auth.data, image);
+    if (updated.ok) {
+      stagedImages.delete(handle);
     }
-    stagedImages.delete(handle);
-    sessionStore.updateUserIfTokenMatches(auth.data, updated.data);
-    return { ok: true, data: await buildSessionSnapshot(false) } as const;
-  });
+    return applyAccountUpdate(scope, auth.data, updated);
+  }
 
-  registerHandle("openpets:studio-cover-delete", async () => {
+  registerHandle("openpets:studio-cover-upload", (_event, rawHandle: unknown) => (
+    uploadStagedProfileImage("studio-cover-upload", rawHandle, (token, image) => (
+      client.uploadCover(token, image.bytes, image.name, image.mimeType)
+    ))
+  ));
+
+  registerHandle("openpets:studio-cover-template", async (_event, rawTemplateId: unknown) => {
     const auth = requireSignedInToken();
     if (!auth.ok) return auth;
-    const updated = await client.deleteCover(auth.data);
-    if (!updated.ok) {
-      return logFailure("studio-cover-delete", updated);
+    if (!isProfileCoverTemplateId(rawTemplateId)) {
+      return { ok: false, kind: "validation", message: "Unknown cover." } as const;
     }
-    sessionStore.updateUserIfTokenMatches(auth.data, updated.data);
-    return { ok: true, data: await buildSessionSnapshot(false) } as const;
+    const bytes = await readCoverTemplate(rawTemplateId);
+    const updated = await client.uploadCover(auth.data, bytes, `${rawTemplateId}.webp`, "image/webp", rawTemplateId);
+    return applyAccountUpdate("studio-cover-template", auth.data, updated);
+  });
+
+  registerHandle("openpets:studio-avatar-upload", (_event, rawHandle: unknown) => (
+    uploadStagedProfileImage("studio-avatar-upload", rawHandle, (token, image) => (
+      client.uploadAvatar(token, image.bytes, image.name, image.mimeType)
+    ))
+  ));
+
+  registerHandle("openpets:studio-avatar-delete", async () => {
+    const auth = requireSignedInToken();
+    if (!auth.ok) return auth;
+    return applyAccountUpdate("studio-avatar-delete", auth.data, await client.deleteAvatar(auth.data));
   });
 
   registerHandle("openpets:feed-notifications-list", async (_event, rawOptions?: unknown) => {

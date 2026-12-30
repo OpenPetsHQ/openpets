@@ -1,4 +1,5 @@
-import { stat } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
+import { join } from "node:path";
 
 import { app, BrowserWindow, clipboard, dialog, ipcMain, shell, type IpcMainInvokeEvent, type WebContents } from "electron";
 
@@ -727,6 +728,7 @@ export function installInternalUiHandlers(): void {
     showOpenDialog: (owner, options) => owner
       ? dialog.showOpenDialog(owner as BrowserWindow, options)
       : dialog.showOpenDialog(options),
+    readCoverTemplate: (id) => readFile(join(app.getAppPath(), "assets", "profile-covers", `${id}.webp`)),
     writeClipboardText: (text) => clipboard.writeText(text),
     openExternal: (url) => openExternalUrl(url),
     sessionStore: studioSessionStore,

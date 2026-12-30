@@ -25,6 +25,7 @@ import { PawTrail } from "../components/ui/Loading.js";
 import { useI18n } from "../i18n.js";
 import { IllustratedEmpty, PageHeader, PageNotice } from "../shell/page-kit.js";
 import { resolveChallengeArt } from "./challenge-art.js";
+import { creatorBadgeArt } from "./creator-badges.js";
 import { FeedCommentsDialog } from "./FeedCommentsDialog.js";
 import { NextPage } from "./NextPage.js";
 import { describeNotification, type NotificationTarget, type NotificationView } from "./notification-view.js";
@@ -328,6 +329,13 @@ function NotificationPicture({ item, fromPerson }: {
     return (
       <span className={`cc-notif-picture is-trophy ${art.toneClass}`} aria-hidden="true">
         <img src={art.imageUrl} alt="" />
+      </span>
+    );
+  }
+  if (item.kind === "badge" && typeof item.data.badge === "string") {
+    return (
+      <span className="cc-notif-picture is-badge" aria-hidden="true">
+        <img src={creatorBadgeArt(item.data.badge)} alt="" />
       </span>
     );
   }

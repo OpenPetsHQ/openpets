@@ -362,6 +362,7 @@ const profile = parseCreatorProfile(
     mine: true,
     bio: "Cozy companion fan",
     coverPath: "/api/creators/mira/cover.webp?v=abcd",
+    coverTemplate: "beach",
     companion: { source: "own", id: "proj123", name: "Pip", atlasPath: "/api/companions/mira/atlas.webp?v=1", outfitId: "scarf" },
     hearts: 12,
     downloads: 4,
@@ -380,6 +381,9 @@ const profile = parseCreatorProfile(
 );
 assert.equal(profile.companion?.atlasUrl, "https://studio-api.openpets.dev/api/companions/mira/atlas.webp?v=1");
 assert.equal(profile.companion?.outfitId, "scarf");
+assert.equal(profile.coverTemplate, "beach");
+// A Studio that does not know photos yet only has pet avatars.
+assert.equal(profile.avatarPhoto, false);
 assert.equal(profile.keepsakes.voteCount, 1);
 assert.equal(profile.challengeWins[0]?.slug, "v5-launch");
 

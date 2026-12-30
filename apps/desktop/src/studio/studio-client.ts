@@ -7,6 +7,7 @@
 
 import { BoundedHttpError, fetchBoundedResponse } from "../shared/bounded-http.js";
 import { marketplaceOrigin } from "../plugins/plugin-marketplace.js";
+import type { ProfileCoverTemplateId } from "./profile-cover-templates.js";
 import {
   parseStudioAccountOverviewFromMe,
   parseStudioBillingConfirm,
@@ -174,8 +175,16 @@ export interface StudioClient {
     bytes: Uint8Array,
     filename: string,
     mimeType: string,
+    /** Names the app's own cover these bytes are, so Studio can say which one is in use. */
+    template?: ProfileCoverTemplateId,
   ): Promise<StudioResult<StudioAccountSummary>>;
-  deleteCover(token: string): Promise<StudioResult<StudioAccountSummary>>;
+  uploadAvatar(
+    token: string,
+    bytes: Uint8Array,
+    filename: string,
+    mimeType: string,
+  ): Promise<StudioResult<StudioAccountSummary>>;
+  deleteAvatar(token: string): Promise<StudioResult<StudioAccountSummary>>;
 
   getNotifications(
     token: string,
@@ -361,6 +370,39 @@ export function createStudioClient(options: {
     } finally {
       await lease?.release();
     }
+  }
+
+  async function uploadImageFile<T>(config: {
+    readonly method: "POST" | "PUT";
+    readonly path: string;
+    readonly token: string;
+    readonly bytes: Uint8Array;
+    readonly filename: string;
+    readonly mimeType: string;
+    readonly fields?: Readonly<Record<string, string>>;
+    readonly parse: (raw: unknown, origin: string) => T;
+  }): Promise<StudioResult<T>> {
+    if (config.bytes.byteLength === 0) {
+      return { ok: false, kind: "validation", message: "Image file is empty." };
+    }
+    if (config.bytes.byteLength > STUDIO_FEED_LIMITS.maxUploadBytes) {
+      return { ok: false, kind: "validation", message: "Each image must be under 10 MB." };
+    }
+    const formData = new FormData();
+    const copy = new Uint8Array(config.bytes.byteLength);
+    copy.set(config.bytes);
+    formData.append("file", new Blob([copy], { type: config.mimeType }), config.filename);
+    for (const [name, value] of Object.entries(config.fields ?? {})) {
+      formData.append(name, value);
+    }
+    return executeRequest({
+      method: config.method,
+      path: config.path,
+      token: config.token,
+      formData,
+      timeoutMs: imageUploadTimeout,
+      parse: config.parse,
+    });
   }
 
   return {
@@ -576,31 +618,35 @@ export function createStudioClient(options: {
       });
     },
 
-    async uploadCover(token, bytes, filename, mimeType) {
-      if (bytes.byteLength === 0) {
-        return { ok: false, kind: "validation", message: "Image file is empty." };
-      }
-      if (bytes.byteLength > STUDIO_FEED_LIMITS.maxUploadBytes) {
-        return { ok: false, kind: "validation", message: "Each image must be under 10 MB." };
-      }
-      const formData = new FormData();
-      const copy = new Uint8Array(bytes.byteLength);
-      copy.set(bytes);
-      formData.append("file", new Blob([copy], { type: mimeType }), filename);
-      return executeRequest({
+    uploadCover(token, bytes, filename, mimeType, template) {
+      return uploadImageFile({
         method: "PUT",
         path: "/api/auth/cover",
         token,
-        formData,
-        timeoutMs: imageUploadTimeout,
+        bytes,
+        filename,
+        mimeType,
+        fields: template ? { template } : {},
         parse: (raw, origin) => parseStudioAccountFromMe(raw, origin),
       });
     },
 
-    deleteCover(token) {
+    uploadAvatar(token, bytes, filename, mimeType) {
+      return uploadImageFile({
+        method: "PUT",
+        path: "/api/auth/avatar",
+        token,
+        bytes,
+        filename,
+        mimeType,
+        parse: (raw, origin) => parseStudioAccountFromMe(raw, origin),
+      });
+    },
+
+    deleteAvatar(token) {
       return executeRequest({
         method: "DELETE",
-        path: "/api/auth/cover",
+        path: "/api/auth/avatar",
         token,
         parse: (raw, origin) => parseStudioAccountFromMe(raw, origin),
       });
@@ -707,23 +753,14 @@ export function createStudioClient(options: {
       });
     },
 
-    async uploadImage(token, bytes, filename, mimeType) {
-      if (bytes.byteLength === 0) {
-        return { ok: false, kind: "validation", message: "Image file is empty." };
-      }
-      if (bytes.byteLength > STUDIO_FEED_LIMITS.maxUploadBytes) {
-        return { ok: false, kind: "validation", message: "Each image must be under 10 MB." };
-      }
-      const formData = new FormData();
-      const copy = new Uint8Array(bytes.byteLength);
-      copy.set(bytes);
-      formData.append("file", new Blob([copy], { type: mimeType }), filename);
-      return executeRequest({
+    uploadImage(token, bytes, filename, mimeType) {
+      return uploadImageFile({
         method: "POST",
         path: "/api/uploads",
         token,
-        formData,
-        timeoutMs: imageUploadTimeout,
+        bytes,
+        filename,
+        mimeType,
         parse: (raw, origin) => parseStudioUploadResult(raw, origin),
       });
     },

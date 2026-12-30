@@ -364,9 +364,13 @@ export interface StudioCreatorProfile {
   readonly displayName: string | null;
   readonly avatarUrl: string | null;
   readonly avatarPet: StudioCreatorCompanion | null;
+  /** `avatarUrl` is a photo they uploaded, not a picture of their avatar pet. */
+  readonly avatarPhoto: boolean;
   readonly mine: boolean;
   readonly bio: string;
   readonly coverUrl: string | null;
+  /** The app's own cover this one was made from; null for their own image. */
+  readonly coverTemplate: string | null;
   readonly companion: StudioCreatorCompanion | null;
   readonly hearts: number;
   readonly downloads: number;

@@ -4835,75 +4835,6 @@ dialog.cc-modal.cc-confirm-dialog {
   line-height: 1.5;
 }
 
-/* Shared Edit Profile dialog layout */
-
-.cc-edit-cover-block {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.cc-edit-cover-preview {
-  height: 104px;
-  border-radius: 12px;
-  border: 1px solid var(--cc-line);
-  background: var(--cc-stage);
-  overflow: hidden;
-}
-
-.cc-edit-cover-preview img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.cc-edit-cover-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.cc-edit-handle-input {
-  display: flex;
-  align-items: center;
-  height: 36px;
-  padding: 0 10px;
-  border: 1px solid var(--cc-field-line);
-  border-radius: 8px;
-  background: var(--cc-field);
-  color: var(--cc-muted);
-  gap: 4px;
-}
-
-.cc-edit-handle-input:focus-within {
-  border-color: var(--cc-accent);
-  box-shadow: 0 0 0 1px var(--cc-accent);
-  background: var(--cc-surface);
-}
-
-.cc-edit-handle-input input {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  background: transparent;
-  color: var(--cc-ink);
-  font: inherit;
-  font-size: 13px;
-  outline: none;
-}
-
-.cc-edit-sync-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.cc-edit-pet-pickers {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-}
-
 /*
  * Animation previews fill their box and scale the clip to fit. The shared
  * .pet-anim-preview is a grid whose implicit row grows to the canvas's natural
@@ -5073,10 +5004,6 @@ dialog.cc-modal.cc-confirm-dialog {
 @media (max-width: 720px) {
   .cc-hero-art-wrap {
     display: none;
-  }
-
-  .cc-edit-pet-pickers {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
 

@@ -154,6 +154,15 @@ button.cc-notif-row:focus-visible {
   object-fit: contain;
 }
 
+.cc-notif-picture.is-badge {
+  border-radius: 0;
+  background: transparent;
+}
+
+.cc-notif-picture.is-badge > img {
+  object-fit: contain;
+}
+
 .cc-notif-sign {
   position: absolute;
   inset: auto -4px -3px auto;

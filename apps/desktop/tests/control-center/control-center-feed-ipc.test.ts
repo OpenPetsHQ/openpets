@@ -42,6 +42,8 @@ async function main(): Promise<void> {
   let openedUrl = "";
   let installedZipUrl = "";
   let afterInstallCount = 0;
+  const coverTemplatesRead: string[] = [];
+  const profileImageRequests: Array<{ readonly path: string; readonly size: number; readonly template: string | null }> = [];
 
   let lastGoogleChallenge = "";
   let lastGoogleNonce = "";
@@ -106,6 +108,22 @@ async function main(): Promise<void> {
           },
         });
       }
+      if ((url.endsWith("/api/auth/avatar") || url.endsWith("/api/auth/cover")) && init?.method === "PUT") {
+        const form = init.body as FormData;
+        profileImageRequests.push({
+          path: new URL(url).pathname,
+          size: (form.get("file") as Blob).size,
+          template: form.get("template") as string | null,
+        });
+        return jsonResponse({
+          user: {
+            id: "usr_42",
+            username: "alvin_v2",
+            displayName: "Alvin V2",
+            profile: { username: "alvin_v2", name: "Alvin V2", avatarPath: "/api/creators/alvin_v2/photo.webp?v=new" },
+          },
+        });
+      }
       if (url.endsWith("/api/challenges/cozy-desk/enter") && init?.method === "POST") {
         return jsonResponse({
           user: { username: "alvin_v2", name: "Alvin V2", avatarPath: null },
@@ -147,6 +165,10 @@ async function main(): Promise<void> {
     }),
     getOwnerForSender: () => undefined,
     showOpenDialog: async () => ({ canceled: true, filePaths: [] }),
+    readCoverTemplate: async (id) => {
+      coverTemplatesRead.push(id);
+      return validPngBytes;
+    },
     writeClipboardText: (text) => {
       clipboardText = text;
     },
@@ -281,6 +303,7 @@ async function main(): Promise<void> {
       }),
       getOwnerForSender: () => undefined,
       showOpenDialog: async () => ({ canceled: true, filePaths: [] }),
+      readCoverTemplate: async () => validPngBytes,
       writeClipboardText: () => {},
       openExternal: async () => {},
       origin: () => "https://studio-api.openpets.dev",
@@ -342,6 +365,7 @@ async function main(): Promise<void> {
     }),
     getOwnerForSender: () => undefined,
     showOpenDialog: async () => ({ canceled: true, filePaths: [] }),
+    readCoverTemplate: async () => validPngBytes,
     writeClipboardText: () => {},
     openExternal: async () => {},
     origin: () => "https://studio-api.openpets.dev",
@@ -400,6 +424,30 @@ async function main(): Promise<void> {
   assert.equal(updatedProfile.data.user?.username, "alvin_v2");
   assert.equal(sessionStore.getCachedUser()?.username, "alvin_v2");
 
+  // A staged photo becomes the avatar once, and the signed-in account shows it right away.
+  const stagedPhoto = (await invoke("openpets:feed-stage-image-bytes", allowedEvent, {
+    bytes: validPngBytes,
+    name: "avatar.png",
+  })) as { ok: true; data: { handle: string } };
+  const withPhoto = (await invoke("openpets:studio-avatar-upload", allowedEvent, stagedPhoto.data.handle)) as {
+    ok: true;
+    data: StudioSessionSnapshot;
+  };
+  assert.equal(withPhoto.data.user?.avatarUrl, "https://studio-api.openpets.dev/api/creators/alvin_v2/photo.webp?v=new");
+  const usedTwice = (await invoke("openpets:studio-avatar-upload", allowedEvent, stagedPhoto.data.handle)) as { ok: boolean };
+  assert.equal(usedTwice.ok, false);
+
+  // The app's own covers are read by id, so no other name may reach the file system.
+  const escaped = (await invoke("openpets:studio-cover-template", allowedEvent, "../badges/special")) as { ok: boolean };
+  assert.equal(escaped.ok, false);
+  assert.deepEqual(coverTemplatesRead, []);
+  const withCover = (await invoke("openpets:studio-cover-template", allowedEvent, "beach")) as { ok: boolean };
+  assert.equal(withCover.ok, true);
+  assert.deepEqual(profileImageRequests, [
+    { path: "/api/auth/avatar", size: validPngBytes.byteLength, template: null },
+    { path: "/api/auth/cover", size: validPngBytes.byteLength, template: "beach" },
+  ]);
+
   const enteredChallenge = (await invoke("openpets:feed-challenge-enter", allowedEvent, "cozy-desk", "moment", "mom_77")) as {
     ok: true;
     data: { kind: string; moment?: { id: string } };
@@ -450,6 +498,7 @@ async function main(): Promise<void> {
       }),
       getOwnerForSender: () => undefined,
       showOpenDialog: async () => ({ canceled: false, filePaths: [linkPng] }),
+      readCoverTemplate: async () => validPngBytes,
       writeClipboardText: () => {},
       openExternal: async () => {},
       origin: () => "https://studio-api.openpets.dev",

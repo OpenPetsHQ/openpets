@@ -4,78 +4,61 @@ import {
   IconAward,
   IconCheck,
   IconDownload,
-  IconExternalLink,
   IconFlag,
-  IconHeartFilled,
   IconLink,
-  IconLogout,
   IconPencil,
-  IconPaw,
   IconPlus,
   IconSparkles,
-  IconTrophy,
 } from "@tabler/icons-react";
 
 import type { ControlCenterApi } from "../../../ipc/control-center-ipc-contract.js";
 import type {
   ShareLinkTarget,
   StudioCommentTargetKind,
-  StudioCreatorCompanion,
   StudioCreatorProfile,
   StudioHeartTargetKind,
   FeedMoment,
 } from "../../../studio/studio-contract.js";
-import { PetPreviewCard, safePetImage, safeStudioMediaUrl, SpriteFrame } from "../components/PetSprite.js";
+import { safeStudioMediaUrl } from "../components/PetSprite.js";
 import { ConfirmDialog } from "../components/ui/AccessibleDialog.js";
 import { Button } from "../components/ui/Button.js";
 import { useEscapeBack } from "../hooks/useEscapeBack.js";
 import { useLatestRequest } from "../hooks/useLatestRequest.js";
 import { useI18n } from "../i18n.js";
-import { getCatalogPetSpriteLayout } from "../pet-preview-state.js";
 import { formatCompactCount } from "../pets/pet-browser-helpers.js";
 import { RarityBadge } from "../pets/motion-rarity.js";
 import { PageNotice, Select } from "../shell/page-kit.js";
 import { resolveChallengeArt } from "./challenge-art.js";
 import { prizeText } from "./ChallengePoster.js";
-import { describeCreatorBadge } from "./creator-badges.js";
+import { badgesStillToEarn, describeCreatorBadge, describeKeepsake, type EarnedArt } from "./creator-badges.js";
 import { EntryTile, SharedPetPicture } from "./EntryTile.js";
 import { FeedCardSkeletons } from "./FeedCardSkeletons.js";
 import { PetLink, type PetLinkTarget } from "./PetLink.js";
 import { PictureLightbox, type LightboxPicture } from "./PictureLightbox.js";
+import { CompanionArt, ProfileAvatar, ProfileCover } from "./ProfileBanner.js";
 import { TrophyTile } from "./TrophyTile.js";
+import "./profile.css";
 
 type ProfileTabId = "moments" | "pets" | "trophies";
 type CreatorReportReason = "offensive" | "copied" | "personal" | "other";
 
 /** The cover has room for this many trophies beside the companion. */
 const COVER_TROPHY_COUNT = 3;
+/** The header shows the newest badges; the rest are on the trophies tab. */
+const HEADER_BADGE_COUNT = 6;
 
-function CompanionArt({
-  companion,
-  size = "detail",
-  playing = false,
-}: {
-  readonly companion: StudioCreatorCompanion;
-  readonly size?: "thumb" | "detail" | "mini";
-  readonly playing?: boolean;
+function EarnedTile({ art, note, notYet = false }: {
+  readonly art: EarnedArt;
+  readonly note?: string;
+  /** Still to be earned. */
+  readonly notYet?: boolean;
 }) {
-  const isMotion = companion.format === "motion" && Boolean(companion.previewClipUrl);
-  const src = isMotion ? companion.previewClipUrl ?? undefined : companion.atlasUrl ?? undefined;
-  const safeSrc = safePetImage(src);
-  if (!safeSrc) {
-    return null;
-  }
-  if (isMotion && playing) {
-    return <PetPreviewCard src={safeSrc} label={companion.name} previewFormat="image" size={size} />;
-  }
   return (
-    <SpriteFrame
-      src={safeSrc}
-      label={companion.name}
-      spriteLayout={getCatalogPetSpriteLayout(companion.rows >= 11 ? 2 : undefined)}
-      size={size}
-      playing={playing}
-    />
+    <div className={`cc-earned-tile ${notYet ? "is-not-yet" : ""}`}>
+      <img src={art.artUrl} alt="" draggable={false} />
+      <strong>{art.label}</strong>
+      {note && <small>{note}</small>}
+    </div>
   );
 }
 
@@ -99,7 +82,6 @@ export function CreatorProfileView({
   onBack,
   onEditProfile,
   onPostMoment,
-  onSignOut,
   onOpenChallenge,
   onCopyShareLink,
   onToggleHeart,
@@ -122,7 +104,6 @@ export function CreatorProfileView({
   readonly onBack: () => void;
   readonly onEditProfile: (profile: StudioCreatorProfile) => void;
   readonly onPostMoment: () => void;
-  readonly onSignOut: () => void;
   readonly onOpenChallenge: (slug: string) => void;
   readonly onCopyShareLink: (target: ShareLinkTarget) => void;
   readonly onToggleHeart: (kind: StudioHeartTargetKind, id: string, nextOn: boolean) => void;
@@ -211,6 +192,9 @@ export function CreatorProfileView({
     void loadMoments(username);
   }, [username, refreshSignal, loadProfile, loadMoments]);
 
+  const trophyCount = profile
+    ? profile.badges.length + profile.challengeWins.length + Object.keys(profile.keepsakes.claimedKeys).length
+    : 0;
   const tabs = useMemo<ReadonlyArray<{ readonly id: ProfileTabId; readonly label: string; readonly count: number }>>(() => {
     if (!profile) return [];
     const items: Array<{ readonly id: ProfileTabId; readonly label: string; readonly count: number }> = [
@@ -219,13 +203,9 @@ export function CreatorProfileView({
     if (profile.pets.length > 0 || profile.mine) {
       items.push({ id: "pets", label: t("cc.feed.profile.tabPets"), count: profile.counts.pets });
     }
-    const keepsakeCount =
-      profile.badges.length
-      + Object.keys(profile.keepsakes.claimedKeys).length
-      + profile.challengeWins.length;
-    items.push({ id: "trophies", label: t("cc.feed.profile.tabTrophies"), count: keepsakeCount });
+    items.push({ id: "trophies", label: t("cc.feed.profile.tabTrophies"), count: trophyCount });
     return items;
-  }, [profile, t]);
+  }, [profile, trophyCount, t]);
 
   const handleTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
     let nextIndex: number | null = null;
@@ -286,9 +266,10 @@ export function CreatorProfileView({
   const coverUrl = safeStudioMediaUrl(profile.coverUrl ?? undefined);
   const avatarUrl = safeStudioMediaUrl(profile.avatarUrl ?? undefined);
   const joinedLabel = formatJoinedDate(profile.joinedAt, locale);
-  const [latestWin] = profile.challengeWins;
-  const coverToneClass = latestWin ? resolveChallengeArt(latestWin).toneClass : "is-tone-launch";
-  const claimedEntries = Object.entries(profile.keepsakes.claimedKeys);
+  const keepsakeKeys = Object.keys(profile.keepsakes.claimedKeys);
+  const newestBadges = [...profile.badges].sort((a, b) => b.earnedAt - a.earnedAt);
+  const badgesToEarn = profile.mine ? badgesStillToEarn(profile.badges.map((badge) => badge.id)) : [];
+  const displayName = profile.displayName || profile.name || profile.username;
 
   return (
     <div className="cc-profile-view">
@@ -302,138 +283,129 @@ export function CreatorProfileView({
       {error && <PageNotice tone="warning">{error}</PageNotice>}
 
       <section className="cc-profile-hero">
-        <div className={`cc-profile-cover ${coverToneClass}`}>
-          {coverUrl && <img src={coverUrl} alt="" className="cc-profile-cover-picture" />}
-          <div className="cc-profile-stand">
-            {profile.challengeWins.slice(0, COVER_TROPHY_COUNT).map((win) => (
-              <button
-                key={win.slug}
-                type="button"
-                className="cc-profile-stand-trophy"
-                aria-label={win.title}
-                title={win.title}
-                onClick={() => onOpenChallenge(win.slug)}
-              >
-                <img src={resolveChallengeArt(win).imageUrl} alt="" />
-              </button>
-            ))}
-            {profile.companion && (
-              <PetLink pet={profile.companion} className="cc-profile-stand-pet" onOpenPet={onOpenPet}>
-                <CompanionArt companion={profile.companion} playing />
-              </PetLink>
-            )}
-          </div>
-        </div>
+        <ProfileCover imageUrl={coverUrl}>
+          {profile.challengeWins.slice(0, COVER_TROPHY_COUNT).map((win) => (
+            <button
+              key={win.slug}
+              type="button"
+              className="cc-profile-stand-trophy"
+              aria-label={win.title}
+              title={win.title}
+              onClick={() => onOpenChallenge(win.slug)}
+            >
+              <img src={resolveChallengeArt(win).imageUrl} alt="" />
+            </button>
+          ))}
+          {profile.companion && (
+            <PetLink
+              pet={profile.companion}
+              className="cc-profile-stand-pet cc-profile-pet-picture"
+              onOpenPet={onOpenPet}
+            >
+              <CompanionArt companion={profile.companion} />
+            </PetLink>
+          )}
+        </ProfileCover>
 
         <div className="cc-profile-hero-body">
-          <div className="cc-profile-identity">
-            <div className="cc-profile-avatar-wrap">
-              {profile.avatarPet ? (
-                <div className="cc-profile-avatar is-pet">
-                  <CompanionArt companion={profile.avatarPet} size="mini" playing={false} />
-                </div>
-              ) : avatarUrl ? (
-                <img src={avatarUrl} alt="" className="cc-profile-avatar" width={68} height={68} />
-              ) : (
-                <span className="cc-profile-avatar cc-profile-avatar-fallback" aria-hidden="true">
-                  {(profile.name || profile.username).slice(0, 1).toUpperCase()}
-                </span>
-              )}
-            </div>
-
-            <div className="cc-profile-names">
-              <h2>{profile.displayName || profile.name || profile.username}</h2>
-              <p className="cc-profile-handle">
-                <span>@{profile.username}</span>
-                {joinedLabel && (
-                  <>
-                    <span aria-hidden="true">·</span>
-                    <span>{t("cc.feed.profile.joined", { date: joinedLabel })}</span>
-                  </>
-                )}
-              </p>
-              {profile.bio && <p className="cc-profile-bio">{profile.bio}</p>}
-              <div className="cc-profile-stats">
-                <span>
-                  <IconHeartFilled size={13} aria-hidden="true" />
-                  {t("cc.feed.profile.heartsReceived", { count: formatCompactCount(profile.hearts) })}
-                </span>
-                {profile.challengeWins.length > 0 && (
-                  <span>
-                    <IconTrophy size={13} aria-hidden="true" />
-                    {profile.challengeWins.length === 1
-                      ? t("cc.feed.profile.winsCountOne")
-                      : t("cc.feed.profile.winsCount", { count: String(profile.challengeWins.length) })}
-                  </span>
-                )}
-                {profile.companion && (
-                  <span>
-                    <IconPaw size={14} aria-hidden="true" />
-                    {t("cc.feed.profile.featuredCompanion")}:
-                    <PetLink pet={profile.companion} onOpenPet={onOpenPet}>{profile.companion.name}</PetLink>
-                    {profile.companion.format === "motion" && (
-                      <RarityBadge
-                        rarity={profile.companion.rarity}
-                        edition={profile.companion.edition}
-                        showEdition
-                        compact
-                      />
-                    )}
-                  </span>
-                )}
-              </div>
-            </div>
-          </div>
-
-          <div className="cc-profile-actions">
-            {profile.mine ? (
-              <>
-                <Button variant="primary" size="compact" icon={<IconPencil size={14} />} onClick={() => onEditProfile(profile)}>
-                  {t("cc.feed.profile.editProfile")}
-                </Button>
-                <Button variant="secondary" size="compact" icon={<IconPlus size={14} />} onClick={onPostMoment}>
-                  {t("cc.feed.postMoment")}
-                </Button>
-                <Button
-                  variant="secondary"
-                  size="compact"
-                  icon={<IconLink size={14} />}
-                  onClick={() => onCopyShareLink({ kind: "creator", username: profile.username })}
-                >
-                  {t("cc.feed.profile.shareProfile")}
-                </Button>
+          <div className="cc-profile-bar">
+            <ProfileAvatar imageUrl={avatarUrl} isPhoto={profile.avatarPhoto} name={displayName} />
+            <div className="cc-profile-actions">
+              {!profile.mine && (
                 <button
                   type="button"
                   className="cc-feed-link-btn is-subtle"
-                  onClick={() => void api.openStudioWebPath?.("/studio/account")}
-                >
-                  {t("cc.feed.profile.manageAccount")}
-                  <IconExternalLink size={13} aria-hidden="true" />
-                </button>
-                <button type="button" className="cc-feed-link-btn is-subtle" onClick={onSignOut}>
-                  <IconLogout size={13} aria-hidden="true" />
-                  {t("cc.feed.auth.signOut")}
-                </button>
-              </>
-            ) : (
-              <>
-                <Button
-                  variant="secondary"
-                  size="compact"
-                  icon={<IconLink size={14} />}
-                  onClick={() => onCopyShareLink({ kind: "creator", username: profile.username })}
-                >
-                  {t("cc.feed.profile.shareProfile")}
-                </Button>
-                <button
-                  type="button"
-                  className="cc-feed-link-btn is-subtle"
+                  aria-expanded={reportOpen}
                   onClick={() => setReportOpen((prev) => !prev)}
                 >
                   <IconFlag size={13} aria-hidden="true" />
                   {t("cc.feed.report")}
                 </button>
-              </>
+              )}
+              <Button
+                variant="secondary"
+                size="compact"
+                icon={<IconLink size={14} />}
+                onClick={() => onCopyShareLink({ kind: "creator", username: profile.username })}
+              >
+                {t("cc.feed.profile.shareProfile")}
+              </Button>
+              {profile.mine && (
+                <>
+                  <Button variant="secondary" size="compact" icon={<IconPlus size={14} />} onClick={onPostMoment}>
+                    {t("cc.feed.postMoment")}
+                  </Button>
+                  <Button size="compact" icon={<IconPencil size={14} />} onClick={() => onEditProfile(profile)}>
+                    {t("cc.feed.profile.editProfile")}
+                  </Button>
+                </>
+              )}
+            </div>
+          </div>
+
+          <div className="cc-profile-names">
+            <h2>{displayName}</h2>
+            <p className="cc-profile-handle">
+              <span>@{profile.username}</span>
+              {joinedLabel && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span>{t("cc.feed.profile.joined", { date: joinedLabel })}</span>
+                </>
+              )}
+            </p>
+            {profile.bio && <p className="cc-profile-bio">{profile.bio}</p>}
+          </div>
+
+          <div className="cc-profile-facts">
+            <dl className="cc-profile-stats">
+              <div>
+                <dt>{t("cc.feed.profile.statHearts")}</dt>
+                <dd>{formatCompactCount(profile.hearts)}</dd>
+              </div>
+              {profile.challengeWins.length > 0 && (
+                <div>
+                  <dt>{t("cc.feed.profile.statWins")}</dt>
+                  <dd>{profile.challengeWins.length}</dd>
+                </div>
+              )}
+            </dl>
+
+            {profile.companion && (
+              <PetLink pet={profile.companion} className="cc-profile-companion" onOpenPet={onOpenPet}>
+                <span className="cc-profile-companion-art cc-profile-pet-picture">
+                  <CompanionArt companion={profile.companion} />
+                </span>
+                <span className="cc-profile-companion-copy">
+                  <small>{t("cc.feed.profile.featuredCompanion")}</small>
+                  <strong>{profile.companion.name}</strong>
+                </span>
+                {profile.companion.format === "motion" && (
+                  <RarityBadge
+                    rarity={profile.companion.rarity}
+                    edition={profile.companion.edition}
+                    showEdition
+                    compact
+                  />
+                )}
+              </PetLink>
+            )}
+
+            {newestBadges.length > 0 && (
+              <button
+                type="button"
+                className="cc-profile-badges"
+                aria-label={t("cc.feed.profile.tabTrophies")}
+                onClick={() => setActiveTab("trophies")}
+              >
+                {newestBadges.slice(0, HEADER_BADGE_COUNT).map((badge) => {
+                  const { artUrl, label } = describeCreatorBadge(badge.id, t);
+                  return <img key={badge.id} src={artUrl} alt="" title={label} />;
+                })}
+                {newestBadges.length > HEADER_BADGE_COUNT && (
+                  <span>+{newestBadges.length - HEADER_BADGE_COUNT}</span>
+                )}
+              </button>
             )}
           </div>
 
@@ -607,34 +579,35 @@ export function CreatorProfileView({
             </section>
           )}
 
-          {profile.badges.length > 0 && (
+          {newestBadges.length > 0 && (
             <section className="cc-challenges-lane">
               <h3 className="cc-challenges-lane-title">{t("cc.feed.profile.badgesTitle")}</h3>
-              <div className="cc-earned-badges">
-                {profile.badges.map((badge) => {
-                  const { icon: BadgeIcon, label } = describeCreatorBadge(badge.id, t);
-                  return (
-                    <div key={badge.id} className={`cc-earned-badge ${badge.id === "challenge_winner" ? "is-gold" : ""}`}>
-                      <span aria-hidden="true"><BadgeIcon size={24} /></span>
-                      <strong>{label}</strong>
-                      <small>{formatJoinedDate(badge.earnedAt, locale)}</small>
-                    </div>
-                  );
-                })}
+              <div className="cc-earned-tiles">
+                {newestBadges.map((badge) => (
+                  <EarnedTile
+                    key={badge.id}
+                    art={describeCreatorBadge(badge.id, t)}
+                    note={formatJoinedDate(badge.earnedAt, locale)}
+                  />
+                ))}
               </div>
             </section>
           )}
 
-          {claimedEntries.length > 0 && (
+          {keepsakeKeys.length > 0 && (
             <section className="cc-challenges-lane">
               <h3 className="cc-challenges-lane-title">{t("cc.feed.profile.keepsakesTitle")}</h3>
-              <div className="cc-keepsakes">
-                {claimedEntries.map(([key]) => (
-                  <span key={key} className="cc-keepsake">
-                    <IconSparkles size={13} aria-hidden="true" />
-                    {key.replace(/^(?:pet|outfit):/, "").replace(/[:_-]+/g, " ")}
-                  </span>
-                ))}
+              <div className="cc-earned-tiles">
+                {keepsakeKeys.map((key) => <EarnedTile key={key} art={describeKeepsake(key)} />)}
+              </div>
+            </section>
+          )}
+
+          {badgesToEarn.length > 0 && (
+            <section className="cc-challenges-lane">
+              <h3 className="cc-challenges-lane-title">{t("cc.feed.profile.badgesToEarnTitle")}</h3>
+              <div className="cc-earned-tiles">
+                {badgesToEarn.map((id) => <EarnedTile key={id} art={describeCreatorBadge(id, t)} notYet />)}
               </div>
             </section>
           )}
@@ -669,7 +642,7 @@ export function CreatorProfileView({
             </section>
           )}
 
-          {profile.badges.length === 0 && profile.challengeWins.length === 0 && claimedEntries.length === 0 && profile.challengeEntries.length === 0 && (
+          {trophyCount === 0 && profile.challengeEntries.length === 0 && badgesToEarn.length === 0 && (
             <div className="cc-challenges-empty">
               <IconAward size={22} aria-hidden="true" />
               <strong>{t("cc.feed.profile.noTrophiesTitle")}</strong>

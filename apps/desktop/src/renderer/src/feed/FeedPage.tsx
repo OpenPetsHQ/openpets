@@ -491,11 +491,6 @@ export function FeedPage({
             setEditProfileOpen(true);
           }}
           onPostMoment={() => handleOpenComposer()}
-          onSignOut={() => {
-            feed.invalidateCommunityLoads();
-            setActiveCreatorUsername(null);
-            studio.logout();
-          }}
           onOpenChallenge={handleOpenChallenge}
           onCopyShareLink={(target) => void feed.handleCopyShareLink(target)}
           onToggleHeart={handleToggleHeartWithRefresh}

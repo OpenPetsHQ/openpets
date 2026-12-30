@@ -1,51 +1,80 @@
-import {
-  IconArrowsShuffle,
-  IconConfetti,
-  IconEgg,
-  IconFlag,
-  IconHeart,
-  IconMessageCircle,
-  IconPhoto,
-  IconShare,
-  IconSparkles,
-  IconTrophy,
-  IconUsers,
-  type Icon,
-} from "@tabler/icons-react";
+import challengeEntryArt from "../../../../assets/badges/challenge-entry.webp";
+import challengeWinnerArt from "../../../../assets/badges/challenge-winner.webp";
+import earlyMemberArt from "../../../../assets/badges/early-member.webp";
+import firstCommentArt from "../../../../assets/badges/first-comment.webp";
+import firstMomentArt from "../../../../assets/badges/first-moment.webp";
+import firstShareArt from "../../../../assets/badges/first-share.webp";
+import followers10Art from "../../../../assets/badges/followers-10.webp";
+import followers100Art from "../../../../assets/badges/followers-100.webp";
+import hearts100Art from "../../../../assets/badges/hearts-100.webp";
+import outfitKeepsakeArt from "../../../../assets/badges/keepsake-outfit.webp";
+import petKeepsakeArt from "../../../../assets/badges/keepsake-pet.webp";
+import playdateArt from "../../../../assets/badges/playdate.webp";
+import remixedArt from "../../../../assets/badges/remixed.webp";
+import specialArt from "../../../../assets/badges/special.webp";
 
 interface BadgeLook {
-  readonly icon: Icon;
+  readonly artUrl: string;
   readonly labelKey: string;
 }
 
 /** Every badge Studio awards by itself; the ids come from its API. */
 const BADGE_LOOKS: Readonly<Record<string, BadgeLook>> = {
-  first_share: { icon: IconShare, labelKey: "cc.feed.badge.firstShare" },
-  first_moment: { icon: IconPhoto, labelKey: "cc.feed.badge.firstMoment" },
-  first_comment: { icon: IconMessageCircle, labelKey: "cc.feed.badge.firstComment" },
-  followers_10: { icon: IconUsers, labelKey: "cc.feed.badge.followers10" },
-  followers_100: { icon: IconUsers, labelKey: "cc.feed.badge.followers100" },
-  hearts_100: { icon: IconHeart, labelKey: "cc.feed.badge.hearts100" },
-  remixed: { icon: IconArrowsShuffle, labelKey: "cc.feed.badge.remixed" },
-  playdate: { icon: IconConfetti, labelKey: "cc.feed.badge.playdate" },
-  challenge_entry: { icon: IconFlag, labelKey: "cc.feed.badge.challengeEntry" },
-  challenge_winner: { icon: IconTrophy, labelKey: "cc.feed.badge.challengeWinner" },
-  early_member: { icon: IconEgg, labelKey: "cc.feed.badge.earlyMember" },
+  first_share: { artUrl: firstShareArt, labelKey: "cc.feed.badge.firstShare" },
+  first_moment: { artUrl: firstMomentArt, labelKey: "cc.feed.badge.firstMoment" },
+  first_comment: { artUrl: firstCommentArt, labelKey: "cc.feed.badge.firstComment" },
+  followers_10: { artUrl: followers10Art, labelKey: "cc.feed.badge.followers10" },
+  followers_100: { artUrl: followers100Art, labelKey: "cc.feed.badge.followers100" },
+  hearts_100: { artUrl: hearts100Art, labelKey: "cc.feed.badge.hearts100" },
+  remixed: { artUrl: remixedArt, labelKey: "cc.feed.badge.remixed" },
+  playdate: { artUrl: playdateArt, labelKey: "cc.feed.badge.playdate" },
+  challenge_entry: { artUrl: challengeEntryArt, labelKey: "cc.feed.badge.challengeEntry" },
+  challenge_winner: { artUrl: challengeWinnerArt, labelKey: "cc.feed.badge.challengeWinner" },
+  early_member: { artUrl: earlyMemberArt, labelKey: "cc.feed.badge.earlyMember" },
 };
 
-/** Badges made for one event have no name here, so their id is spelled out. */
-function wordsFromId(badgeId: string): string {
-  const words = badgeId.split(/[_-]+/).filter(Boolean).join(" ");
+/** The badges someone can still earn from inside the app, easiest first. */
+const EARNABLE_BADGE_IDS = [
+  "first_comment",
+  "first_moment",
+  "challenge_entry",
+  "first_share",
+  "hearts_100",
+  "challenge_winner",
+] as const;
+
+function sentenceFromId(id: string): string {
+  const words = id.split(/[:_-]+/).filter(Boolean).join(" ");
   return words.slice(0, 1).toUpperCase() + words.slice(1);
 }
 
-export function describeCreatorBadge(
-  badgeId: string,
-  t: (key: string) => string,
-): { readonly icon: Icon; readonly label: string } {
+export interface EarnedArt {
+  readonly artUrl: string;
+  readonly label: string;
+}
+
+export function creatorBadgeArt(badgeId: string): string {
+  return BADGE_LOOKS[badgeId]?.artUrl ?? specialArt;
+}
+
+export function describeCreatorBadge(badgeId: string, t: (key: string) => string): EarnedArt {
   const look = BADGE_LOOKS[badgeId];
-  if (!look) {
-    return { icon: IconSparkles, label: wordsFromId(badgeId) };
-  }
-  return { icon: look.icon, label: t(look.labelKey) };
+  return {
+    artUrl: creatorBadgeArt(badgeId),
+    // Badges made for one event are not known here, so their id is spelled out.
+    label: look ? t(look.labelKey) : sentenceFromId(badgeId),
+  };
+}
+
+export function badgesStillToEarn(earnedIds: readonly string[]): readonly string[] {
+  return EARNABLE_BADGE_IDS.filter((id) => !earnedIds.includes(id));
+}
+
+/** A claimed Motion reward: `pet:<pet>` or `outfit:<pet>:<outfit>`. */
+export function describeKeepsake(claimedKey: string): EarnedArt {
+  const [kind, petId = "", outfitId = ""] = claimedKey.split(":");
+  const petName = sentenceFromId(petId.replace(/-motion$/, ""));
+  return kind === "outfit"
+    ? { artUrl: outfitKeepsakeArt, label: `${sentenceFromId(outfitId)} · ${petName}` }
+    : { artUrl: petKeepsakeArt, label: petName };
 }

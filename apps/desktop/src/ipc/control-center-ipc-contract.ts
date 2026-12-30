@@ -110,6 +110,7 @@ import type {
   StudioResult,
   StudioSessionSnapshot,
 } from "../studio/studio-contract.js";
+import type { ProfileCoverTemplateId } from "../studio/profile-cover-templates.js";
 import type {
   StagedStudioPhotoSummary,
   StudioActionCosts,
@@ -1343,7 +1344,15 @@ export interface ControlCenterInvokeMap {
     readonly args: readonly [attachmentHandle: string];
     readonly result: StudioResult<StudioSessionSnapshot>;
   };
-  "openpets:studio-cover-delete": {
+  "openpets:studio-cover-template": {
+    readonly args: readonly [templateId: ProfileCoverTemplateId];
+    readonly result: StudioResult<StudioSessionSnapshot>;
+  };
+  "openpets:studio-avatar-upload": {
+    readonly args: readonly [attachmentHandle: string];
+    readonly result: StudioResult<StudioSessionSnapshot>;
+  };
+  "openpets:studio-avatar-delete": {
     readonly args: readonly [];
     readonly result: StudioResult<StudioSessionSnapshot>;
   };
@@ -2036,7 +2045,9 @@ export interface ControlCenterApi {
   readonly getCreatorMoments: InvokeMethod<"openpets:feed-creator-moments-get">;
   readonly updateStudioProfile: InvokeMethod<"openpets:studio-profile-update">;
   readonly uploadStudioCover: InvokeMethod<"openpets:studio-cover-upload">;
-  readonly deleteStudioCover: InvokeMethod<"openpets:studio-cover-delete">;
+  readonly applyStudioCoverTemplate: InvokeMethod<"openpets:studio-cover-template">;
+  readonly uploadStudioAvatar: InvokeMethod<"openpets:studio-avatar-upload">;
+  readonly deleteStudioAvatar: InvokeMethod<"openpets:studio-avatar-delete">;
   readonly listFeedNotifications: InvokeMethod<"openpets:feed-notifications-list">;
   readonly getUnreadFeedNotificationCount: InvokeMethod<"openpets:feed-notifications-unread">;
   readonly markFeedNotificationsRead: InvokeMethod<"openpets:feed-notifications-read">;

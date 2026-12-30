@@ -348,15 +348,22 @@ export function buildComposerPetOptions(options: {
     }
     return knownCatalogPetIds.has(pet.id);
   };
+  const pictureOf = (pet: InstalledPet): ComposerPetOption["picture"] => ({
+    src: installedPetSpritesheetUrl(pet.id, pet.outfitId),
+    spriteLayout: pet.spriteLayout,
+    previewFormat: pet.format === "motion" ? "image" : pet.previewFormat,
+    previewWidth: pet.previewWidth,
+    previewHeight: pet.previewHeight,
+  });
   const composerOption = (pet: InstalledPet): ComposerPetOption | null => {
     if (pet.source?.kind === "studio") {
       // Posts can only show Studio pets everyone can see, so not the user's private ones.
       const { projectId } = pet.source;
       if (pet.broken || !sharedProjectIds.has(projectId)) return null;
-      return { id: projectId, displayName: pet.displayName, source: "community" };
+      return { id: projectId, displayName: pet.displayName, source: "community", picture: pictureOf(pet) };
     }
     return isCatalogInstalledPet(pet)
-      ? { id: pet.id, displayName: pet.displayName, source: "catalog" }
+      ? { id: pet.id, displayName: pet.displayName, source: "catalog", picture: pictureOf(pet) }
       : null;
   };
   return (state?.pets.installed ?? [])
