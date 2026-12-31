@@ -65,7 +65,11 @@ jobs:
         run: node apps/desktop/scripts/clean-package-output.cjs
 
       - name: Build unpacked Windows app
-        run: pnpm --dir apps/desktop exec electron-builder --win dir --x64 --publish never
+        shell: pwsh
+        run: |
+          pnpm --dir apps/desktop exec electron-builder --win nsis --x64 --publish never
+          Get-ChildItem -Path apps/desktop/dist-electron -Filter "OpenPets-*-win-x64-setup.exe*" | Remove-Item -Force
+          Remove-Item -Path apps/desktop/dist-electron/latest.yml -Force -ErrorAction SilentlyContinue
 
       - name: Validate unpacked Windows package
         run: pnpm --dir apps/desktop exec node .checks-dist/checks/check-packaging-contract.js --output --platform win32 --arch x64
