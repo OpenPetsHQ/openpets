@@ -25,7 +25,7 @@ at `docs/README.md`, then read the doc for the area you're touching:
 - **`docs/pets.md`** — pet model, reactions→animations→speech, installation,
   Codex pets, motion.
 - **`docs/motion-pets.md`** — Motion v1/v2 package contract, validation limits,
-  clip authoring workflow, and acceptance evidence.
+  and acceptance evidence.
 - **`docs/pet-animations.md`** — living registry of pet animation bindings,
   runtime usage/assignments across host and official plugins, playback
   arbitration, and known alignment gaps.

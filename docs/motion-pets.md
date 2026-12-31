@@ -292,50 +292,14 @@ Semantic intent must remain independent of bubble lifetime and Classic atlas
 timing. Asset access must also remain coherent across replacement: a renderer
 must not combine clips from different package revisions.
 
-The original local Hoodie Cat prototype has one genuine outfit. Its
-`pack/motion.json` selects a 21-frame right-facing run; older processing reports
-describe an earlier eight-frame version. That prototype directory occupies about
-96 MiB; it is not the current package manifest or a shipping-size budget.
+The original local Hoodie Cat prototype has one outfit. The two-outfit
+reference package (`hoodie-cat-motion`) ships Blue Hoodie and Amber Raincoat
+with quiet idle variations, semantic states/actions, fetch, and finite
+activities across a shared canvas and foot anchor.
 
-The two-outfit reference artwork now includes the original Blue Hoodie and a
-genuine Amber Raincoat, with two additional quiet idle choices, three event
-alternates and three finite activities per appearance. All 25 planned new videos
-were generated without retries for $2.760. Native frames and timing are retained;
-the selected raincoat directional gaits each use 19 frames at native pace.
-The final assembly uses a shared 600×641 canvas and foot anchor `[320,617]`.
-Original clips receive transparent padding, not resizing; their authored 1.5×
-pace remains, while new clips use 1×. Container-level remuxing retains the
-original compressed artwork without lossless re-encoding inflation; every base
-frame's translated alpha and visible RGB are checked after composited decoding.
-Each six-second activity is partitioned
-into contiguous finite phases to respect the per-clip decoded-pixel ceiling,
-without dropping or duplicating frames.
-
-The 50-clip package passed exact inventory and full asset decoding validation.
-Its ZIP is 102,347,197 bytes (97.61 MiB), above the former 50 MiB target; the shared
-desktop ZIP and extracted-total limits are now 1 GiB, including individual files,
-Motion clips and aggregate clip bytes. Decoded-pixel and clip-count guards remain.
-Independent extraction of the actual ZIP under the earlier 128 MiB shared limit,
-exact package validation and full decoding passed for all 50 clips; all six
-activity representations retain 144 frames and 6,000 ms.
-
-The same ZIP was imported once into the isolated macOS capture profile. Both
-genuine outfits rendered advancing frames; all six activity representations
-completed and cancelled with context restoration. CDP pointer input established
-drag/reversal/release behavior, including actual window movement, but is not
-native OS input or latency certification. Amber media-emulated reduced motion
-cancelled activity, kept a still frame, blocked optional activity admission and
-resumed animation afterward. A controlled restart retained the Amber choice and
-preferences, with no active activity and advancing frames after readiness.
-
-Two one-off verification races were retained as evidence: initial Control Center
-loading and post-restart pet-target loading. An animated-edge pointer sample was
-replaced with a measured stable opaque interior point before confirming drag.
-These are not claims that a failed gesture proved a product defect. The new quiet
-idle clips passed offline decoding, but every quiet variant has not been observed
-through the natural runtime cadence. Static contact-sheet review does not establish
-hitch-free playback, pixel-identical return poses or production resource budgets.
-Duplicate files must not be presented as new content.
+The shared desktop ZIP and extracted-total limits are 1 GiB, including
+individual files, Motion clips and aggregate clip bytes. Decoded-pixel and
+clip-count guards remain enforced at install and import time.
 
 Acceptance needs focused behavior tests plus real Electron import, selection,
 playback, interruption, replacement, restart and cleanup evidence. Measure
@@ -345,13 +309,11 @@ evidence does not establish Windows or Linux behavior.
 Motion packages must not enter `catalog.v3.json` because pre-v5 clients reject
 them; instead, v5+ desktop clients read the versioned Motion catalog boundary at
 `https://openpets.dev/pets/motion/catalog.v1.json` (see [Catalogs](/catalog#motion-pet-catalog-v1-contract) and [Motion Rarity & Unlocks](/motion-rarity)).
-After publishing one, run `bun run insights:sync` in `web/`, so that Studio accepts its hearts and ratings.
 
-## Authoring Motion v2 pets
+## Motion v2 bindings & limits
 
 The bundled reference package is `apps/desktop/assets/built-in-pet/pet.json`
-(`hoodie-cat-motion`, 82 clips across **Blue Hoodie** and **Amber Raincoat**).
-Both outfits populate the full Motion v2 surface below.
+(`hoodie-cat-motion`).
 
 ### Motion v2 binding names
 
@@ -393,112 +355,10 @@ Key package limits enforced by `packages/pet-format/src/package.ts` and
 - Files on disk must match the declared inventory exactly (`pet.json`,
   `clips/*.webp`, optional `thumbnail.webp`, and any declared `fetch.ball.file`).
 
-### Generating clips from video (Hoodie Cat workflow)
-
-1. Use the outfit's registered character reference on a 16:9 green canvas.
-   To recreate the framing, place the 600×641 idle frame at `[320, 9]` on a
-   1280×720 green canvas. The original Blue Hoodie reference is 1920×1080
-   with the same framing. Generate at 720p with APIMart's
-   `gemini-omni-1.2-flash-ext`.
-   For a one-shot action, use the reference as both the first and last frame
-   and describe a return to the same standing pose. For resting, request the
-   lie-down, breathing, and wake-up in one six-second take.
-   For a quiet idle variant, describe one clear movement second by second,
-   ending in the neutral pose. "Gentle breathing" only repeats the base loop,
-   while asking for a "bounce" made the cat jump off the ground.
-2. Extract the native frames with [sprite-gen's video pipeline](https://github.com/aldegad/sprite-gen/blob/main/docs/video-pipeline.md).
-   Use `sprite-gen video-frames --clip <video> --out-dir <frames> --key green
-   --spill auto --reference <canvas> --source-manifest <json>`. Crop the keyed
-   frames to `[320, 9, 920, 650]` in source coordinates. Check the entire
-   silhouette stays in view and preserves the common 600×641 canvas and foot
-   anchor `[320, 617]`. Review transitions against idle and across the loop seam.
-   Look at every frame for drawn effects, such as motion lines or puffs of breath.
-   Four lie-down frames needed a vertical correction of 2–6 pixels to keep
-   the paw inside the canvas.
-3. Encode with `img2webp -loop 0 -lossy -q 85 -m 4` (WebP retains lossless
-   alpha while keeping 24 fps clips around 1–2.5 MiB instead of 5–14 MiB).
-   Round the cumulative
-   frame timestamps to milliseconds to preserve the 24 fps source rate.
-   Split resting at matching poses and bind it as an intro, loop, and outro.
-   The sleeping loop's normal return to idle plays the outro; incoming actions
-   and direct gestures can preempt it. Bind eating and petting as one-shots,
-   and the dangling pose as the host-owned `bindings.held` loop. Validate the
-   exact package inventory and decode every clip before installing.
-
-#### Walks
-
-Walks need the most care: the window glides while the clip plays, so a pause, an
-extra stride or a jump is easy to see. This applies to `movement` and to the
-fetch carries.
-
-Ask for the turn, the walk and the turn back in one take per direction, so all
-three share the same gait. Use the standing reference as the first and last
-frame. A starting prompt:
-
-> The character starts facing the viewer in the exact pose of the reference.
-> It turns to the LEFT side of the image right away, without waiting first, and
-> takes its first step while turning. It then walks in place at one steady pace
-> in clean side view for at least four full strides, legs clearly alternating
-> and feet on the same ground line. It slows down, turns back to the viewer and
-> ends in the exact starting pose. The camera and the character's position in
-> the frame never move. Plain green background, no shadow, no motion lines.
-
-Use the same wording with RIGHT for the other direction. For a carry, add that
-the ball stays in the mouth from the first to the last frame.
-
-Cut the take into three clips:
-
-- **Loop:** exactly one stride, or a whole number of strides. Its last frame is
-  one normal step before its first frame, not a copy of it.
-- **Turn (`intro`):** at most one or two still frames at the start. End it one
-  step before the loop's first frame, the **first** time the walk reaches that
-  pose. Playing on for another stride only makes the pet slow to leave.
-- **Turn back (`outro`):** start it one step after the loop's last frame, and
-  end in the idle pose.
-- **Both directions:** give the turns about the same length. The feet should be
-  moving by about 40% of the turn, when the window starts to glide.
-
-Then check the package from `apps/desktop`:
-
-```sh
-node scripts/motion-walks.mjs check assets/built-in-pet
-```
-
-It reports long still starts, turns that overrun into the loop, jumps where clips
-meet, broken steps inside a turn, and uneven left and right turns. These are hints based on how much the
-picture changes, so look at the frames before deciding.
-
-Most of these need no new video. Keep only the good frames, in any order:
-
-```sh
-node scripts/motion-walks.mjs cut assets/built-in-pet running-left-enter 0-1,10-46
-```
-
-Ranges can run backwards (`17-0`) and borrow frames from another clip
-(`running-right-enter:25-10`). A good turn played backwards is a good turn back,
-which is how the right walk's `outro` and the Raincoat's carry `outro`s are made.
-To add a clip, copy an existing file, declare it in `pet.json`, then cut it.
-
-The tool moves encoded frames as they are and updates the frame count in
-`pet.json`. It writes nothing if any kept frame would look different. Do not
-re-encode clips or rebuild them with `webpmux`, which shrinks the canvas.
-
-#### Runtime and outfit notes
+### Runtime snapshot notes
 
 Runtime snapshots of already-installed Motion packages hard-link clip and ball
 assets into the per-session snapshot directory (falling back to copy when
 hard-linking is unavailable) and validate container headers, dimensions, alpha,
 frame count, and frame timings without re-decoding every pixel on cold startup;
 full pixel decoding remains enforced at install and import time.
-
-Both outfits use this workflow for eating, petting, held, resting, and speaking.
-The held loops and the Raincoat breathing loop play a short sequence forward
-and backward to avoid a visible jump at the seam. The Raincoat nap adjusts
-framing during the lie-down and stretch so the tail stays inside the canvas.
-
-For Raincoat fetch, use registered references with the red ball beside the cat
-or in its mouth. Review each handoff against the keyed frames. In the bundled
-clips the pickup begins and the release ends with the same 62×62 ball used by
-the host. Each outfit declares its measured pickup and release points. The
-Raincoat's rightward carry mirrors its leftward gait, with a matching turn-in
-clip for each direction.

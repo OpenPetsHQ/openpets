@@ -8,7 +8,7 @@ This document is the maintained source of truth for **which pet animations exist
 
 For adjacent contracts, see:
 
-- [Motion pets](/motion-pets) — Motion v1/v2 package format, validation ceilings, and clip authoring workflow.
+- [Motion pets](/motion-pets) — Motion v1/v2 package format, bindings, and validation ceilings.
 - [Pets](/pets) — pet windows, Classic spritesheets, installation, wardrobe, and physics/motion engine.
 - [Official plugins](/official-plugins) — companion plugin lineup and bundling/enabled defaults.
 - [Plugin SDK4](/sdk) — public `pet.capabilities`, `pet.holdState`, and `pet.perform` contract.
@@ -222,7 +222,7 @@ Tracked here so future polish stays coordinated across desktop host, official pl
 3. **Brief `speaking` pulse on non-TTS text bubbles** — play a short `speaking` motion when a speech bubble opens on an idle pet without TTS audio.
 4. **Optional `resting` in `openpets.anxiety-aid-tools`** and light `acknowledge`/`greet` in remaining catalog plugins (`day-routine`, `mood-check-in`, `fortune-cookie`, `magic-8-ball`).
 5. **Offstage walk-in / walk-out presence (`v5-later.md`)** — `entering` / `onstage` / `leaving` / `offstage` carrier presence primitive using `movement.left`/`right` to power both summon/dismiss shortcuts and scheduled automations.
-6. **Raincoat walk turns** — `amber-left`/`amber-right` have no `intro` or `outro`, so strolls and fetch chases still snap between facing you and walking. Needs new video (see *Walks* in [Motion pets](/motion-pets)).
+6. **Raincoat walk turns** — `amber-left`/`amber-right` have no `intro` or `outro`, so strolls and fetch chases still snap between facing you and walking. Needs new walk turn clips.
 
 ---
 
