@@ -1,5 +1,5 @@
 import React, { useId } from "react";
-import { IconHeartFilled, IconLink, IconSend, IconWorld, IconX } from "@tabler/icons-react";
+import { IconHeartFilled, IconLink, IconPencil, IconWorld, IconX } from "@tabler/icons-react";
 
 import type { ControlCenterApi } from "../../../ipc/control-center-ipc-contract.js";
 import type { StudioProjectSummary } from "../../../studio/studio-billing-contract.js";
@@ -55,20 +55,39 @@ export function ShareStudioPetDialog({
   const visibility = studioPetVisibility(project);
   const isBusy = busyId !== null;
 
-  const setPublic = (isPublic: boolean) => run({
-    id: "share",
-    send: () => api.setStudioProjectSharing(project.id, isPublic),
-    landed: (latest) => latest.sharing.public === isPublic,
-  });
-
-  const copyLink = async () => {
+  const copyLink = async (onFailed: (message: string) => void) => {
     const result = await api.copyFeedShareLink({ kind: "community-pet", id: project.id });
     if (result.ok) {
       showToast(t("cc.feed.linkCopied"));
     } else {
-      setError(result.message);
+      onFailed(result.message);
     }
   };
+
+  /** Studio posts the pet to the feed by itself, so there is nothing left to do here. */
+  const finishSharing = (updated: StudioProjectSummary) => {
+    if (studioPetVisibility(updated) !== "public") return;
+    onClose();
+    showToast(t("cc.studio.share.done", { name: updated.name }), {
+      action: {
+        label: t("cc.feed.copyShareLink"),
+        onClick: () => void copyLink((message) => showToast(message, { tone: "error" })),
+      },
+    });
+  };
+
+  const makePublic = () => run({
+    id: "share",
+    send: () => api.setStudioProjectSharing(project.id, true),
+    landed: (latest) => latest.sharing.public,
+    onDone: finishSharing,
+  });
+
+  const makePrivate = () => run({
+    id: "share",
+    send: () => api.setStudioProjectSharing(project.id, false),
+    landed: (latest) => !latest.sharing.public,
+  });
 
   return (
     <AccessibleDialog
@@ -112,17 +131,17 @@ export function ShareStudioPetDialog({
 
       <div className="cc-share-pet-actions">
         {visibility === "private" && (
-          <Button fullWidth icon={<IconWorld />} disabled={isBusy} onClick={() => setPublic(true)}>
+          <Button fullWidth icon={<IconWorld />} disabled={isBusy} onClick={() => void makePublic()}>
             {t("cc.studio.share.makePublic")}
           </Button>
         )}
         {visibility === "public" && (
           <>
-            <Button fullWidth icon={<IconSend />} disabled={isBusy} onClick={onPostToFeed}>
-              {t("cc.studio.share.post")}
-            </Button>
-            <Button fullWidth variant="secondary" icon={<IconLink />} disabled={isBusy} onClick={() => void copyLink()}>
+            <Button fullWidth icon={<IconLink />} disabled={isBusy} onClick={() => void copyLink(setError)}>
               {t("cc.feed.copyShareLink")}
+            </Button>
+            <Button fullWidth variant="secondary" icon={<IconPencil />} disabled={isBusy} onClick={onPostToFeed}>
+              {t("cc.studio.share.post")}
             </Button>
           </>
         )}
@@ -132,7 +151,7 @@ export function ShareStudioPetDialog({
           </Button>
         )}
         {visibility !== "private" && (
-          <button type="button" className="cc-link-button" disabled={isBusy} onClick={() => setPublic(false)}>
+          <button type="button" className="cc-link-button" disabled={isBusy} onClick={() => void makePrivate()}>
             {t("cc.studio.detail.unshare")}
           </button>
         )}

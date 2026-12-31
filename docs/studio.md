@@ -131,7 +131,7 @@ The other two things credits make. `studio/pet-makeover.ts` decides, for a pet o
 
 - **An outfit** is a Studio project of its own (`outfitOf`), with looks and then animations like a pet's, on `StudioOutfitView.tsx`. The list of pets leaves these projects out, so `use-outfit-project.ts` loads the open one.
 - **An official pet** is dressed through the user's own free copy (`importedFrom`), which the main process makes on the first outfit and reuses after that. When they add that copy to the desktop it takes the official pet's place, because both have the same pet id. Nobody else's pet can do that.
-- **A remix** is a new pet that starts from another (`CreatePetDialog` with `remix`). Studio draws from the description alone, so what should be different is added to the original description (`describeRemix`).
+- **A remix** is a new pet that starts from another (`CreatePetDialog` with `remix`). Studio draws from the description alone, so what should be different is added to the original description, or to a line that points at the picture when its maker wrote none (`describeRemix`).
 - **Where outfits are offered:** in the Outfits tab, which a pet has on its page in My pets and, once finished, in Studio (`StudioPetTabs.tsx`). The tab says how many there are, and shows the usual look, the outfits and a dashed tile to add one. In Studio, Add outfit is also at the end of the tabs, and a dot marks an outfit that waits for the user. A pet that has no outfits and cannot get any has no such tab.
 - **Where remixes are offered:** a Remix button in the pet page's header, and a link on the dashed card after the user's own pets, in My pets, in Studio and on your own profile (`CreatePetCard.tsx`). The card itself starts a new pet. Pet cards carry no such buttons. Remix has a gold of its own (`Button` variant `remix`); blue is for adding a pet as it is.
 - **The outfit form** (`NewOutfitDialog.tsx`) asks for the user's own words. The ideas (`outfit-ideas.ts`) are small tiles under the text that fill it in, and are switched off once the text is the user's own, so nothing typed is lost.
@@ -157,7 +157,11 @@ Drawing frames by hand stays on the website.
 
 A finished pet is private until its maker shares it. Its card and its page say so: Private with a lock, Public with a globe, or Hidden when a moderator took it out of the Community. A public pet's card also counts its hearts.
 
-Share, on the card and on the pet's page, opens `ShareStudioPetDialog.tsx`. It makes a private pet public; Studio itself adds "shared a pet" to the feed the first time. For a public pet it writes a post with the pet in it, copies the link, or makes the pet private again. Posts can show any public pet of the user's own, on this desktop or not (`sharedStudioPetOptions`).
+Share, on the card and on the pet's page, opens `ShareStudioPetDialog.tsx`. It makes a private pet public; Studio itself adds "shared a pet" to the feed the first time, so the dialog then closes and a toast offers the link instead of a second post. Opened for a public pet, it copies the link, starts a written post with the pet in it, or makes the pet private again.
+
+What others read about a pet is only the description its maker wrote under Edit name and description. The text it was drawn from (`concept`) stays with its maker: a pet without a description shows none.
+
+Posts can show any public pet of the user's own, on this desktop or not (`sharedStudioPetOptions`).
 
 ### Credits
 

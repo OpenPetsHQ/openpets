@@ -76,6 +76,13 @@ test("a remix keeps describing the pet it starts from, and what is different alw
   assert.match(long, /a pirate hat$/);
 });
 
+test("a remix of a pet without a description still says it starts from that pet", () => {
+  const text = describeRemix("", "a pirate hat");
+  assert.match(text, /same pet/);
+  assert.match(text, /a pirate hat$/);
+  assert.equal(describeRemix("", ""), "");
+});
+
 test("an outfit started by an unanswered request is found, an older one with the same name is not", () => {
   const before = [project({ wardrobe: wardrobe("Pajamas") })];
   assert.equal(findCreatedOutfit(before, before, "Pajamas"), null);

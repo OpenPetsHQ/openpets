@@ -95,6 +95,9 @@ export function findCreatedOutfit(
   return null;
 }
 
+/** Stands in for a description the maker did not write; Studio gets the pet's picture either way. */
+const PICTURED_PET = "The same pet as in the reference picture";
+
 /**
  * The description of a remixed pet. Studio draws from the whole description, so
  * the change alone would lose the pet it starts from.
@@ -102,10 +105,10 @@ export function findCreatedOutfit(
 export function describeRemix(original: string, change: string): string {
   const base = original.trim().replace(/[\s.]+$/, "");
   const wanted = change.trim();
-  if (!base || !wanted) return (wanted || base).slice(0, STUDIO_PROJECT_LIMITS.maxConcept);
+  if (!wanted) return base.slice(0, STUDIO_PROJECT_LIMITS.maxConcept);
   const ending = `. What is different: ${wanted}`;
   const room = Math.max(0, STUDIO_PROJECT_LIMITS.maxConcept - ending.length);
-  return `${base.slice(0, room)}${ending}`.slice(0, STUDIO_PROJECT_LIMITS.maxConcept);
+  return `${(base || PICTURED_PET).slice(0, room)}${ending}`.slice(0, STUDIO_PROJECT_LIMITS.maxConcept);
 }
 
 /** What `SpriteFrame` needs to draw the pet a dialog is about. */
