@@ -1,8 +1,9 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { IconHistory, IconMessageCircle, IconWaveform } from "@tabler/icons-react";
 
 import type { ControlCenterApi } from "../../../ipc/control-center-ipc-contract.js";
 import type { CompanionSnapshot } from "../../../state/companion-state.js";
+import { useReloadState } from "../hooks/useReloadState.js";
 import { useI18n } from "../i18n";
 import type { CompanionCardPet, CompanionMotionPlaybackApi } from "../pets/CompanionsPage.js";
 import { resolveShortcutSaveOutcome } from "../settings-shortcut-state.js";
@@ -63,7 +64,7 @@ export function AssistantPage({
   readonly onOpenMyPets?: () => void;
 }) {
   const { t } = useI18n();
-  const [activeTab, setActiveTab] = useState<AssistantTab>(initialTab);
+  const [activeTab, setActiveTab] = useReloadState<AssistantTab>("assistant-tab", initialTab);
   const [settings, setSettings] = useState<SettingsState | null>(null);
   const [companions, setCompanions] = useState<CompanionSnapshot | null>(null);
   /** The service picked on the Chat tab, whose form opens on the Models tab. */
@@ -79,7 +80,11 @@ export function AssistantPage({
   const [error, setError] = useState("");
   useErrorToast(error, { onDismiss: () => setError("") });
 
+  const openedTab = useRef(initialTab);
+
   useEffect(() => {
+    if (openedTab.current === initialTab) return;
+    openedTab.current = initialTab;
     setActiveTab(initialTab);
   }, [initialTab]);
 

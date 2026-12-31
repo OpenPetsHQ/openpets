@@ -18,6 +18,7 @@ import type {
 } from "../../../studio/studio-contract.js";
 import type { ResolvedAnnouncement } from "../../../updates/announcements-contract.js";
 import { controlCenterApi } from "../control-center-api.js";
+import { useReloadState } from "../hooks/useReloadState.js";
 import type { GlobalStudioSession } from "../hooks/useGlobalStudioSession.js";
 import { useI18n } from "../i18n.js";
 import type { GetPetsCardPet } from "../pets/GetPetsPage.js";
@@ -146,12 +147,12 @@ export function FeedPage({
   const { t } = useI18n();
   const api = controlCenterApi();
 
-  const [tab, setTab] = useState<CommunityTabId>("feed");
-  const [activeChallengeSlug, setActiveChallengeSlug] = useState<string | null>(null);
-  const [activeCreatorUsername, setActiveCreatorUsername] = useState<string | null>(null);
+  const [tab, setTab] = useReloadState<CommunityTabId>("community-tab", "feed");
+  const [activeChallengeSlug, setActiveChallengeSlug] = useReloadState<string | null>("challenge", null);
+  const [activeCreatorUsername, setActiveCreatorUsername] = useReloadState<string | null>("creator", null);
   /** The link that asked for one tab of a profile; its number opens that tab again when asked twice. */
   const [creatorTabLink, setCreatorTabLink] = useState<{ readonly tab: "trophies"; readonly seq: number } | null>(null);
-  const [leaderboardView, setLeaderboardView] = useState<LeaderboardView>(FIRST_LEADERBOARD_VIEW);
+  const [leaderboardView, setLeaderboardView] = useReloadState<LeaderboardView>("leaderboard", FIRST_LEADERBOARD_VIEW);
   const [refreshing, setRefreshing] = useState(false);
   const [composerOpen, setComposerOpen] = useState(false);
   const [composerPreTaggedPetId, setComposerPreTaggedPetId] = useState<string | null>(null);

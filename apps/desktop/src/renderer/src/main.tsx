@@ -8,6 +8,7 @@ import type {
 } from "../../updates/announcements-contract.js";
 import { AnnouncementsHost } from "./announcements/AnnouncementsHost.js";
 import { controlCenterApi } from "./control-center-api.js";
+import { useKeepForReload } from "./hooks/useReloadState.js";
 import { useGlobalStudioSession } from "./hooks/useGlobalStudioSession.js";
 import { useI18n } from "./i18n";
 import type { RemotePairingResult } from "./integrations/connections-types.js";
@@ -25,7 +26,7 @@ import { AppShell, type ShellAccountFooterState } from "./shell/AppShell.js";
 import { ControlCenterRoutes } from "./shell/ControlCenterRoutes.js";
 import { CornerDock } from "./shell/CornerDock.js";
 import { useErrorToast, useNewsToast } from "./shell/toasts.js";
-import { useControlCenterRouter, type DetailReturnTarget } from "./shell/useControlCenterRouter.js";
+import { studioProjectKey, useControlCenterRouter, type DetailReturnTarget } from "./shell/useControlCenterRouter.js";
 import { usePromoDialogs } from "./shell/usePromoDialogs.js";
 import { useSupport, type SupportContext } from "./support/use-support.js";
 import { UpdateHost } from "./updates/UpdateHost.js";
@@ -62,6 +63,7 @@ function ControlCenter() {
     isStudioRoute: router.currentRoute === "studio",
     onCreditsMayHaveChanged: () => void credits.refreshCredits(),
   });
+  useKeepForReload(studioProjectKey, studioProjects.openProjectId);
   const [creditUnlockTarget, setCreditUnlockTarget] = useState<{
     readonly targetKey: string;
     readonly cost: number;

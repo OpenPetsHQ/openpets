@@ -13,6 +13,7 @@ import { safePetImage } from "../components/PetSprite.js";
 import { installedPetSpritesheetUrl } from "../pet-preview-state.js";
 import { Button } from "../components/ui/Button.js";
 import { RowSkeletons } from "../components/ui/Loading.js";
+import { useReloadState } from "../hooks/useReloadState.js";
 import { useI18n } from "../i18n.js";
 import { LoadFailed, PageHeader, PageNotice, PageTabs } from "../shell/page-kit.js";
 import { showToast, useErrorToast } from "../shell/toasts.js";
@@ -58,7 +59,7 @@ export function TeamsView({ api, initialTab, tabSeq = 0, onOpenPet }: TeamsViewP
   const [snapshot, setSnapshot] = useState<TeamsSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<TeamsBusy>("");
-  const [tab, setTab] = useState<TeamsTab>(() => normalizeInitialTab(initialTab));
+  const [tab, setTab] = useReloadState<TeamsTab>("teams-tab", () => normalizeInitialTab(initialTab));
   const [checkInsSyncSeq, setCheckInsSyncSeq] = useState(0);
   const [approvingPluginId, setApprovingPluginId] = useState<string | null>(null);
   const [togglingPluginId, setTogglingPluginId] = useState<string | null>(null);

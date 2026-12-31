@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useState } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
 import {
   IconChevronDown,
   IconChevronRight,
@@ -13,6 +13,7 @@ import { AiSetupPanel, type AiSetupPageApi } from "../ai-setup/AiSetupPage.js";
 import { ConfirmDialog } from "../components/ui/AccessibleDialog.js";
 import { Button } from "../components/ui/Button.js";
 import { RowSkeletons } from "../components/ui/Loading.js";
+import { useReloadState } from "../hooks/useReloadState.js";
 import { useLatestRequest } from "../hooks/useLatestRequest.js";
 import { useI18n } from "../i18n.js";
 import { LoadFailed, PageHeader, PageTabs, Select, SettingRow, SettingsGroup } from "../shell/page-kit.js";
@@ -60,9 +61,13 @@ export function AgentsPage({ api, initialTab = "agents", tabSeq = 0, onTokenHand
   readonly onTokenHandoff: React.ComponentProps<typeof ConnectionsPanel>["onTokenHandoff"];
 }) {
   const { t } = useI18n();
-  const [tab, setTab] = useState<AgentsTab>(initialTab);
+  const [tab, setTab] = useReloadState<AgentsTab>("agents-tab", initialTab);
+
+  const openedTabSeq = useRef(tabSeq);
 
   useEffect(() => {
+    if (openedTabSeq.current === tabSeq) return;
+    openedTabSeq.current = tabSeq;
     setTab(initialTab);
   }, [initialTab, tabSeq]);
 

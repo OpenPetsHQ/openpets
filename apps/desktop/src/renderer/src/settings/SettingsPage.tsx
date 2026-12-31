@@ -1,7 +1,8 @@
-import React, { useState } from "react";
+import React from "react";
 import { IconAdjustmentsHorizontal, IconDeviceDesktop, IconMicrophone } from "@tabler/icons-react";
 
 import { RowSkeletons } from "../components/ui/Loading.js";
+import { useReloadState } from "../hooks/useReloadState.js";
 import { useI18n } from "../i18n";
 import { LoadFailed, PageHeader, PageTabs } from "../shell/page-kit.js";
 import { showToast, useErrorToast } from "../shell/toasts.js";
@@ -21,7 +22,7 @@ export function SettingsPage({ updateStatus }: {
   readonly updateStatus: UpdateStatus | null;
 }) {
   const { t } = useI18n();
-  const [tab, setTab] = useState<SettingsTab>("general");
+  const [tab, setTab] = useReloadState<SettingsTab>("settings-tab", "general");
   const store = useSettingsStore(t);
 
   const appBusy = store.busyByScope.app;

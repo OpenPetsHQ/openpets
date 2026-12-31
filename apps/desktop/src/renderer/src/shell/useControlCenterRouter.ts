@@ -5,6 +5,7 @@ import {
   type ControlCenterPetTab,
   type ControlCenterRouteTarget,
 } from "../../../control-center/control-center-route.js";
+import { readBeforeReload, useReloadState } from "../hooks/useReloadState.js";
 import type { FeedDeepLink } from "../feed/FeedPage.js";
 import type { FeedbackDeepLink } from "../feedback/FeedbackPage.js";
 import type { AgentsTab } from "../integrations/AgentsPage.js";
@@ -44,7 +45,13 @@ function resolveShellRoute(target: ControlCenterRouteTarget): ShellRoute {
   return target.route;
 }
 
+const routeKey = "route";
+/** The Studio pet that was open; Studio opens it again once its pets are loaded. */
+export const studioProjectKey = "studio-project";
+
 function initialControlCenterRoute(): ControlCenterRouteTarget {
+  // The address still holds the link that first opened the window; a reload must not follow it again.
+  if (readBeforeReload(routeKey) !== null) return { route: "pets" };
   try {
     const params = new URLSearchParams(window.location.search);
     const rawFeedCompose = params.get("feedCompose");
@@ -87,29 +94,36 @@ export function useControlCenterRouter(options: {
   const { api, onRouteResetPetFilters } = options;
 
   const [initialTarget] = useState<ControlCenterRouteTarget>(() => initialControlCenterRoute());
-  const [currentRoute, setCurrentRoute] = useState<ShellRoute>(() => resolveShellRoute(initialTarget));
-  const [agentsTab, setAgentsTab] = useState<AgentsTab>(() => (
+  const [currentRoute, setCurrentRoute] = useReloadState<ShellRoute>(routeKey, () => resolveShellRoute(initialTarget));
+  const [agentsTab, setAgentsTab] = useReloadState<AgentsTab>("agents-link", () => (
     initialTarget.route === "ai-setup" ? "ai-setup" : "agents"
   ));
   const [agentsTabSeq, setAgentsTabSeq] = useState(1);
   const [teamsReturnTab, setTeamsReturnTab] = useState<DetailReturnTarget["teamsTab"] | undefined>(undefined);
   const [teamsReturnTabSeq, setTeamsReturnTabSeq] = useState(0);
-  const [studioDeepLink, setStudioDeepLink] = useState<StudioDeepLink | null>(() => (
-    initialTarget.route === "studio" && (initialTarget.studioProjectId || initialTarget.studioCreate)
-      ? {
-          ...(initialTarget.studioProjectId ? { projectId: initialTarget.studioProjectId } : {}),
-          ...(initialTarget.studioCreate ? { create: true } : {}),
-          seq: 1,
-        }
-      : null
-  ));
+  const [studioDeepLink, setStudioDeepLink] = useState<StudioDeepLink | null>(() => {
+    const reopenedProjectId = readBeforeReload<string>(studioProjectKey);
+    if (reopenedProjectId) return { projectId: reopenedProjectId, seq: 1 };
+    if (initialTarget.route !== "studio" || (!initialTarget.studioProjectId && !initialTarget.studioCreate)) {
+      return null;
+    }
+    return {
+      ...(initialTarget.studioProjectId ? { projectId: initialTarget.studioProjectId } : {}),
+      ...(initialTarget.studioCreate ? { create: true } : {}),
+      seq: 1,
+    };
+  });
   const [assistantTab, setAssistantTab] = useState<"providers" | undefined>(initialTarget.assistantTab);
-  const [selectedId, setSelectedId] = useState(initialTarget.route === "pets" ? initialTarget.petId ?? "" : "");
+  const [selectedId, setSelectedId] = useReloadState<string>(
+    "pet",
+    initialTarget.route === "pets" ? initialTarget.petId ?? "" : "",
+  );
   /** A pet page tab that a link asked for; the page clears it once open. */
   const [petTabLink, setPetTabLink] = useState<PetTabLink | null>(() => petTabLinkOf(initialTarget));
-  const [detailReturnTarget, setDetailReturnTarget] = useState<DetailReturnTarget | null>(null);
-  const [openMaker, setOpenMaker] = useState<OpenPetMaker | null>(null);
-  const [notificationsTab, setNotificationsTab] = useState<NotificationsTabId>(
+  const [detailReturnTarget, setDetailReturnTarget] = useReloadState<DetailReturnTarget | null>("return-target", null);
+  const [openMaker, setOpenMaker] = useReloadState<OpenPetMaker | null>("maker", null);
+  const [notificationsTab, setNotificationsTab] = useReloadState<NotificationsTabId>(
+    "notifications-tab",
     initialTarget.route === "whats-new" ? "whats-new" : "for-you",
   );
   const [pluginsDeepLink, setPluginsDeepLink] = useState<PluginsDeepLink | null>(null);
@@ -144,7 +158,8 @@ export function useControlCenterRouter(options: {
 
   const deepLinkSeqRef = useRef(1);
   const petDeepLinkGenRef = useRef(0);
-  const pendingDeepLinkPetIdRef = useRef<string | null>(null);
+  // A pet that was open may be in a part of the gallery that is still to load.
+  const pendingDeepLinkPetIdRef = useRef<string | null>(selectedId || null);
   const detailReturnTargetRef = useRef<DetailReturnTarget | null>(null);
   detailReturnTargetRef.current = detailReturnTarget;
 

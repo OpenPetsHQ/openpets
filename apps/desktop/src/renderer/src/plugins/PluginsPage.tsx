@@ -18,6 +18,7 @@ import { MarketplaceBrowser, type MarketplaceBrowseFilters } from "../components
 import { ConfirmDialog } from "../components/ui/AccessibleDialog.js";
 import { Button } from "../components/ui/Button.js";
 import { RowSkeletons } from "../components/ui/Loading.js";
+import { readBeforeReload, useReloadState } from "../hooks/useReloadState.js";
 import { useAnchoredPopover } from "../hooks/useAnchoredPopover.js";
 import { useI18n } from "../i18n";
 import {
@@ -128,8 +129,8 @@ export function PluginsPage({
 }): React.ReactElement {
   const { t } = useI18n();
   const [snapshot, setSnapshot] = useState<PluginServiceSnapshot | null>(null);
-  const [tab, setTab] = useState<PluginsTab>("installed");
-  const [selected, setSelected] = useState<SelectedPlugin | null>(null);
+  const [tab, setTab] = useReloadState<PluginsTab>("plugins-tab", "installed");
+  const [selected, setSelected] = useReloadState<SelectedPlugin | null>("plugin", null);
   const [installedQuery, setInstalledQuery] = useState("");
   const [uninstallTarget, setUninstallTarget] = useState<SafePluginRecord | null>(null);
   const [browseFilters, setBrowseFilters] = useState<MarketplaceBrowseFilters>({
@@ -147,7 +148,8 @@ export function PluginsPage({
       if (!installedFailed) setError("");
     },
   });
-  const tabChosen = useRef(false);
+  const [tabRestored] = useState(() => readBeforeReload("plugins-tab") !== null);
+  const tabChosen = useRef(tabRestored);
   const handledDeepLinkSeq = useRef(0);
   const onDeepLinkHandledRef = useRef(onDeepLinkHandled);
   onDeepLinkHandledRef.current = onDeepLinkHandled;
