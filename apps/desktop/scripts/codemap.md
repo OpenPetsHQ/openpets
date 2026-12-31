@@ -13,7 +13,7 @@ Build and release automation scripts for the OpenPets desktop application. Handl
 
 ## Flow
 
-**Motion Walks** (`motion-walks.mjs`, manual authoring tool, see `docs/motion-pets.md`):
+**Motion Walks** (`motion-walks.mjs`, manual authoring tool):
 ```
 check: decode turn/loop/turn-back clips → compare frames → report pauses, overruns, jumps, uneven turns
 cut: keep listed encoded frames → decode and compare with the original → write clip + pet.json frame count
@@ -39,7 +39,7 @@ Load/validate checkpoint in .release-state/v<version>.json (discarded when HEAD 
 → Capture previous release tag before any new tag
 → Run the stage plan, skipping stages already checkpointed with intact outputs
    (the marketplace and npm verification stages re-run on every invocation):
-   verify:marketplace → (with --yes) verify:npm-integrations → checks → clean → per-target temporary + actual-artifact payload validation → build:mac-dmg/zip → build:linux-appimage
+   verify:marketplace → (with --yes) verify:npm-integrations → checks → clean → per-target temporary + actual-artifact payload validation → build:mac-dmg/zip (or build:mac-x64 → build:mac-arm64 → build:mac-manifest when --mac-sign-script is set) → build:linux-appimage
    → build:linux-deb → build:linux-rpm → build:linux-targz
    → (with --linux-package-dir) stage:linux-packages instead of local DEB/RPM
    → verify:local (working tree + pre-signing artifact set; checkpoint outputs carry SHA-256 digests)
@@ -67,6 +67,8 @@ Check preload syntax → Compile tests to .test-dist → Run behavior tests → 
 
 - `build-preloads.mjs`: Isolated per-entry Vite CJS bundler compiling TypeScript preload entries (`src/preload/control-center-preload.ts`, etc.) to `dist/preloads/*.cjs` and rejecting any emitted relative `require()` calls (Electron sandbox compatibility)
 - `clean-package-output.cjs`: Removes `dist-electron` directory with path safety checks
+- `generate-mac-latest-yml.cjs`: Computes post-signing `latest-mac.yml` SHA-512 and byte-size entries for signed macOS ZIP and DMG artifacts
+- `generate-windows-latest-yml.cjs`: Computes post-signing `latest.yml` SHA-512 and byte-size entry for the SignPath-signed Windows installer
 - `prune-sharp-binaries.cjs`: electron-builder `afterPack` hook that removes Sharp/libvips binaries of other platforms and CPUs from `app.asar.unpacked`
 - `release-local.mjs`: Full release orchestration with preflight validation, per-platform/architecture unpacked package validation, multi-platform builds, and GitHub draft creation
 - `package-artifact.mjs`: Extracts DMG/ZIP/AppImage/DEB/RPM/tar.gz payloads for release validation
@@ -92,5 +94,6 @@ Options:
 - `--resume`: legacy fallback for a tagged `HEAD` with no checkpoint; refuses published releases
 - `--dry-run`: discouraged; local build/check and checksum preview only, no tag, signing, or GitHub mutation
 - `--linux-package-dir <absolute-dir>`: use validated Ubuntu-built DEB/RPM files from external staging, skipping local DEB/RPM builds
+- `--mac-sign-script <absolute-path>`: sign, notarize, and staple macOS `.app` and `.dmg` artifacts via an external signing CLI (or via `OPENPETS_MAC_SIGN_SCRIPT`), then regenerate `latest-mac.yml`
 - `--skip-checks`: skip build/check commands; incompatible with `--yes`
 - `--include-experimental-arm`: build Windows/Linux ARM64 targets; unsigned Windows ARM64 is disposable and not published

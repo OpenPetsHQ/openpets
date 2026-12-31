@@ -183,6 +183,15 @@ async function main() {
   for (const id of ["verify:npm-integrations", "verify:npm-pre-tag", "verify:npm-pre-publish"]) {
     assertEqual(plainPlan.some((stage) => stage.id === id), false, `${id} stays on the release path`);
   }
+  const signedMacPlan = readStagePlan(["--mac-sign-script", "/usr/bin/true"]);
+  const signedMacIds = signedMacPlan.map((stage) => stage.id);
+  for (const id of ["build:mac-x64", "build:mac-arm64", "build:mac-manifest"]) {
+    assertEqual(signedMacIds.includes(id), true, `signed macOS plan includes ${id}`);
+  }
+  for (const id of ["build:mac-dmg", "build:mac-zip"]) {
+    assertEqual(signedMacIds.includes(id), false, `signed macOS plan replaces unsigned ${id}`);
+  }
+  assertProcessFailure(["--mac-sign-script", "relative/script", "--status"], /--mac-sign-script must be an absolute path/, "relative mac sign script rejected");
   assertProcessFailure(["--ref", "v3.5.0", "--status"], /Unknown release option.*--ref/, "desktop release has no historical ref mode");
 
   // Gate: confirmed E404 fails naming package/version with publish guidance.

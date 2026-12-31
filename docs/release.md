@@ -241,8 +241,11 @@ unsigned or incomplete artifact set.
 | `verify:npm-integrations` | confirms exact `@open-pets/opencode` + `@open-pets/openclaw` versions exist on npm (`--yes` only, before any build; re-runs on every invocation, never checkpoint-skipped) |
 | `checks` | `pnpm build` and `pnpm --filter @open-pets/desktop check` |
 | `clean` | cleans `apps/desktop/dist-electron` (runs only once per checkpoint) |
-| `build:mac-dmg` | macOS DMG x64 + arm64 |
-| `build:mac-zip` | macOS ZIP x64 + arm64 |
+| `build:mac-dmg` | macOS DMG x64 + arm64 (unsigned/ad-hoc mode; replaced when `--mac-sign-script` is set) |
+| `build:mac-zip` | macOS ZIP x64 + arm64 (unsigned/ad-hoc mode; replaced when `--mac-sign-script` is set) |
+| `build:mac-x64` | only with `--mac-sign-script` / `OPENPETS_MAC_SIGN_SCRIPT`; Developer ID signed, notarized, and stapled macOS x64 `.zip` + `.dmg` |
+| `build:mac-arm64` | only with `--mac-sign-script` / `OPENPETS_MAC_SIGN_SCRIPT`; Developer ID signed, notarized, and stapled macOS arm64 `.zip` + `.dmg` |
+| `build:mac-manifest` | only with `--mac-sign-script` / `OPENPETS_MAC_SIGN_SCRIPT`; regenerates `latest-mac.yml` from the signed `.zip` + `.dmg` files |
 | `build:linux-appimage` | Linux AppImage x64 |
 | `build:linux-deb` | Linux DEB x64, rejected if under 1 MiB |
 | `build:linux-rpm` | Linux RPM x64, rejected if under 1 MiB |
@@ -389,6 +392,25 @@ stages are replaced. See
 [Linux DEB/RPM fallback via VMware](#linux-debrpm-fallback-via-vmware).
 
 `--include-experimental-arm` builds Windows ARM64 and Linux ARM64 locally. Only the Windows x64 installer is handed off to SignPath; the locally built unsigned Windows ARM64 installer remains disposable and is not uploaded. Only use this flag if the additional Linux artifact can be tested.
+
+## macOS code signing and notarization
+
+Pass `--mac-sign-script <absolute-path>` (or set `OPENPETS_MAC_SIGN_SCRIPT`) to
+produce Developer ID–signed, notarized, and stapled macOS release artifacts.
+The external signing executable must support:
+
+- `<script> status` — verified during preflight before any build starts.
+- `<script> sign <path> --in-place [--entitlements <plist>]` — signs,
+  notarizes, and staples `.app` bundles (with
+  `apps/desktop/build/entitlements.mac.plist`) and `.dmg` images.
+
+When enabled, `release-local.mjs` builds each architecture (`x64` and `arm64`)
+unpacked, validates its packaging contract, signs/notarizes/staples
+`OpenPets.app`, verifies `Authority=Developer ID Application:` via `codesign`,
+packages the `.zip` directly from the signed `.app` (`ditto`) for Squirrel.Mac
+in-place updates, wraps the same signed `.app` into the `.dmg` (without
+re-signing it ad-hoc), signs/notarizes/staples the `.dmg`, and regenerates
+`latest-mac.yml` with post-signing SHA-512 digests and byte sizes.
 
 ## Windows code signing with SignPath
 

@@ -407,6 +407,37 @@ try {
     assert.ok(yml.includes(`size: ${payload.byteLength}`));
     assert.ok(yml.includes("path: OpenPets-5.0.0-win-x64-setup.exe"));
   }
+
+  // 7. Signed macOS latest-mac.yml generator computes exact SHA-512 and size for x64 + arm64 zips/dmgs.
+  {
+    const require = createRequire(import.meta.url);
+    const { generateMacLatestYml } = require("../../../scripts/generate-mac-latest-yml.cjs") as {
+      generateMacLatestYml: (input: { files: string[]; version: string; releaseDate?: string }) => string;
+    };
+    const fakeX64Zip = join(tempDir, "OpenPets-5.0.0-mac-x64.zip");
+    const fakeArm64Zip = join(tempDir, "OpenPets-5.0.0-mac-arm64.zip");
+    const fakeArm64Dmg = join(tempDir, "OpenPets-5.0.0-mac-arm64.dmg");
+    const x64ZipBytes = Buffer.from("signed-mac-x64-zip");
+    const arm64ZipBytes = Buffer.from("signed-mac-arm64-zip");
+    const arm64DmgBytes = Buffer.from("signed-mac-arm64-dmg");
+    writeFileSync(fakeX64Zip, x64ZipBytes);
+    writeFileSync(fakeArm64Zip, arm64ZipBytes);
+    writeFileSync(fakeArm64Dmg, arm64DmgBytes);
+
+    const expectedX64Sha = createHash("sha512").update(x64ZipBytes).digest("base64");
+    const expectedArm64Sha = createHash("sha512").update(arm64ZipBytes).digest("base64");
+    const yml = generateMacLatestYml({
+      files: [fakeX64Zip, fakeArm64Zip, fakeArm64Dmg],
+      version: "5.0.0",
+      releaseDate: "2026-12-31T12:00:00.000Z",
+    });
+    assert.match(yml, /^version: 5\.0\.0$/m);
+    assert.ok(yml.includes(`url: OpenPets-5.0.0-mac-x64.zip\n    sha512: ${expectedX64Sha}\n    size: ${x64ZipBytes.byteLength}`));
+    assert.ok(yml.includes(`url: OpenPets-5.0.0-mac-arm64.zip\n    sha512: ${expectedArm64Sha}\n    size: ${arm64ZipBytes.byteLength}`));
+    assert.ok(yml.includes("url: OpenPets-5.0.0-mac-arm64.dmg"));
+    assert.ok(yml.includes("path: OpenPets-5.0.0-mac-x64.zip"));
+    assert.ok(yml.includes(`sha512: ${expectedX64Sha}`));
+  }
 } finally {
   rmSync(tempDir, { recursive: true, force: true });
 }

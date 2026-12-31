@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { createHash } from "node:crypto";
-import { copyFileSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { accessSync, constants, copyFileSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,12 +10,17 @@ import { getDesktopNpmGateMode, getDesktopNpmGateSpecs, verifyExactNpmVersions }
 import { discoverPublicWorkspacePackages } from "../../../scripts/npm-workspace-release.mjs";
 import { describeOutputs, outputsIntact } from "./release-checkpoint.mjs";
 import { extractArtifactPayload } from "./package-artifact.mjs";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const { generateMacLatestYml } = require("./generate-mac-latest-yml.cjs");
 
 const scriptsDir = dirname(fileURLToPath(import.meta.url));
 const desktopDir = resolve(scriptsDir, "..");
 const repoRoot = resolve(desktopDir, "../..");
 const outputDir = join(desktopDir, "dist-electron");
 const stateDir = join(desktopDir, ".release-state");
+const macEntitlementsPath = join(desktopDir, "build", "entitlements.mac.plist");
 const stateSchema = 1;
 const repository = "OpenPetsHQ/openpets";
 const signPathWorkflow = "signpath-windows.yml";
@@ -44,6 +49,7 @@ const allowedArgs = new Set([
 const rawArgs = process.argv.slice(2);
 const args = new Set();
 let linuxPackageDir = null;
+let macSignScript = null;
 let fromStage = null;
 for (let index = 0; index < rawArgs.length; index += 1) {
   const arg = rawArgs[index];
@@ -57,6 +63,15 @@ for (let index = 0; index < rawArgs.length; index += 1) {
     if (arg === "--linux-package-dir") index += 1;
     continue;
   }
+  if (arg === "--mac-sign-script" || arg.startsWith("--mac-sign-script=")) {
+    if (macSignScript !== null) throw new Error("Duplicate --mac-sign-script option.");
+    const value = arg === "--mac-sign-script" ? rawArgs[index + 1] : arg.slice("--mac-sign-script=".length);
+    if (!value || value === "--" || value.startsWith("--")) throw new Error("--mac-sign-script requires a non-empty absolute executable path.");
+    if (!isAbsolute(value)) throw new Error(`--mac-sign-script must be an absolute path. Received: ${value}`);
+    macSignScript = value;
+    if (arg === "--mac-sign-script") index += 1;
+    continue;
+  }
   if (arg === "--from" || arg.startsWith("--from=")) {
     if (fromStage !== null) throw new Error("Duplicate --from option.");
     const value = arg === "--from" ? rawArgs[index + 1] : arg.slice("--from=".length);
@@ -67,6 +82,13 @@ for (let index = 0; index < rawArgs.length; index += 1) {
   }
   if (!allowedArgs.has(arg)) throw new Error(`Unknown release option or positional value: ${arg}`);
   args.add(arg);
+}
+if (macSignScript === null && process.env.OPENPETS_MAC_SIGN_SCRIPT) {
+  const envScript = process.env.OPENPETS_MAC_SIGN_SCRIPT.trim();
+  if (!isAbsolute(envScript)) {
+    throw new Error(`OPENPETS_MAC_SIGN_SCRIPT must be an absolute path. Received: ${envScript}`);
+  }
+  macSignScript = envScript;
 }
 const dryRun = args.has("--dry-run");
 const yes = args.has("--yes");
@@ -200,6 +222,24 @@ function createStagePlan(context, state) {
       return [];
     },
   });
+
+  if (macSignScript) {
+    stages.push({
+      id: "build:mac-x64",
+      title: "macOS x64 Developer ID signed & notarized DMG + ZIP",
+      run: () => buildSignedMacArtifacts("x64"),
+    });
+    stages.push({
+      id: "build:mac-arm64",
+      title: "macOS arm64 Developer ID signed & notarized DMG + ZIP",
+      run: () => buildSignedMacArtifacts("arm64"),
+    });
+    stages.push({
+      id: "build:mac-manifest",
+      title: "Generate latest-mac.yml for signed macOS artifacts",
+      run: () => generateSignedMacManifest(),
+    });
+  }
 
   for (const build of createBuildPlan()) {
     stages.push({
@@ -422,7 +462,7 @@ function printStatus(stages, state) {
   console.log(`Release checkpoint for ${tag}`);
   console.log(`  file: ${relative(repoRoot, statePath)}`);
   console.log(`  head: ${state.head}`);
-  console.log(`  options: includeExperimentalArm=${state.options.includeExperimentalArm}, linuxPackageDir=${state.options.linuxPackageDir || "none"}`);
+  console.log(`  options: includeExperimentalArm=${state.options.includeExperimentalArm}, linuxPackageDir=${state.options.linuxPackageDir || "none"}, signedMac=${Boolean(state.options.signedMac)}`);
   if (state.signPath) console.log(`  signPath run: ${state.signPath.runId}${state.signPath.url ? ` (${state.signPath.url})` : ""}`);
   console.log("\nStages:");
   for (const [index, stage] of stages.entries()) {
@@ -487,15 +527,15 @@ function loadState(head) {
   const previousOptions = raw.options || {};
   if (JSON.stringify(previousOptions) !== JSON.stringify(state.options)) {
     console.log("Build options changed since the last checkpoint. Artifacts already built for unchanged targets are kept:");
-    console.log(`  previous: includeExperimentalArm=${Boolean(previousOptions.includeExperimentalArm)}, linuxPackageDir=${previousOptions.linuxPackageDir || "none"}`);
-    console.log(`  current:  includeExperimentalArm=${includeExperimentalArm}, linuxPackageDir=${linuxPackageDir || "none"}`);
+    console.log(`  previous: includeExperimentalArm=${Boolean(previousOptions.includeExperimentalArm)}, linuxPackageDir=${previousOptions.linuxPackageDir || "none"}, signedMac=${Boolean(previousOptions.signedMac)}`);
+    console.log(`  current:  includeExperimentalArm=${includeExperimentalArm}, linuxPackageDir=${linuxPackageDir || "none"}, signedMac=${Boolean(macSignScript)}`);
     console.log("Dropping a target can leave its artifact behind; verify:local rejects any unexpected artifact, and --reset forces a full rebuild.");
   }
   return state;
 }
 
 function currentOptions() {
-  return { includeExperimentalArm, linuxPackageDir };
+  return { includeExperimentalArm, linuxPackageDir, signedMac: Boolean(macSignScript) };
 }
 
 function saveState(state) {
@@ -540,6 +580,11 @@ function preflight(state) {
   requireCommand("gh", ["--version"]);
   if (!commandExists("unsquashfs", { cwd: repoRoot })) {
     throw new Error("Linux AppImage payload validation requires unsquashfs. Install it with: brew install squashfs");
+  }
+  if (macSignScript) {
+    requireExecutableFile(macSignScript, "macOS signing script");
+    requireFile(macEntitlementsPath, "macOS Hardened Runtime entitlements plist");
+    run(macSignScript, ["status"], { cwd: repoRoot });
   }
   run("gh", ["auth", "status", "--hostname", "github.com"], { cwd: repoRoot });
 
@@ -861,11 +906,16 @@ function verifyReleaseAssets(uploadArtifacts) {
 }
 
 function createBuildPlan() {
-  const plan = [
-    { id: "build:mac-dmg", name: "macOS DMG x64 + arm64", args: ["--mac", "dmg", "--x64", "--arm64"], validationTargets: [{ args: ["--mac", "--x64"], platform: "darwin", arch: "x64" }, { args: ["--mac", "--arm64"], platform: "darwin", arch: "arm64" }], artifactTargets: [{ platform: "darwin", arch: "x64" }, { platform: "darwin", arch: "arm64" }], outputs: [`OpenPets-${version}-mac-x64.dmg`, `OpenPets-${version}-mac-arm64.dmg`] },
-    { id: "build:mac-zip", name: "macOS ZIP x64 + arm64", args: ["--mac", "zip", "--x64", "--arm64"], validationTargets: [{ args: ["--mac", "--x64"], platform: "darwin", arch: "x64" }, { args: ["--mac", "--arm64"], platform: "darwin", arch: "arm64" }], artifactTargets: [{ platform: "darwin", arch: "x64" }, { platform: "darwin", arch: "arm64" }], outputs: [`OpenPets-${version}-mac-x64.zip`, `OpenPets-${version}-mac-arm64.zip`] },
+  const plan = [];
+  if (!macSignScript) {
+    plan.push(
+      { id: "build:mac-dmg", name: "macOS DMG x64 + arm64", args: ["--mac", "dmg", "--x64", "--arm64"], validationTargets: [{ args: ["--mac", "--x64"], platform: "darwin", arch: "x64" }, { args: ["--mac", "--arm64"], platform: "darwin", arch: "arm64" }], artifactTargets: [{ platform: "darwin", arch: "x64" }, { platform: "darwin", arch: "arm64" }], outputs: [`OpenPets-${version}-mac-x64.dmg`, `OpenPets-${version}-mac-arm64.dmg`] },
+      { id: "build:mac-zip", name: "macOS ZIP x64 + arm64", args: ["--mac", "zip", "--x64", "--arm64"], validationTargets: [{ args: ["--mac", "--x64"], platform: "darwin", arch: "x64" }, { args: ["--mac", "--arm64"], platform: "darwin", arch: "arm64" }], artifactTargets: [{ platform: "darwin", arch: "x64" }, { platform: "darwin", arch: "arm64" }], outputs: [`OpenPets-${version}-mac-x64.zip`, `OpenPets-${version}-mac-arm64.zip`] },
+    );
+  }
+  plan.push(
     { id: "build:linux-appimage", name: "Linux AppImage x64", args: ["--linux", "AppImage", "--x64"], validationTargets: [{ args: ["--linux", "--x64"], platform: "linux", arch: "x64" }], artifactTargets: [{ platform: "linux", arch: "x64" }], outputs: [`OpenPets-${version}-linux-x86_64.AppImage`] },
-  ];
+  );
   if (!linuxPackageDir) {
     plan.push({
       id: "build:linux-deb",
@@ -892,6 +942,143 @@ function createBuildPlan() {
     plan.push({ id: "build:arm-linux-appimage", name: "Linux AppImage arm64 (experimental)", args: ["--linux", "AppImage", "--arm64"], validationTargets: [{ args: ["--linux", "--arm64"], platform: "linux", arch: "arm64" }], artifactTargets: [{ platform: "linux", arch: "arm64" }], outputs: [`OpenPets-${version}-linux-arm64.AppImage`] });
   }
   return plan;
+}
+
+function buildSignedMacArtifacts(arch) {
+  const macBuildDir = mkdtempSync(join(tmpdir(), `openpets-mac-signed-${version}-${arch}-`));
+  const zipPath = join(outputDir, `OpenPets-${version}-mac-${arch}.zip`);
+  const dmgPath = join(outputDir, `OpenPets-${version}-mac-${arch}.dmg`);
+  try {
+    run(
+      "pnpm",
+      [
+        "exec",
+        "electron-builder",
+        "--mac",
+        "zip",
+        `--${arch}`,
+        "--publish",
+        "never",
+        `--config.directories.output=${macBuildDir}`,
+        "--config.mac.identity=null",
+      ],
+      { cwd: desktopDir },
+    );
+    run(
+      "node",
+      [
+        ".checks-dist/checks/check-packaging-contract.js",
+        "--output",
+        "--output-dir",
+        macBuildDir,
+        "--platform",
+        "darwin",
+        "--arch",
+        arch,
+      ],
+      { cwd: desktopDir },
+    );
+
+    const appDirName = arch === "arm64" ? "mac-arm64" : "mac";
+    const unpackedDir = join(macBuildDir, appDirName);
+    const appBundlePath = join(unpackedDir, "OpenPets.app");
+    if (!statSync(appBundlePath).isDirectory()) {
+      throw new Error(`Expected unpacked macOS bundle at ${appBundlePath}.`);
+    }
+
+    run(
+      macSignScript,
+      ["sign", appBundlePath, "--in-place", "--entitlements", macEntitlementsPath],
+      { cwd: repoRoot },
+    );
+    verifyDeveloperIdAppBundle(appBundlePath);
+
+    rmSync(zipPath, { force: true });
+    run("ditto", ["-c", "-k", "--sequesterRsrc", "--keepParent", appBundlePath, zipPath], { cwd: repoRoot });
+
+    const dmgOutDir = join(macBuildDir, "dmg-out");
+    mkdirSync(dmgOutDir, { recursive: true });
+    run(
+      "pnpm",
+      [
+        "exec",
+        "electron-builder",
+        "--mac",
+        "dmg",
+        `--${arch}`,
+        "--prepackaged",
+        appBundlePath,
+        "--publish",
+        "never",
+        `--config.directories.output=${dmgOutDir}`,
+        "--config.mac.identity=null",
+      ],
+      { cwd: desktopDir },
+    );
+    const builtDmgPath = join(dmgOutDir, basename(dmgPath));
+    requireFile(builtDmgPath, `prepackaged macOS ${arch} DMG`);
+    copyFileSync(builtDmgPath, dmgPath);
+
+    run(macSignScript, ["sign", dmgPath, "--in-place"], { cwd: repoRoot });
+    verifySignedDmg(dmgPath);
+
+    requireBuiltArtifact(zipPath, `macOS ${arch} signed ZIP`);
+    requireBuiltArtifact(dmgPath, `macOS ${arch} signed DMG`);
+    validatePackagedArtifacts(
+      [zipPath, dmgPath],
+      [{ platform: "darwin", arch }, { platform: "darwin", arch }],
+    );
+    return [zipPath, dmgPath];
+  } finally {
+    rmSync(macBuildDir, { recursive: true, force: true });
+  }
+}
+
+function verifySignedDmg(dmgPath) {
+  run("codesign", ["--verify", "--verbose=2", dmgPath], { cwd: repoRoot });
+  run("xcrun", ["stapler", "validate", dmgPath], { cwd: repoRoot });
+  const mountDir = mkdtempSync(join(tmpdir(), "openpets-dmg-verify-"));
+  let attached = false;
+  try {
+    run("hdiutil", ["attach", dmgPath, "-nobrowse", "-readonly", "-mountpoint", mountDir, "-quiet"], { cwd: repoRoot });
+    attached = true;
+    verifyDeveloperIdAppBundle(join(mountDir, "OpenPets.app"));
+  } finally {
+    if (attached) {
+      spawnSync("hdiutil", ["detach", mountDir, "-quiet"], { cwd: repoRoot, stdio: "ignore" });
+    }
+    rmSync(mountDir, { recursive: true, force: true });
+  }
+}
+
+function verifyDeveloperIdAppBundle(appBundlePath) {
+  run("codesign", ["--verify", "--deep", "--strict", "--verbose=2", appBundlePath], { cwd: repoRoot });
+  const details = spawnSync("codesign", ["-dv", "--verbose=2", appBundlePath], {
+    cwd: repoRoot,
+    encoding: "utf8",
+  });
+  const combined = `${details.stdout || ""}\n${details.stderr || ""}`;
+  if (details.status !== 0 || !/^\s*Authority=Developer ID Application:/m.test(combined)) {
+    throw new Error(`Expected Developer ID Application signature on ${appBundlePath}, got:\n${combined.trim()}`);
+  }
+  run("xcrun", ["stapler", "validate", appBundlePath], { cwd: repoRoot });
+}
+
+function generateSignedMacManifest() {
+  const signedMacFiles = [
+    join(outputDir, `OpenPets-${version}-mac-x64.zip`),
+    join(outputDir, `OpenPets-${version}-mac-arm64.zip`),
+    join(outputDir, `OpenPets-${version}-mac-x64.dmg`),
+    join(outputDir, `OpenPets-${version}-mac-arm64.dmg`),
+  ];
+  for (const filePath of signedMacFiles) {
+    requireFile(filePath, `signed macOS artifact ${basename(filePath)}`);
+  }
+  const manifestPath = join(outputDir, macUpdateManifest);
+  const yaml = generateMacLatestYml({ files: signedMacFiles, version });
+  writeFileSync(manifestPath, yaml, "utf8");
+  console.log(`Generated signed ${relative(repoRoot, manifestPath)}.`);
+  return [manifestPath];
 }
 
 function validatePackagedOutput(build) {
@@ -988,6 +1175,15 @@ function requireFile(filePath, description) {
   if (!stat.isFile()) throw new Error(`Expected ${description} to be a file: ${filePath}`);
 }
 
+function requireExecutableFile(filePath, description) {
+  requireFile(filePath, description);
+  try {
+    accessSync(filePath, constants.X_OK);
+  } catch {
+    throw new Error(`Expected ${description} to be executable: ${filePath}`);
+  }
+}
+
 function validateArtifactSet(artifacts, stage, requiredArtifactNames) {
   const actualNames = new Set(artifacts.map((artifact) => basename(artifact)));
   const missing = [...requiredArtifactNames].filter((name) => !actualNames.has(name));
@@ -1070,7 +1266,9 @@ function defaultReleaseNotes(previousTag) {
     "",
     "## Notes",
     "",
-    "The Windows x64 installer is Authenticode-signed by SignPath through GitHub Actions. macOS and Linux artifacts remain unsigned.",
+    macSignScript
+      ? "The Windows x64 installer is Authenticode-signed by SignPath through GitHub Actions. macOS artifacts are Developer ID–signed and notarized. Linux artifacts remain unsigned."
+      : "The Windows x64 installer is Authenticode-signed by SignPath through GitHub Actions. macOS and Linux artifacts remain unsigned.",
   ].join("\n");
 }
 
@@ -1113,6 +1311,8 @@ Options:
   --reset                     delete the checkpoint for this version, then exit
   --resume                    legacy alias for resuming a tagged HEAD without a checkpoint
   --linux-package-dir <dir>   use validated Ubuntu-built DEB/RPM files from an absolute staging directory
+  --mac-sign-script <path>    sign, notarize, and staple macOS artifacts using an external signing CLI
+                              (or set OPENPETS_MAC_SIGN_SCRIPT to an absolute executable path)
   --skip-checks               skip pnpm build and desktop check (incompatible with --yes)
   --include-experimental-arm  also build optional Windows/Linux ARM64 targets; Windows ARM is never published
   --dry-run                   discouraged: builds everything locally, then throws the work away
