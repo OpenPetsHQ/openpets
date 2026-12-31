@@ -1618,3 +1618,40 @@ test("ElectronTeamCredentialStore.clear removes the persisted credential file in
     await rm(userDataDir, { recursive: true, force: true });
   }
 });
+
+test("ElectronTeamCredentialStore.load degrades gracefully when safeStorage decryption fails or is unavailable", async () => {
+  const userDataDir = await mkdtemp(join(tmpdir(), "openpets-team-cred-fallback-"));
+  try {
+    const warnings: Array<{ readonly message: string; readonly fields: Record<string, unknown> }> = [];
+    const failingStore = new ElectronTeamCredentialStore(userDataDir, {
+      crypto: {
+        isEncryptionAvailable: () => true,
+        encryptString: (value) => Buffer.from(value, "utf8"),
+        decryptString: () => {
+          throw new Error("keychain changed");
+        },
+      },
+      onWarn: (message, fields) => warnings.push({ message, fields }),
+    });
+    await writeFile(failingStore.path, Buffer.from("stale-ciphertext"));
+
+    assert.equal(failingStore.load(), null, "undecryptable credential must return null instead of crashing startup");
+    assert.equal(warnings.length, 1);
+    assert.equal(warnings[0]?.fields.reason, "keychain changed");
+
+    const unavailableWarnings: Array<{ readonly message: string; readonly fields: Record<string, unknown> }> = [];
+    const unavailableStore = new ElectronTeamCredentialStore(userDataDir, {
+      crypto: {
+        isEncryptionAvailable: () => false,
+        encryptString: (value) => Buffer.from(value, "utf8"),
+        decryptString: () => "should-not-run",
+      },
+      onWarn: (message, fields) => unavailableWarnings.push({ message, fields }),
+    });
+    assert.equal(unavailableStore.load(), null);
+    assert.equal(unavailableWarnings.length, 1);
+    assert.equal(unavailableWarnings[0]?.fields.reason, "encryption_unavailable");
+  } finally {
+    await rm(userDataDir, { recursive: true, force: true });
+  }
+});

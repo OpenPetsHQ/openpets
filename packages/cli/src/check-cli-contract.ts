@@ -24,7 +24,7 @@ import { pluginTemplateNames } from "./plugin-templates.js";
 import { validatePluginFolder } from "./plugin-validate.js";
 import { formatPluginLogLine, resolveSafeBundleOutputPath, runPluginCopy, runPluginList, runPluginLoad, runPluginLogs, runPluginReload, runPluginUnload, shouldIgnoreCliWatchPath } from "./plugin-dev.js";
 import { packPluginFolder, publishPluginFolder } from "./plugin-pack.js";
-import { clearStoredStudioCredential, loginStudio, resolveStudioToken } from "./studio-auth.js";
+import { buildStudioAuthUrl, clearStoredStudioCredential, loginStudio, openBrowserUrl, parseStudioSiteUrl, resolveStudioToken } from "./studio-auth.js";
 
 const packageVersion = (JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { readonly version: string }).version;
 
@@ -129,6 +129,8 @@ try {
   assert.equal(validatePluginFolder(target).ok, false, "missing $t: locale key must fail validation");
   writeFileSync(result.manifestPath, JSON.stringify({ ...baseManifest, configSchema: { companion: { type: "pet", label: "Companion" } } }, null, 2), "utf8");
   assert.equal(validatePluginFolder(target).ok, false, "legacy pet config fields are removed");
+  writeFileSync(result.manifestPath, JSON.stringify({ ...baseManifest, configSchema: { apiKey: { type: "secret", label: "API key" } } }, null, 2), "utf8");
+  assert.equal(validatePluginFolder(target).ok, false, "plaintext secret config fields must be rejected");
   writeFileSync(result.manifestPath, JSON.stringify({ ...baseManifest, permissions: ["auth", "network"], network: { hosts: ["gmail.googleapis.com"] }, auth: { google: { scopes: ["https://www.googleapis.com/auth/gmail.readonly"] } } }, null, 2), "utf8");
   assert.equal(validatePluginFolder(target, { profile: "marketplace" }).ok, true, "declared OAuth scopes must pass validation");
   writeFileSync(result.manifestPath, JSON.stringify({ ...baseManifest, permissions: ["network"], network: { hosts: ["gmail.googleapis.com"] }, auth: { google: { scopes: ["https://www.googleapis.com/auth/gmail.readonly"] } } }, null, 2), "utf8");
@@ -328,6 +330,60 @@ try {
   assert.match(capturedAuthUrl, /^https:\/\/openpets\.dev\/studio\/cli-auth\?/);
   assert.equal(browserLogin.account.username, "alvin");
   assert.equal(resolveStudioToken({ apiUrl: "https://studio-api.example.test", credentialsPath: credsPath })?.source, "credentials");
+
+  // Studio site URL validation rejects non-https schemes and builds auth URLs from origin only.
+  for (const unsafeSiteUrl of [
+    "file:///etc/passwd",
+    "ms-msdt:id",
+    "javascript:alert(1)",
+    "http://evil.example",
+  ]) {
+    assert.throws(() => parseStudioSiteUrl(unsafeSiteUrl), /https:/);
+    await assert.rejects(() => loginStudio({
+      apiUrl: "https://studio-api.example.test",
+      siteUrl: unsafeSiteUrl,
+      credentialsPath: credsPath,
+      fetchImpl: mockAuthFetch,
+      noBrowser: true,
+      timeoutMs: 2_000,
+    }), /https:/);
+  }
+  assert.equal(parseStudioSiteUrl("http://localhost:3000/extra").origin, "http://localhost:3000");
+  assert.equal(parseStudioSiteUrl("http://127.0.0.1:8787/path").origin, "http://127.0.0.1:8787");
+  const cleanAuthUrl = buildStudioAuthUrl(
+    "https://openpets.dev/evil&calc.exe?foo=bar#frag",
+    new URLSearchParams({ port: "12345", state: "abc", label: "CLI" }),
+  );
+  assert.equal(cleanAuthUrl, "https://openpets.dev/studio/cli-auth?port=12345&state=abc&label=CLI");
+
+  // Browser launcher uses rundll32.exe on win32 (never cmd.exe) with shell: false across platforms.
+  const spawned: Array<{ readonly cmd: string; readonly args: readonly string[]; readonly options: Record<string, unknown> }> = [];
+  const fakeSpawn = ((cmd: string, args: readonly string[], options: Record<string, unknown>) => {
+    spawned.push({ cmd, args, options });
+    return { unref() {} };
+  }) as unknown as typeof import("node:child_process").spawn;
+
+  openBrowserUrl(cleanAuthUrl, { platform: "win32", spawnImpl: fakeSpawn });
+  assert.equal(spawned.at(-1)?.cmd, "rundll32.exe");
+  assert.deepEqual(spawned.at(-1)?.args, ["url.dll,FileProtocolHandler", cleanAuthUrl]);
+  assert.equal(spawned.at(-1)?.options.shell, false);
+  assert.equal(spawned.at(-1)?.options.detached, true);
+
+  openBrowserUrl(cleanAuthUrl, { platform: "darwin", spawnImpl: fakeSpawn });
+  assert.equal(spawned.at(-1)?.cmd, "open");
+  assert.deepEqual(spawned.at(-1)?.args, [cleanAuthUrl]);
+  assert.equal(spawned.at(-1)?.options.shell, false);
+
+  openBrowserUrl(cleanAuthUrl, { platform: "linux", spawnImpl: fakeSpawn });
+  assert.equal(spawned.at(-1)?.cmd, "xdg-open");
+  assert.deepEqual(spawned.at(-1)?.args, [cleanAuthUrl]);
+  assert.equal(spawned.at(-1)?.options.shell, false);
+
+  assert.throws(
+    () => openBrowserUrl("file:///C:/Windows/System32/calc.exe", { platform: "win32", spawnImpl: fakeSpawn }),
+    /https:/,
+  );
+  assert.equal(spawned.length, 3, "rejected URL must never spawn a browser launcher");
 } finally {
   rmSync(pluginScaffoldDir, { recursive: true, force: true });
 }

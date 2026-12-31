@@ -189,8 +189,6 @@ function inputTypeFor(field: PluginConfigField): string {
       return "time";
     case "date":
       return "date";
-    case "secret":
-      return "password";
     default:
       return "text";
   }
@@ -238,7 +236,6 @@ function InputField({ pluginId, fieldKey, field, value, onChange, idScope }: Fie
         id={inputId}
         className={`cc-input ${compact ? "cc-input-compact" : ""}`}
         type={inputTypeFor(field)}
-        autoComplete={field.type === "secret" ? "off" : undefined}
         value={displayValue}
         min={field.min}
         max={field.max}

@@ -73,7 +73,9 @@ win:
   icon: assets/app-icon.ico
   target:
     - nsis
-  verifyUpdateCodeSignature: false
+  signtoolOptions:
+    publisherName:
+      - CN=SignPath Foundation, O=SignPath Foundation, L=Lewes, S=Delaware, C=US
 
 nsis:
   artifactName: OpenPets-${version}-win-${arch}-setup.${ext}

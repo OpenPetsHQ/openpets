@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 
 import { bundledOfficialPluginIds } from "../../src/plugins/bundled-plugins.js";
-import { assertBundledOfficialPlugins, assertOpenCodePluginExport, assertTargetSharpNative, assertUnpackedIntegrationRuntimes, getRequiredUnpackedRuntimePackageNames } from "../../checks/packaging-contract.js";
+import { assertBundledOfficialPlugins, assertOpenCodePluginExport, assertTargetSharpNative, assertUnpackedIntegrationRuntimes, assertWindowsAppUpdateConfig, getRequiredUnpackedRuntimePackageNames } from "../../checks/packaging-contract.js";
 import { extractArtifactPayload } from "../../checks/artifact-payload.js";
 
 const desktopDir = process.env.OPENPETS_DESKTOP_ROOT ?? join(dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -70,6 +70,28 @@ assert.throws(
 
 writeSharpFixture("sharp-win32-x64", "sharp-win32-x64.node");
 assertTargetSharpNative(fixtureAppContents, { platform: "win32", arch: "x64" });
+
+// Windows app-update.yml must pin a non-empty publisherName for Authenticode verification.
+assert.throws(
+  () => assertWindowsAppUpdateConfig(fixtureResources),
+  /app-update\.yml is missing/,
+  "Windows packaging must fail when resources/app-update.yml is missing",
+);
+writeFileSync(
+  join(fixtureResources, "app-update.yml"),
+  "provider: github\nowner: OpenPetsHQ\nrepo: openpets\n",
+);
+assert.throws(
+  () => assertWindowsAppUpdateConfig(fixtureResources),
+  /publisherName/,
+  "Windows app-update.yml without publisherName must fail verification",
+);
+writeFileSync(
+  join(fixtureResources, "app-update.yml"),
+  "provider: github\nowner: OpenPetsHQ\nrepo: openpets\npublisherName:\n  - CN=SignPath Foundation, O=SignPath Foundation, L=Lewes, S=Delaware, C=US\n",
+);
+assertWindowsAppUpdateConfig(fixtureResources);
+rmSync(join(fixtureResources, "app-update.yml"), { force: true });
 
 const missingPluginFixture = join(desktopDir, ".test-packaging-missing-plugin");
 rmSync(missingPluginFixture, { recursive: true, force: true });

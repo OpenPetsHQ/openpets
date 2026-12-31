@@ -190,7 +190,7 @@
       "additionalProperties": false,
       "required": ["type"],
       "properties": {
-        "type": { "enum": ["text", "textarea", "number", "boolean", "select", "time", "date", "multiSelect", "list", "secret", "sound"] },
+        "type": { "enum": ["text", "textarea", "number", "boolean", "select", "time", "date", "multiSelect", "list", "sound"] },
         "label": { "type": "string" },
         "description": { "type": "string" },
         "presentation": { "enum": ["sprite-grid"] },

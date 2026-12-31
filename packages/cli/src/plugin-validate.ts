@@ -34,7 +34,7 @@ const maxOauthScopesPerProvider = 32;
 const maxOauthScopeLength = 256;
 const supportedPluginIcons = new Set(["plugin", "bell", "timer", "github", "heart", "sparkles", "coffee", "focus", "droplet"]);
 const configFieldTypesV2 = ["text", "textarea", "number", "boolean", "select", "time", "multiSelect", "list"];
-const configFieldTypesV3 = [...configFieldTypesV2, "date", "secret", "sound"];
+const configFieldTypesV3 = [...configFieldTypesV2, "date", "sound"];
 const assetKinds = ["icons", "images", "svgs", "sprites", "sounds"] as const;
 const assetExtensions: Record<string, readonly string[]> = {
   icons: [".png", ".webp", ".svg"],
@@ -354,7 +354,6 @@ export function validatePluginFolder(sourceDir: string, options: PluginValidatio
         const fieldObj = field as Record<string, unknown>;
         const type = fieldObj.type;
         if (typeof type !== "string" || !allowedTypes.includes(type)) fail(`$.configSchema.${key}.type`, `Config field type ${String(type)} is not supported for manifestVersion ${String(manifestVersion)}.`);
-        if (type === "secret" && fieldObj.default !== undefined) fail(`$.configSchema.${key}.default`, "Secret config fields must not declare defaults.");
         if (fieldObj.presentation === "sprite-grid") {
           if (type !== "select" || !Array.isArray(fieldObj.options) || fieldObj.options.length === 0) {
             fail(`$.configSchema.${key}.presentation`, "sprite-grid presentation requires a select field with options.");

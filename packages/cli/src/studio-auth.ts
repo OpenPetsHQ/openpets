@@ -179,15 +179,67 @@ export async function verifyStudioToken(
   };
 }
 
-function defaultOpenBrowser(url: string): void {
-  const cmd = process.platform === "darwin" ? "open" : process.platform === "win32" ? "cmd" : "xdg-open";
-  const args = process.platform === "win32" ? ["/c", "start", "", url] : [url];
+export function parseStudioSiteUrl(siteUrl: string): URL {
+  const parsedSite = new URL(siteUrl);
+  const isHttps = parsedSite.protocol === "https:";
+  const isLoopbackHttp =
+    parsedSite.protocol === "http:"
+    && (parsedSite.hostname === "localhost" || parsedSite.hostname === "127.0.0.1");
+  if (!isHttps && !isLoopbackHttp) {
+    throw new Error(
+      `Studio site URL must use https: (or http: on localhost/127.0.0.1), received "${parsedSite.protocol}".`,
+    );
+  }
+  return parsedSite;
+}
+
+export function buildStudioAuthUrl(siteUrl: string, query: URLSearchParams): string {
+  const parsedSite = parseStudioSiteUrl(siteUrl);
+  const authUrl = new URL("/studio/cli-auth", parsedSite.origin);
+  authUrl.search = query.toString();
+  return authUrl.href;
+}
+
+export function resolveBrowserOpenCommand(
+  url: string,
+  platform: NodeJS.Platform = process.platform,
+): { readonly command: string; readonly args: readonly string[] } {
+  const validatedUrl = parseStudioSiteUrl(url).href;
+  if (platform === "darwin") {
+    return { command: "open", args: [validatedUrl] };
+  }
+  if (platform === "win32") {
+    return {
+      command: "rundll32.exe",
+      args: ["url.dll,FileProtocolHandler", validatedUrl],
+    };
+  }
+  return { command: "xdg-open", args: [validatedUrl] };
+}
+
+export function openBrowserUrl(
+  url: string,
+  options: {
+    readonly platform?: NodeJS.Platform;
+    readonly spawnImpl?: typeof spawn;
+  } = {},
+): void {
+  const { command, args } = resolveBrowserOpenCommand(url, options.platform);
+  const spawnFn = options.spawnImpl ?? spawn;
   try {
-    const child = spawn(cmd, args, { stdio: "ignore", detached: true });
+    const child = spawnFn(command, [...args], {
+      stdio: "ignore",
+      detached: true,
+      shell: false,
+    });
     child.unref();
   } catch {
     // User can always open the printed URL manually.
   }
+}
+
+function defaultOpenBrowser(url: string): void {
+  openBrowserUrl(url);
 }
 
 export async function loginStudio(options: StudioLoginOptions = {}): Promise<{
@@ -210,7 +262,8 @@ export async function loginStudio(options: StudioLoginOptions = {}): Promise<{
     return { account, credentialsPath, apiUrl };
   }
 
-  const allowedOrigin = new URL(siteUrl).origin;
+  const parsedSite = parseStudioSiteUrl(siteUrl);
+  const allowedOrigin = parsedSite.origin;
   const state = randomBytes(16).toString("base64url");
   const label = (options.label || `CLI (${hostname()})`).slice(0, 60);
   const timeoutMs = options.timeoutMs ?? LOGIN_TIMEOUT_MS;
@@ -318,7 +371,7 @@ export async function loginStudio(options: StudioLoginOptions = {}): Promise<{
         label,
       });
       if (options.admin) query.set("scope", "admin");
-      const authUrl = `${siteUrl}/studio/cli-auth?${query.toString()}`;
+      const authUrl = buildStudioAuthUrl(parsedSite.origin, query);
       options.onAuthUrl?.(authUrl);
       if (!options.noBrowser) {
         (options.openBrowser ?? defaultOpenBrowser)(authUrl);

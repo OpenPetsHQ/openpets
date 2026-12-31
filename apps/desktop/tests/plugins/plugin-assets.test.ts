@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { win32 } from "node:path";
+import { createContext, Script } from "node:vm";
 import sharp from "sharp";
 
-import { isPathContained, parsePluginSpriteRequest, resolveDeclaredAssetPath } from "../../src/plugins/plugin-assets.js";
+import { injectPanelCsp, isPathContained, parsePluginSpriteRequest, resolveDeclaredAssetPath } from "../../src/plugins/plugin-assets.js";
 import { validatePluginManifest, type OpenPetsJavascriptPluginManifest } from "../../src/plugins/plugin-manifest.js";
 import { getSafeSpritePreviews } from "../../src/plugins/plugin-service.js";
 import { registerPluginAssetProtocol } from "../../src/plugins/plugin-asset-protocol.js";
@@ -64,6 +65,68 @@ const undeclaredCardIcon = validatePluginManifest({
   assets: { icons: { badge: "assets/badge.png" } },
 });
 assert.equal(undeclaredCardIcon.ok, false);
+
+// 1b. v3 manifests reject plaintext configSchema type: "secret"
+const secretConfigManifest = validatePluginManifest({
+  ...manifest,
+  sdkVersion: "4.0.0",
+  minOpenPetsVersion: "5.0.0",
+  configSchema: {
+    apiToken: { type: "secret", label: "API token" },
+  },
+});
+assert.equal(secretConfigManifest.ok, false, "v3 manifests must reject plaintext configSchema type: secret");
+
+// 1c. injectPanelCsp latches x-dns-prefetch-control off, locks RTCPeerConnection, and ignores commented <head>
+const commentedPanelHtml = [
+  "<!doctype html>",
+  "<!--<head><title>fake</title></head>-->",
+  "<html>",
+  "<head>",
+  '<meta http-equiv="x-dns-prefetch-control" content="on">',
+  "<title>Real Panel</title>",
+  "</head>",
+  "<body><script>window.panelRan = true;</script></body>",
+  "</html>",
+].join("");
+const hardenedPanelHtml = injectPanelCsp(commentedPanelHtml);
+assert.equal(
+  hardenedPanelHtml.includes("<!--<head><title>fake</title></head>-->"),
+  true,
+  "leading HTML comment must not receive the injected security headers",
+);
+const realHeadIndex = hardenedPanelHtml.indexOf("<html><head>");
+const cspIndex = hardenedPanelHtml.indexOf('http-equiv="Content-Security-Policy"');
+const dnsOffIndex = hardenedPanelHtml.indexOf('<meta http-equiv="x-dns-prefetch-control" content="off">');
+assert.ok(realHeadIndex >= 0, "real <head> remains present");
+assert.ok(cspIndex > realHeadIndex, "CSP meta must be injected inside the real <head>, outside comments");
+assert.ok(dnsOffIndex > realHeadIndex, "x-dns-prefetch-control=off must be injected inside the real <head>");
+assert.equal(
+  /http-equiv\s*=\s*["']?x-dns-prefetch-control["']?\s+content\s*=\s*["']?on["']?/i.test(hardenedPanelHtml),
+  false,
+  "existing x-dns-prefetch-control=on tag must be stripped",
+);
+
+const inlineScriptMatch = /<script>([\s\S]*?)<\/script>/i.exec(hardenedPanelHtml.slice(realHeadIndex));
+assert.ok(inlineScriptMatch?.[1], "injectPanelCsp must inject the main-world WebRTC lockdown script");
+const panelVmGlobals: Record<string, unknown> = {
+  RTCPeerConnection: function FakeRtc() {},
+  webkitRTCPeerConnection: function FakeWebkitRtc() {},
+};
+const panelContext = createContext(panelVmGlobals);
+new Script(inlineScriptMatch[1]).runInContext(panelContext);
+assert.equal(panelVmGlobals.RTCPeerConnection, undefined);
+assert.equal(panelVmGlobals.webkitRTCPeerConnection, undefined);
+assert.equal(Object.getOwnPropertyDescriptor(panelVmGlobals, "RTCPeerConnection")?.configurable, false);
+assert.equal(Object.getOwnPropertyDescriptor(panelVmGlobals, "webkitRTCPeerConnection")?.configurable, false);
+// Re-running the lockdown script (e.g. from panel-preload + inline <script>) must be idempotent.
+assert.doesNotThrow(() => new Script(inlineScriptMatch[1]).runInContext(panelContext));
+
+const commentOnlyHeadlessHtml = "<!doctype html><!--<head>--><script>window.x = 1;</script>";
+const hardenedHeadless = injectPanelCsp(commentOnlyHeadlessHtml);
+const headlessCommentIndex = hardenedHeadless.indexOf("<!--<head>-->");
+const headlessDnsOffIndex = hardenedHeadless.indexOf('<meta http-equiv="x-dns-prefetch-control" content="off">');
+assert.ok(headlessDnsOffIndex > 0 && headlessDnsOffIndex < headlessCommentIndex, "headless comment-prefixed panel gets headers before comments and scripts");
 
 // 2. Renderer icon data URL allowlist (SVG, PNG, WebP only)
 assert.equal(isPluginIconDataUrl("data:image/svg+xml;base64,PHN2Zz48L3N2Zz4="), true);

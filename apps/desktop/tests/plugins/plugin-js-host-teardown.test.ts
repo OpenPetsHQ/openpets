@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { register } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createContext, Script } from "node:vm";
 
 /**
  * Quitting the app destroys plugin windows before the plugin host is told to
@@ -80,9 +81,69 @@ register(`data:text/javascript,${encodeURIComponent(`
   }
 `)}`, import.meta.url);
 
-const { ElectronPluginJsHost } = await import("../../src/plugins/plugin-js-host.js");
+const {
+  buildPluginHtmlUrl,
+  buildPluginRegistrationHandshakeCode,
+  ElectronPluginJsHost,
+} = await import("../../src/plugins/plugin-js-host.js");
 
 try {
+  // Generated plugin host HTML latches DNS prefetching off before any script runs.
+  const hostHtmlUrl = buildPluginHtmlUrl("data:text/javascript;base64,");
+  assert.ok(hostHtmlUrl.startsWith("data:text/html;charset=utf-8,"));
+  const decodedHostHtml = decodeURIComponent(hostHtmlUrl.slice("data:text/html;charset=utf-8,".length));
+  assert.ok(
+    decodedHostHtml.includes('<meta http-equiv="x-dns-prefetch-control" content="off">'),
+    "plugin JS host document must disable Blink DNS prefetching",
+  );
+
+  // Registration handshake locks RTCPeerConnection/webkitRTCPeerConnection in the main world before plugin code runs.
+  const handshakeCode = buildPluginRegistrationHandshakeCode("data:text/javascript;base64,");
+  const mainWorldGlobals: Record<string, unknown> = {
+    RTCPeerConnection: function FakeRtc() {},
+    webkitRTCPeerConnection: function FakeWebkitRtc() {},
+  };
+  const mainWorldContext = createContext(mainWorldGlobals);
+  const handshakePromise = new Script(handshakeCode).runInContext(mainWorldContext) as Promise<unknown>;
+  await handshakePromise.catch(() => undefined);
+  assert.equal(mainWorldGlobals.RTCPeerConnection, undefined);
+  assert.equal(mainWorldGlobals.webkitRTCPeerConnection, undefined);
+  assert.equal(Object.getOwnPropertyDescriptor(mainWorldGlobals, "RTCPeerConnection")?.configurable, false);
+  assert.equal(Object.getOwnPropertyDescriptor(mainWorldGlobals, "webkitRTCPeerConnection")?.configurable, false);
+
+  // Built panel preload also executes the main-world WebRTC lockdown via webFrame.executeJavaScript.
+  const desktopRoot = process.env.OPENPETS_DESKTOP_ROOT ?? process.cwd();
+  const panelPreloadPath = join(desktopRoot, "dist", "preloads", "panel-preload.cjs");
+  const panelPreloadSource = readFileSync(panelPreloadPath, "utf8");
+  const executedScripts: string[] = [];
+  const preloadContext = createContext({
+    require: (id: string) => {
+      if (id !== "electron") throw new Error(`Unexpected preload dependency: ${id}`);
+      return {
+        contextBridge: { exposeInMainWorld() {} },
+        ipcRenderer: { on() {}, send() {} },
+        webFrame: {
+          executeJavaScript: (code: string) => {
+            executedScripts.push(code);
+            return Promise.resolve(undefined);
+          },
+        },
+      };
+    },
+    process: { argv: ["node", "panel-preload.cjs", "--openpets-panel-token=test"] },
+  });
+  new Script(panelPreloadSource, { filename: panelPreloadPath }).runInContext(preloadContext);
+  assert.equal(executedScripts.length, 1, "panel-preload must run main-world lockdown via webFrame.executeJavaScript");
+  const panelMainWorld: Record<string, unknown> = {
+    RTCPeerConnection: function FakeRtc() {},
+    webkitRTCPeerConnection: function FakeWebkitRtc() {},
+  };
+  new Script(executedScripts[0]!).runInContext(createContext(panelMainWorld));
+  assert.equal(panelMainWorld.RTCPeerConnection, undefined);
+  assert.equal(panelMainWorld.webkitRTCPeerConnection, undefined);
+  assert.equal(Object.getOwnPropertyDescriptor(panelMainWorld, "RTCPeerConnection")?.configurable, false);
+  assert.equal(Object.getOwnPropertyDescriptor(panelMainWorld, "webkitRTCPeerConnection")?.configurable, false);
+
   const entryPath = join(directory, "index.js");
   writeFileSync(entryPath, "export default {};");
   const startOptions = { record: { id: "local.sample" }, manifest: {}, entryPath, onBroken: () => undefined };

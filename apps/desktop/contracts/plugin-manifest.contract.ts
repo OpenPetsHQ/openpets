@@ -145,6 +145,13 @@ assertInvalid(
 );
 assertInvalid(
   {
+    ...boundedV3,
+    configSchema: { token: { type: "secret" } },
+  },
+  "deferred_config_type",
+);
+assertInvalid(
+  {
     ...validManifest,
     configSchema: { choices: { type: "select", dynamicOptions: true } },
   },

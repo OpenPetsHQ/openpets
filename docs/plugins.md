@@ -106,9 +106,10 @@ Key fields:
 - `entry`: the JS entry file (e.g. `index.js`).
 - `permissions`: the capabilities the plugin requests (see below).
 - `configSchema`: typed config fields rendered as a no-JSON settings form.
-  Fields include text, number, boolean, select, time, date, secret, and sound;
+  Fields include text, number, boolean, select, time, date, and sound;
   a select can opt into the host's `sprite-grid` presentation when every option
-  references a declared sprite preview.
+  references a declared sprite preview. Encrypted plugin secrets belong in
+  `ctx.secrets` (gated by the `secrets` permission), not `configSchema`.
 - `assets`: declared icon/image/svg/sprite/sound refs (validated, see below).
 - `commands`, `status`, `panels`, `network` hosts, `auth` OAuth scopes, and
   timer triggers as applicable.

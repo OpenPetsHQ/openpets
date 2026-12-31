@@ -22,7 +22,7 @@ export const OPENPETS_PLUGIN_MANIFEST_FILENAME = "openpets.plugin.json";
 export const openPetsPluginManifestFilename = OPENPETS_PLUGIN_MANIFEST_FILENAME;
 
 export type PluginJavascriptPermission = Exclude<PluginPermission, "timer">;
-export type PluginConfigFieldType = "text" | "textarea" | "number" | "boolean" | "select" | "time" | "date" | "multiSelect" | "list" | "secret" | "sound";
+export type PluginConfigFieldType = "text" | "textarea" | "number" | "boolean" | "select" | "time" | "date" | "multiSelect" | "list" | "sound";
 
 /** Asset kinds a v3 plugin can declare and bundle. */
 export type PluginAssetKind = "icons" | "images" | "svgs" | "sprites" | "sounds";

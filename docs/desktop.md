@@ -1455,7 +1455,15 @@ ZIPs) and runs third-party plugin code, so it is defensive by construction:
   `createBuiltInPetRender` and `createInstalledPetRender` allow imported and
   synthesized audio data URLs through the sole media exemption, `media-src
   data:`. They do not allow file or network media sources.
-- **Mock keychain** to avoid OS credential prompts.
+- **macOS mock keychain & `safeStorage` migration fallback**: macOS builds
+  currently ship ad-hoc signed (`mac.identity: "-"`) and keep Chromium's
+  `--use-mock-keychain` enabled until Apple Developer ID signing is configured,
+  preventing repeated per-update macOS Keychain CDHash prompts. Windows (DPAPI)
+  and Linux (KWallet6/GNOME libsecret) use the OS keystore. All
+  `safeStorage`-backed stores (`ElectronStudioSessionStore`,
+  `PluginSecretsStore`, and `ElectronTeamCredentialStore`) catch decryption
+  failures gracefully and treat undecryptable secrets as missing/signed out so a
+  future switch to real macOS Keychain never crashes startup.
 - **IPC network security**: local TCP mode is restricted to loopback/private
   addresses; public IPs and hostnames are rejected. Remote control is separate,
   opt-in, explicitly bound, authenticated per client, and scope limited; it

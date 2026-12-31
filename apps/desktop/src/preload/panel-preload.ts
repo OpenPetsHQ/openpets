@@ -1,4 +1,9 @@
-import { contextBridge, ipcRenderer } from "electron";
+import { contextBridge, ipcRenderer, webFrame } from "electron";
+
+const webRtcLockdownScript =
+  'for (const k of ["RTCPeerConnection", "webkitRTCPeerConnection"]) { if (Object.getOwnPropertyDescriptor(globalThis, k)?.configurable !== false) { Object.defineProperty(globalThis, k, { value: undefined, writable: false, configurable: false }); } }';
+
+void webFrame.executeJavaScript(webRtcLockdownScript).catch(() => undefined);
 
 const tokenArg = process.argv.find((arg) => arg.startsWith("--openpets-panel-token="));
 const channel = tokenArg ? `openpets:plugin-panel:${tokenArg.slice("--openpets-panel-token=".length)}` : "";

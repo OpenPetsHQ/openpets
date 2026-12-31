@@ -157,6 +157,37 @@ jobs:
           & 7z x $appArchive.FullName "-ovalidated-installer\app" -y | Out-Host
           if ($LASTEXITCODE -ne 0) { throw "Could not extract the app archive from the signed Windows installer." }
           pnpm --dir apps/desktop exec node .checks-dist/checks/check-packaging-contract.js --output --output-dir "$pwd\validated-installer\app" --platform win32 --arch x64
+          if ("${{ inputs.signing_policy_slug }}" -eq "release-signing") {
+            $sig = Get-AuthenticodeSignature -LiteralPath $installer.FullName
+            if ($sig.Status -ne [System.Management.Automation.SignatureStatus]::Valid) {
+              throw "Release installer Authenticode signature is not valid: $($sig.Status)"
+            }
+            $updateYml = Get-Content -Path "validated-installer\app\resources\app-update.yml" -Raw
+            $publisherLines = $updateYml -split "`r?`n" | Where-Object { $_ -match '^\s*-\s*CN=' } | ForEach-Object { ($_ -replace '^\s*-\s*', '').Trim().Trim('"', "'") }
+            if (-not $publisherLines) {
+              throw "Windows release app-update.yml is missing a CN=... publisherName entry."
+            }
+            $subjectParts = @{}
+            foreach ($part in ($sig.SignerCertificate.Subject -split ',\s*')) {
+              $kv = $part -split '=', 2
+              if ($kv.Count -eq 2) { $subjectParts[$kv[0].Trim()] = $kv[1].Trim() }
+            }
+            $matched = $false
+            foreach ($publisher in $publisherLines) {
+              $allMatch = $true
+              foreach ($part in ($publisher -split ',\s*')) {
+                $kv = $part -split '=', 2
+                if ($kv.Count -ne 2 -or $subjectParts[$kv[0].Trim()] -ne $kv[1].Trim()) {
+                  $allMatch = $false
+                  break
+                }
+              }
+              if ($allMatch) { $matched = $true; break }
+            }
+            if (-not $matched) {
+              throw "Signed installer Subject '$($sig.SignerCertificate.Subject)' does not match app-update.yml publisherName: $($publisherLines -join ' | ')"
+            }
+          }
 
       - name: Upload signed Windows release artifact
         uses: actions/upload-artifact@v4

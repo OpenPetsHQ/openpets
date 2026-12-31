@@ -391,10 +391,17 @@ function cleanupSession(pluginSession: Session): void {
   void pluginSession.clearCache().catch(() => undefined);
 }
 
+export const pluginMainWorldNetworkLockdownScript =
+  'for (const k of ["RTCPeerConnection", "webkitRTCPeerConnection"]) { if (Object.getOwnPropertyDescriptor(globalThis, k)?.configurable !== false) { Object.defineProperty(globalThis, k, { value: undefined, writable: false, configurable: false }); } }';
+
 export function buildPluginHtmlUrl(entryUrl: string): string {
   void entryUrl;
   const csp = "default-src 'none'; script-src data:; connect-src 'none'; worker-src 'none'; frame-src 'none'; object-src 'none'; img-src 'none'; media-src 'none'; font-src 'none'; style-src 'none'; form-action 'none'; base-uri 'none'";
-  return buildHtmlDataUrl({ csp, body: "" });
+  return buildHtmlDataUrl({
+    csp,
+    headExtra: '<meta http-equiv="x-dns-prefetch-control" content="off">',
+    body: "",
+  });
 }
 
 export function buildPluginModuleUrl(source: string, sourceUrl: string): string {
@@ -404,6 +411,7 @@ export function buildPluginModuleUrl(source: string, sourceUrl: string): string 
 
 export function buildPluginRegistrationHandshakeCode(entryUrl: string): string {
   return `(() => new Promise((resolve, reject) => {
+    ${pluginMainWorldNetworkLockdownScript}
     let done = false;
     const sdk = globalThis.__openPetsSdk;
     if (!sdk) {

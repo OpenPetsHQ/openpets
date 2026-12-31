@@ -24,7 +24,7 @@ export type PluginPermission =
 export type PluginIconName = "plugin" | "bell" | "timer" | "github" | "heart" | "sparkles" | "coffee" | "focus" | "droplet";
 
 export type PluginConfigFieldType =
-  | "text" | "textarea" | "number" | "boolean" | "select" | "time" | "date" | "multiSelect" | "list" | "secret" | "sound";
+  | "text" | "textarea" | "number" | "boolean" | "select" | "time" | "date" | "multiSelect" | "list" | "sound";
 
 export type PluginConfigOption = {
   label: string;

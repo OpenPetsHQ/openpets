@@ -62,18 +62,87 @@ import { sanitizeSvgText } from "../shared/html-document.js";
 export { sanitizeSvgText };
 
 const panelCsp = "default-src 'none'; script-src 'unsafe-inline' file:; style-src 'unsafe-inline' file:; img-src file: data:; media-src file: data:; font-src file: data:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-src 'none'; object-src 'none'";
+const panelWebRtcLockdownScript =
+  'for (const k of ["RTCPeerConnection", "webkitRTCPeerConnection"]) { if (Object.getOwnPropertyDescriptor(globalThis, k)?.configurable !== false) { Object.defineProperty(globalThis, k, { value: undefined, writable: false, configurable: false }); } }';
 
 /**
- * Inject the panel sandbox CSP into plugin panel HTML at install time so the
- * loaded file: document is locked down even before the session-level request
- * filter applies.
+ * Inject the panel sandbox CSP, DNS-prefetch disable latch, and main-world
+ * WebRTC lockdown into plugin panel HTML at install time so the loaded file:
+ * document is locked down even before the session-level request filter applies.
  */
 export function injectPanelCsp(html: string): string {
-  const meta = `<meta http-equiv="Content-Security-Policy" content="${panelCsp}">`;
-  const withoutExisting = html.replace(/<meta[^>]+http-equiv\s*=\s*["']?Content-Security-Policy["']?[^>]*>/gi, "");
-  if (/<head[^>]*>/i.test(withoutExisting)) return withoutExisting.replace(/<head[^>]*>/i, (match) => `${match}${meta}`);
-  if (/<html[^>]*>/i.test(withoutExisting)) return withoutExisting.replace(/<html[^>]*>/i, (match) => `${match}<head>${meta}</head>`);
-  return `${meta}${withoutExisting}`;
+  const headInjection = [
+    `<meta http-equiv="Content-Security-Policy" content="${panelCsp}">`,
+    `<meta http-equiv="x-dns-prefetch-control" content="off">`,
+    `<script>${panelWebRtcLockdownScript}</script>`,
+  ].join("");
+  const withoutExisting = html
+    .replace(/<meta[^>]+http-equiv\s*=\s*["']?Content-Security-Policy["']?[^>]*>/gi, "")
+    .replace(/<meta[^>]+http-equiv\s*=\s*["']?x-dns-prefetch-control["']?[^>]*>/gi, "");
+
+  const headTag = findFirstOpeningTagOutsideComments(withoutExisting, "head");
+  if (headTag) {
+    return `${withoutExisting.slice(0, headTag.end)}${headInjection}${withoutExisting.slice(headTag.end)}`;
+  }
+
+  const htmlTag = findFirstOpeningTagOutsideComments(withoutExisting, "html");
+  if (htmlTag) {
+    return `${withoutExisting.slice(0, htmlTag.end)}<head>${headInjection}</head>${withoutExisting.slice(htmlTag.end)}`;
+  }
+
+  const doctypeMatch = /^\s*<!doctype\b[^>]*>/i.exec(withoutExisting);
+  if (doctypeMatch) {
+    const insertAt = doctypeMatch[0].length;
+    return `${withoutExisting.slice(0, insertAt)}${headInjection}${withoutExisting.slice(insertAt)}`;
+  }
+
+  return `${headInjection}${withoutExisting}`;
+}
+
+function findFirstOpeningTagOutsideComments(
+  html: string,
+  tagName: "head" | "html",
+): { readonly start: number; readonly end: number } | null {
+  let index = 0;
+  while (index < html.length) {
+    const nextLt = html.indexOf("<", index);
+    if (nextLt < 0) {
+      return null;
+    }
+    if (html.startsWith("<!--", nextLt)) {
+      const commentEnd = html.indexOf("-->", nextLt + 4);
+      if (commentEnd < 0) {
+        return null;
+      }
+      index = commentEnd + 3;
+      continue;
+    }
+    if (html.startsWith("<!", nextLt) || html.startsWith("<?", nextLt)) {
+      const declEnd = html.indexOf(">", nextLt + 2);
+      if (declEnd < 0) {
+        return null;
+      }
+      index = declEnd + 1;
+      continue;
+    }
+    const candidate = html.slice(nextLt);
+    const match = new RegExp(`^<${tagName}(?=[\\s>/])[^>]*>`, "i").exec(candidate);
+    if (match) {
+      return { start: nextLt, end: nextLt + match[0].length };
+    }
+    const scriptOrStyle = /^<(script|style)(?=[\s>/])[^>]*>/i.exec(candidate);
+    if (scriptOrStyle) {
+      const closePattern = new RegExp(`</${scriptOrStyle[1]}\\s*>`, "i");
+      const closeMatch = closePattern.exec(html.slice(nextLt + scriptOrStyle[0].length));
+      if (!closeMatch) {
+        return null;
+      }
+      index = nextLt + scriptOrStyle[0].length + closeMatch.index + closeMatch[0].length;
+      continue;
+    }
+    index = nextLt + 1;
+  }
+  return null;
 }
 
 /** Validate and transform a declared file's bytes before publishing. */

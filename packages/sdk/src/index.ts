@@ -1711,9 +1711,7 @@ export type OpenPetsConfigFieldType =
   | "date"
   | "list"
   | "multiSelect"
-  | "sound"
-  /** Masked input, encrypted at rest, never logged or echoed (v3). */
-  | "secret";
+  | "sound";
 
 declare global {
   /**

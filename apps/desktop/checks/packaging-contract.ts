@@ -22,6 +22,64 @@ export function getTargetSharpPackageName(target: PackagingTarget): string {
   return `sharp-${target.platform}-${target.arch}`;
 }
 
+export function assertWindowsAppUpdateConfig(resourceDir: string): void {
+  const updateConfigPath = join(resourceDir, "app-update.yml");
+  assertNonEmptyFile(updateConfigPath, "packaged Windows app-update.yml is missing");
+  const content = readFileSync(updateConfigPath, "utf8");
+  const publishers = parseAppUpdatePublisherNames(content);
+  assert.ok(
+    publishers.length > 0,
+    "packaged Windows resources/app-update.yml must configure at least one non-empty publisherName for Authenticode update verification.",
+  );
+}
+
+function parseAppUpdatePublisherNames(yamlText: string): string[] {
+  const lines = yamlText.split(/\r?\n/u);
+  const publishers: string[] = [];
+
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index] ?? "";
+    const inlineMatch = /^publisherName:\s*(.+?)\s*$/u.exec(line);
+    if (inlineMatch) {
+      const value = unquoteYamlScalar(inlineMatch[1] ?? "");
+      if (value && value !== "null" && value !== "~" && value !== "[]") {
+        publishers.push(value);
+      }
+      continue;
+    }
+
+    if (/^publisherName:\s*$/u.test(line)) {
+      for (let itemIndex = index + 1; itemIndex < lines.length; itemIndex += 1) {
+        const itemLine = lines[itemIndex] ?? "";
+        if (itemLine.trim() === "" || /^\s*#/u.test(itemLine)) {
+          continue;
+        }
+        const listMatch = /^\s+-\s+(.+?)\s*$/u.exec(itemLine);
+        if (!listMatch) {
+          break;
+        }
+        const value = unquoteYamlScalar(listMatch[1] ?? "");
+        if (value && value !== "null" && value !== "~") {
+          publishers.push(value);
+        }
+      }
+    }
+  }
+
+  return publishers;
+}
+
+function unquoteYamlScalar(raw: string): string {
+  const trimmed = raw.trim();
+  if (
+    (trimmed.startsWith('"') && trimmed.endsWith('"'))
+    || (trimmed.startsWith("'") && trimmed.endsWith("'"))
+  ) {
+    return trimmed.slice(1, -1).trim();
+  }
+  return trimmed;
+}
+
 export function assertTargetSharpNative(appContents: string, target: PackagingTarget): void {
   const packageName = getTargetSharpPackageName(target);
   const nativePath = join(appContents, "node_modules", "@img", packageName, "lib", `${packageName}.node`);

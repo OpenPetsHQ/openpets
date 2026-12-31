@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { listPackage } from "@electron/asar";
 
 import { allowedReactions } from "../src/ipc/local-ipc-protocol.js";
-import { assertBundledOfficialPlugins, assertOpenCodePluginExport, assertTargetSharpNative, assertUnpackedIntegrationRuntimes, getRequiredUnpackedRuntimePackageNames, type PackagingTarget, type PackagingPlatform } from "./packaging-contract.js";
+import { assertBundledOfficialPlugins, assertOpenCodePluginExport, assertTargetSharpNative, assertUnpackedIntegrationRuntimes, assertWindowsAppUpdateConfig, getRequiredUnpackedRuntimePackageNames, type PackagingTarget, type PackagingPlatform } from "./packaging-contract.js";
 import { assertNoEscapingPackageOutputSymlinks, assertNoForbiddenPackageOutput } from "./packaging-output-contract.js";
 import { pickReactionMessage, reactionMessagePools } from "../src/pets/reaction-messages.js";
 
@@ -52,6 +52,16 @@ assert.match(builderConfig, /dist\/\*\*/);
 assert.match(builderConfig, /assets\/\*\*/);
 assert.match(builderConfig, /extraResources:[\s\S]*from:\s*\.\.\/\.\.\/plugins\/official[\s\S]*to:\s*plugins\/official/, "desktop packages must include bundled official plugins as extra resources.");
 assert.match(builderConfig, /icon:\s*assets\/app-icon\.icns/);
+assert.doesNotMatch(
+  builderConfig,
+  /verifyUpdateCodeSignature:\s*false/,
+  "desktop Windows packaging must not disable Authenticode update signature verification.",
+);
+assert.match(
+  builderConfig,
+  /win:[\s\S]*?signtoolOptions:[\s\S]*?publisherName:[\s\S]*?CN=SignPath Foundation, O=SignPath Foundation, L=Lewes, S=Delaware, C=US/,
+  "desktop Windows packaging must pin the SignPath Foundation Authenticode publisherName for auto-update verification.",
+);
 
 const expectedPreloadNames = [
   "control-center-preload.cjs",
@@ -128,6 +138,9 @@ function checkPackageOutput(outputDir: string, target: PackagingTarget): void {
   assert.ok(appResourceDir, "packaged app resources directory was not found.");
   assert.ok(existsSync(join(appResourceDir, "app.asar")), "packaged app.asar is missing.");
   assert.ok(existsSync(join(appResourceDir, "app-update.yml")), "packaged app-update.yml is missing.");
+  if (target.platform === "win32") {
+    assertWindowsAppUpdateConfig(appResourceDir);
+  }
   const packagedEntries = listPackagedEntries(join(appResourceDir, "app.asar"));
   assert.ok(packagedEntries.includes("/dist/app/bootstrap.js"), "packaged app.asar is missing the Electron bootstrap entry.");
   assert.ok(packagedEntries.includes("/dist/platform/startup-backend-policy.js"), "packaged app.asar is missing the early backend policy module.");

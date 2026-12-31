@@ -161,6 +161,17 @@ export class TeamStateStore {
   }
 }
 
+export interface TeamCredentialCrypto {
+  isEncryptionAvailable(): boolean;
+  encryptString(value: string): Buffer;
+  decryptString(value: Buffer): string;
+}
+
+export type ElectronTeamCredentialStoreOptions = {
+  readonly crypto?: TeamCredentialCrypto;
+  readonly onWarn?: (message: string, fields: Record<string, unknown>) => void;
+};
+
 export interface SecureCredentialStore {
   load(): string | null;
   save(value: string): void;
@@ -168,21 +179,38 @@ export interface SecureCredentialStore {
 }
 export class ElectronTeamCredentialStore implements SecureCredentialStore {
   readonly path: string;
-  constructor(userDataPath: string) {
+  readonly #crypto: TeamCredentialCrypto | null;
+  readonly #onWarn: (message: string, fields: Record<string, unknown>) => void;
+
+  constructor(userDataPath: string, options: ElectronTeamCredentialStoreOptions = {}) {
     this.path = join(userDataPath, teamCredentialFileName);
+    this.#crypto = options.crypto ?? null;
+    this.#onWarn = options.onWarn ?? logTeamCredentialWarning;
   }
 
   load(): string | null {
-    if (!existsSync(this.path)) return null;
-    const safeStorage = getSafeStorage();
-    if (!safeStorage.isEncryptionAvailable()) {
-      throw new Error("Secure Teams credential storage is unavailable.");
+    if (!existsSync(this.path)) {
+      return null;
     }
-    return safeStorage.decryptString(readFileSync(this.path));
+    try {
+      const safeStorage = this.#getCrypto();
+      if (!safeStorage.isEncryptionAvailable()) {
+        this.#onWarn("team credential decryption unavailable", {
+          reason: "encryption_unavailable",
+        });
+        return null;
+      }
+      return safeStorage.decryptString(readFileSync(this.path));
+    } catch (error) {
+      this.#onWarn("team credential decryption failed; treating credential as unavailable", {
+        reason: error instanceof Error ? error.message : String(error),
+      });
+      return null;
+    }
   }
 
   save(value: string): void {
-    const safeStorage = getSafeStorage();
+    const safeStorage = this.#getCrypto();
     if (!safeStorage.isEncryptionAvailable()) {
       throw new Error("Secure Teams credential storage is unavailable.");
     }
@@ -192,11 +220,23 @@ export class ElectronTeamCredentialStore implements SecureCredentialStore {
   clear(): void {
     rmSync(this.path, { force: true });
   }
+
+  #getCrypto(): TeamCredentialCrypto {
+    return this.#crypto ?? getSafeStorage();
+  }
 }
 
-function getSafeStorage(): typeof import("electron").safeStorage {
+function getSafeStorage(): TeamCredentialCrypto {
   const electron = createRequire(import.meta.url)("electron") as typeof import("electron");
   return electron.safeStorage;
+}
+
+function logTeamCredentialWarning(message: string, fields: Record<string, unknown>): void {
+  void import("../shared/logger.js")
+    .then(({ warn }) => {
+      warn("teams", message, fields);
+    })
+    .catch(() => undefined);
 }
 function readState(path: string): TeamEnrollmentState | null {
   if (!existsSync(path)) return null;
