@@ -59,9 +59,10 @@ assert.deepEqual(
 // Already seen: nothing pending, including after skipping straight past releases.
 assert.equal(pendingVersions({ entries: whatsNewEntries, currentVersion: "4.1.0", lastSeenVersion: "4.1.0", preview: false }), null);
 assert.equal(pendingVersions({ entries: whatsNewEntries, currentVersion: "4.2.0", lastSeenVersion: "4.1.5", preview: false }), null);
+assert.deepEqual(pendingVersions({ entries: whatsNewEntries, currentVersion: "5.0.0", lastSeenVersion: "4.1.0", preview: false }), ["5.0.0"]);
 
 // Preview shows every entry regardless of the running or seen version.
-assert.deepEqual(pendingVersions({ entries: whatsNewEntries, currentVersion: "4.0.1", lastSeenVersion: "9.0.0", preview: true }), ["4.1.0"]);
+assert.deepEqual(pendingVersions({ entries: whatsNewEntries, currentVersion: "4.0.1", lastSeenVersion: "9.0.0", preview: true }), ["5.0.0", "4.1.0"]);
 assert.equal(isWhatsNewPreviewEnabled({ OPENPETS_WHATS_NEW_PREVIEW: "1" }), true);
 assert.equal(isWhatsNewPreviewEnabled({ OPENPETS_WHATS_NEW_PREVIEW: "true" }), false);
 assert.equal(isWhatsNewPreviewEnabled({}), false);

@@ -56,6 +56,46 @@ export const whatsNewPreviewEnvVar = "OPENPETS_WHATS_NEW_PREVIEW";
 
 export const whatsNewEntries: readonly WhatsNewEntry[] = [
   {
+    version: "5.0.0",
+    headlineKey: "whatsNew.v5_0_0.headline",
+    summaryKey: "whatsNew.v5_0_0.summary",
+    items: [
+      {
+        titleKey: "whatsNew.v5_0_0.motion.title",
+        bodyKey: "whatsNew.v5_0_0.motion.body",
+      },
+      {
+        titleKey: "whatsNew.v5_0_0.updates.title",
+        bodyKey: "whatsNew.v5_0_0.updates.body",
+      },
+      {
+        titleKey: "whatsNew.v5_0_0.community.title",
+        bodyKey: "whatsNew.v5_0_0.community.body",
+      },
+    ],
+    chipKeys: [
+      "whatsNew.v5_0_0.chip.motion",
+      "whatsNew.v5_0_0.chip.autoUpdates",
+      "whatsNew.v5_0_0.chip.community",
+      "whatsNew.v5_0_0.chip.aiSetup",
+    ],
+    showcase: "built-in-pet",
+    links: [
+      {
+        id: "explore-openpets",
+        labelKey: "whatsNew.v5_0_0.cta.explore",
+        url: "https://openpets.dev/",
+        emphasis: "primary",
+      },
+      {
+        id: "release-notes",
+        labelKey: "whatsNew.releaseNotes",
+        url: "https://github.com/OpenPetsHQ/openpets/releases/tag/v5.0.0",
+        emphasis: "secondary",
+      },
+    ],
+  },
+  {
     version: "4.1.0",
     headlineKey: "whatsNew.v4_1_0.headline",
     summaryKey: "whatsNew.v4_1_0.summary",
