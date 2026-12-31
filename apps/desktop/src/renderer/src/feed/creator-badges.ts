@@ -11,6 +11,8 @@ import downloads100Art from "../../../../assets/badges/downloads-100.webp";
 import downloads25Art from "../../../../assets/badges/downloads-25.webp";
 import downloads500Art from "../../../../assets/badges/downloads-500.webp";
 import earlyMemberArt from "../../../../assets/badges/early-member.webp";
+import featured1Art from "../../../../assets/badges/featured-1.webp";
+import featured3Art from "../../../../assets/badges/featured-3.webp";
 import firstCommentArt from "../../../../assets/badges/first-comment.webp";
 import firstMomentArt from "../../../../assets/badges/first-moment.webp";
 import firstShareArt from "../../../../assets/badges/first-share.webp";
@@ -118,6 +120,8 @@ const BADGE_LOOKS: Readonly<Record<string, BadgeLook>> = {
   hearts_given_10: { artUrl: heartsGiven10Art, labelKey: "cc.feed.badge.heartsGiven10" },
   hearts_given_50: { artUrl: heartsGiven50Art, labelKey: "cc.feed.badge.heartsGiven50" },
   post_hearts_10: { artUrl: postHearts10Art, labelKey: "cc.feed.badge.postHearts10" },
+  featured_1: { artUrl: featured1Art, labelKey: "cc.feed.badge.featured1" },
+  featured_3: { artUrl: featured3Art, labelKey: "cc.feed.badge.featured3" },
   styles_3: { artUrl: styles3Art, labelKey: "cc.feed.badge.styles3" },
   collector_10: { artUrl: collector10Art, labelKey: "cc.feed.badge.collector10" },
   collector_25: { artUrl: collector25Art, labelKey: "cc.feed.badge.collector25" },

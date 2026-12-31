@@ -59,6 +59,7 @@ export const BADGE_FAMILIES: readonly BadgeFamily[] = [
   family("remixed", "share-profile", { remixed: 1, remixed_10: 10 }),
   family("wins", "challenges", { challenge_winner: 1, wins_3: 3 }),
   family("plugins", "make-plugin", { plugins_1: 1, plugins_3: 3 }),
+  family("featured", "create-pet", { featured_1: 1, featured_3: 3 }),
   family("downloads", "share-profile", { downloads_25: 25, downloads_100: 100, downloads_500: 500 }),
   family("hearts_given", "open-feed", { hearts_given_10: 10, hearts_given_50: 50 }),
   family("loved_posts", "post", { post_hearts_10: 10 }),

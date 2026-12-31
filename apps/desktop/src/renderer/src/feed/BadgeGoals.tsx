@@ -33,6 +33,7 @@ const HOW_KEYS: Readonly<Record<string, string>> = {
   downloads: "cc.feed.badges.how.downloads",
   hearts_given: "cc.feed.badges.how.heartsGiven",
   loved_posts: "cc.feed.badges.how.lovedPosts",
+  featured: "cc.feed.badges.how.featured",
   styles: "cc.feed.badges.how.styles",
   collection: "cc.feed.badges.how.collection",
   together: "cc.feed.badges.how.together",
