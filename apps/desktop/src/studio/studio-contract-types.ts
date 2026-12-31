@@ -39,6 +39,14 @@ export interface StudioAccountSummary {
   readonly username: string;
   readonly displayName: string;
   readonly avatarUrl: string | null;
+  /** On the OpenPets team. Only decides what the app offers; Studio checks every request itself. */
+  readonly admin: boolean;
+}
+
+/** A pet the team can feature: an official one by its catalog id, a shared one by its Studio project. */
+export interface FeaturedPetTarget {
+  readonly source: "gallery" | "community";
+  readonly id: string;
 }
 
 export interface StudioSessionSnapshot {

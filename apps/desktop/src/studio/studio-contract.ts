@@ -13,6 +13,7 @@ import {
   STUDIO_ROUND_ID_PATTERN,
   STUDIO_SAFE_ID_PATTERN,
   type FeedCommentsPreview,
+  type FeaturedPetTarget,
   type FeedCommunityPet,
   type StudioCommunityPetsPage,
   type FeedCommunityPetOutfit,
@@ -316,6 +317,7 @@ export function parseStudioAccountFromMe(raw: unknown, origin: string): StudioAc
     username,
     displayName,
     avatarUrl: profile?.avatarUrl ?? null,
+    admin: asBool(user.admin, false),
   };
 }
 
@@ -337,6 +339,7 @@ export function parseStudioSignInResult(raw: unknown, origin: string): StudioAut
       username: profile?.username ?? username,
       displayName,
       avatarUrl: profile?.avatarUrl ?? null,
+      admin: asBool(userObj.admin, false),
     },
     newAccount: asBool(root.newAccount, false),
   };
@@ -1301,4 +1304,25 @@ export function parseStudioMotionUnlocksSnapshot(raw: unknown): StudioMotionUnlo
     ...(Object.keys(claimedReasons).length > 0 ? { claimedReasons } : {}),
     ...(serverTime ? { serverTime } : {}),
   };
+}
+
+/** Ids of the official pets the team features. */
+export function parseFeaturedGalleryPets(raw: unknown): readonly string[] {
+  const { ids } = asRecord(raw, "featured pets");
+  if (!Array.isArray(ids)) {
+    throw new Error("Invalid studio featured pets.");
+  }
+  return ids.filter((id): id is string => typeof id === "string" && id.length > 0 && id.length <= 64);
+}
+
+const GALLERY_PET_ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+
+/** What the renderer asks to feature; null when it is not a pet Studio could know. */
+export function parseFeaturedPetTarget(raw: unknown): FeaturedPetTarget | null {
+  if (typeof raw !== "object" || raw === null || !("source" in raw) || !("id" in raw)) return null;
+  const { source, id } = raw;
+  if (typeof id !== "string") return null;
+  if (source === "gallery" && GALLERY_PET_ID_PATTERN.test(id)) return { source, id };
+  if (source === "community" && STUDIO_PROJECT_ID_PATTERN.test(id)) return { source, id };
+  return null;
 }

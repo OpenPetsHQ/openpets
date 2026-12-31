@@ -41,6 +41,7 @@ export interface PetDetailPet {
   readonly author?: string;
   readonly stats?: CatalogPetInsights | null;
   readonly favorited?: boolean;
+  readonly featured?: boolean;
   readonly userRating?: PersistedPetRating | null;
   readonly zip?: string;
   readonly installedZip?: string;

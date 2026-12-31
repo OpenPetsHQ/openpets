@@ -83,6 +83,7 @@ function parseStoredPayload(rawText: string): StoredStudioSession | null {
         username: user.username,
         displayName: user.displayName,
         avatarUrl,
+        admin: user.admin === true,
       },
     };
   } catch {
@@ -193,6 +194,7 @@ export class ElectronStudioSessionStore implements StudioSessionStore {
       && current.user.username === user.username
       && current.user.displayName === user.displayName
       && current.user.avatarUrl === user.avatarUrl
+      && current.user.admin === user.admin
     ) {
       return;
     }

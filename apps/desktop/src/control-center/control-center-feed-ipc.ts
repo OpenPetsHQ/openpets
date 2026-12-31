@@ -28,6 +28,7 @@ import {
   STUDIO_ROUND_ID_PATTERN,
   STUDIO_SAFE_ID_PATTERN,
   STUDIO_USERNAME_PATTERN,
+  parseFeaturedPetTarget,
   isLeaderboardId,
   type FeedMoment,
   type StudioAccountSummary,
@@ -883,6 +884,25 @@ export function installControlCenterFeedIpcHandlers({
   registerHandle("openpets:feed-list-community-pets", (_event, options: unknown) => {
     const fresh = typeof options === "object" && options !== null && "fresh" in options && options.fresh === true;
     return communityGallery.list({ fresh });
+  });
+
+  registerHandle("openpets:feed-list-featured-pets", async () => (
+    logFailure("featured-pets", await client.getFeaturedGalleryPets())
+  ));
+
+  registerHandle("openpets:feed-set-pet-featured", async (_event, rawTarget: unknown, rawFeatured: unknown) => {
+    const tokenResult = requireSignedInToken();
+    if (!tokenResult.ok) return tokenResult;
+    const target = parseFeaturedPetTarget(rawTarget);
+    if (!target || typeof rawFeatured !== "boolean") {
+      return { ok: false, kind: "validation", message: "Invalid featured pet." } as const;
+    }
+    const result = await client.setPetFeatured(tokenResult.data, target, rawFeatured);
+    if (result.ok) {
+      communityGallery.expire();
+      logger.debug("pet featured", { source: target.source, id: target.id, featured: rawFeatured });
+    }
+    return logFailure("set-pet-featured", result);
   });
 
   registerHandle("openpets:feed-install-community-pet", async (_event, rawProjectId: unknown) => {

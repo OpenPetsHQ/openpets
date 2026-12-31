@@ -59,6 +59,8 @@ import {
   type FeedPage,
   type PetChoiceRound,
   type PetChoiceSnapshot,
+  parseFeaturedGalleryPets,
+  type FeaturedPetTarget,
   type StudioAccountSummary,
   type StudioAuthProviders,
   type StudioAuthSignInResult,
@@ -233,6 +235,9 @@ export interface StudioClient {
   /** Puts a badge the app counted itself on the user's profile, or takes it off again. */
   setUsageBadgeShown(token: string, badgeId: string, shown: boolean): Promise<StudioResult<{ readonly shown: boolean }>>;
 
+  /** Ids of the official pets the team features; a shared pet says so itself. */
+  getFeaturedGalleryPets(): Promise<StudioResult<readonly string[]>>;
+  setPetFeatured(token: string, target: FeaturedPetTarget, featured: boolean): Promise<StudioResult<{ readonly ok: true }>>;
   setHeart(token: string, kind: StudioHeartTargetKind, id: string, on: boolean): Promise<StudioResult<StudioHeartResult>>;
   getComments(kind: StudioCommentTargetKind, id: string, token?: string | null): Promise<StudioResult<StudioCommentThread>>;
   addComment(
@@ -807,6 +812,24 @@ export function createStudioClient(options: {
         token,
         jsonBody: { on: shown },
         parse: () => ({ shown }),
+      });
+    },
+
+    getFeaturedGalleryPets() {
+      return executeRequest({
+        method: "GET",
+        path: "/api/gallery/featured",
+        parse: (raw) => parseFeaturedGalleryPets(raw),
+      });
+    },
+
+    setPetFeatured(token, { source, id }, featured) {
+      return executeRequest({
+        method: "PATCH",
+        path: `/api/admin/${source}/${encodeURIComponent(id)}`,
+        token,
+        jsonBody: { featured },
+        parse: () => ({ ok: true as const }),
       });
     },
 

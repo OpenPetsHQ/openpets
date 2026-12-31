@@ -87,6 +87,7 @@ export function PetDetailPage({
   onOpenAssistantProviders,
   onOpenCreator,
   onToggleFavorite,
+  onToggleFeatured,
   onRatePet,
   installProgress,
   studio,
@@ -118,6 +119,8 @@ export function PetDetailPage({
   readonly onOpenAssistantProviders?: () => void;
   readonly onOpenCreator?: (creator: PetCreatorLink) => void;
   readonly onToggleFavorite?: (favorited: boolean) => void;
+  /** Only the team gets this one. */
+  readonly onToggleFeatured?: (featured: boolean) => void;
   readonly onRatePet?: RatePet;
   readonly installProgress?: PetInstallProgress | null;
   readonly studio: PetStudioActions;
@@ -402,6 +405,7 @@ export function PetDetailPage({
           onCancelRenaming={cancelRenaming}
           onCommitRename={commitRename}
           onToggleFavorite={onToggleFavorite}
+          onToggleFeatured={onToggleFeatured}
           onToggleVisible={onToggleVisible}
           onRequestRemove={() => setConfirmingRemove(true)}
           onInstall={onInstall}

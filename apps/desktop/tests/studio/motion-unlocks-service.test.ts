@@ -26,7 +26,7 @@ function createFakeSession(initial: { readonly token: string | null; readonly us
     isEncryptionAvailable: () => true,
     getToken: () => token,
     getCachedUser: () => (userId
-      ? { id: userId, username: userId, displayName: userId, avatarUrl: null }
+      ? { id: userId, username: userId, displayName: userId, avatarUrl: null, admin: false }
       : null),
     save: () => {},
     updateUser: () => {},

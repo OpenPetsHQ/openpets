@@ -55,6 +55,7 @@ export function PetMakerPage({
   onInstall,
   onClaim,
   onToggleFavorite,
+  onToggleFeatured,
 }: {
   readonly name: string;
   /** Everything they made, best first. */
@@ -75,6 +76,8 @@ export function PetMakerPage({
   readonly onInstall: (petId: string) => void;
   readonly onClaim: (targetKey: string) => void;
   readonly onToggleFavorite: (petId: string, favorited: boolean) => void;
+  /** Only the team gets this one. */
+  readonly onToggleFeatured?: (petId: string, featured: boolean) => void;
 }): React.ReactElement {
   const { t } = useI18n();
   const reducedMotion = usePrefersReducedMotion();
@@ -131,6 +134,7 @@ export function PetMakerPage({
               onInstall={() => onInstall(pet.id)}
               onClaim={pet.format === "motion" ? onClaim : undefined}
               onToggleFavorite={() => onToggleFavorite(pet.id, !pet.favorited)}
+              onToggleFeatured={onToggleFeatured && (() => onToggleFeatured(pet.id, !pet.featured))}
             />
           ))}
         </div>

@@ -14,6 +14,8 @@ const maxPages = 40;
 export interface CommunityGallery {
   /** `fresh` skips the cache, for a pet that was shared after the last read. */
   list(options?: { readonly fresh?: boolean }): Promise<StudioResult<readonly FeedCommunityPet[]>>;
+  /** Reads from Studio again next time, after a change made here. The old list still helps out offline. */
+  expire(): void;
 }
 
 export function createCommunityGallery(options: {
@@ -62,6 +64,9 @@ export function createCommunityGallery(options: {
         inflight = null;
       });
       return await inflight;
+    },
+    expire() {
+      if (cached) cached = { ...cached, expiresAt: 0 };
     },
   };
 }

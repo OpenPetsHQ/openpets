@@ -291,7 +291,7 @@ async function main(): Promise<void> {
 
   // 7. Stale 401 / delayed getMe from an older token must never erase or overwrite a newer login
   const raceStore = new MemoryStudioSessionStore();
-  raceStore.save("tok_old", { id: "usr_old", username: "old", displayName: "Old", avatarUrl: null });
+  raceStore.save("tok_old", { id: "usr_old", username: "old", displayName: "Old", avatarUrl: null, admin: false });
   let releaseOldGetMe!: (response: Response) => void;
   const oldGetMeStarted = new Promise<void>((resolve) => {
     const raceClient = createStudioClient({
@@ -338,7 +338,7 @@ async function main(): Promise<void> {
 
   await oldGetMeStarted;
   // User signs in with a newer session while old getMe is still in flight
-  raceStore.save("tok_new", { id: "usr_new", username: "newuser", displayName: "New User", avatarUrl: null });
+  raceStore.save("tok_new", { id: "usr_new", username: "newuser", displayName: "New User", avatarUrl: null, admin: false });
   // Delayed 401 arrives for tok_old
   releaseOldGetMe(jsonResponse({ detail: "expired" }, 401));
   await new Promise((r) => setTimeout(r, 20));

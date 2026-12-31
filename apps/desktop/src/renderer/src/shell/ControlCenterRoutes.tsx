@@ -14,7 +14,7 @@ import type { RemotePairingResult } from "../integrations/connections-types.js";
 import { catalogV2SpriteLayout, installedPetSpritesheetUrl } from "../pet-preview-state.js";
 import type { PetStudioActions } from "../pets/pet-detail-types.js";
 import { petTone } from "../pets/pet-tone.js";
-import type { PetEntry } from "../pets/pets-catalog-selectors.js";
+import { featuredPetTarget, type PetEntry } from "../pets/pets-catalog-selectors.js";
 import type { useMotionUnlocks } from "../pets/useMotionUnlocks.js";
 import type { usePetsCatalogStore } from "../pets/usePetsCatalogStore.js";
 import { useAppSettings } from "../settings/AppSettingsContext.js";
@@ -151,6 +151,10 @@ export function ControlCenterRoutes(options: {
     router.navigateToRoute("get-pets");
   }
 
+  const onToggleFeatured = globalSession.session?.user?.admin
+    ? (petId: string, featured: boolean) => void pets.handleToggleFeatured(petId, featured)
+    : undefined;
+
   function renderPetsPage(): React.ReactNode {
     if (pets.selected) {
       const selected = pets.selected;
@@ -203,6 +207,9 @@ export function ControlCenterRoutes(options: {
             router.openMakerPage({ name: creator.name, returnTarget });
           }}
           onToggleFavorite={(favorited) => void pets.handleToggleFavorite(selected.id, favorited)}
+          onToggleFeatured={onToggleFeatured && featuredPetTarget(selected)
+            ? (featured) => onToggleFeatured(selected.id, featured)
+            : undefined}
           onRatePet={(paws) => void pets.handleRatePet(selected.id, paws)}
           installProgress={pets.installProgress}
           studio={studioActionsFor(selected)}
@@ -260,12 +267,12 @@ export function ControlCenterRoutes(options: {
           onInstall={(petId) => void pets.handleInstallGalleryPet(petId)}
           onClaim={unlocks.handleClaimMotionUnlock}
           onToggleFavorite={(petId, favorited) => void pets.handleToggleFavorite(petId, favorited)}
+          onToggleFeatured={onToggleFeatured}
         />
       );
     }
 
     const catalogTotal = pets.catalog?.total ?? null;
-    const featuredTotal = pets.catalog?.featuredCount ?? null;
     return (
       <GetPetsPage
         motionPets={pets.galleryPets.motion}
@@ -282,7 +289,8 @@ export function ControlCenterRoutes(options: {
           motionFavorites: pets.galleryPets.motionFavoritesCount,
           classicFavorites: pets.galleryPets.classicFavoritesCount,
           community: pets.communityFailed ? null : pets.galleryPets.communityCount,
-          featured: featuredTotal === null ? null : featuredTotal + pets.galleryPets.communityFeaturedCount,
+          featured: pets.galleryPets.featuredCount,
+          motionFeatured: pets.galleryPets.motionFeaturedCount,
           originals: pets.catalog?.originalsCount ?? null,
         }}
         formatTab={pets.formatTab}
@@ -306,6 +314,7 @@ export function ControlCenterRoutes(options: {
         onClaim={unlocks.handleClaimMotionUnlock}
         claimingTargetKey={unlocks.claimingTargetKey}
         onToggleFavorite={(petId, favorited) => void pets.handleToggleFavorite(petId, favorited)}
+        onToggleFeatured={onToggleFeatured}
         onOpenMyPets={() => router.navigateToRoute("pets")}
         onOpenStudio={() => router.openStudioDeepLink({ create: true })}
         onImportFile={() => void pets.act(t("pets.busy.importing"), () => api.installLocalPet())}

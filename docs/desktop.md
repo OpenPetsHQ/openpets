@@ -30,7 +30,8 @@ OpenPets:
   - **Plugin JS hosts** and **plugin panels** via `plugin-sdk-preload.cjs`.
 
 There is **no default main window**. The app is tray-first: tray actions open
-the singleton Control Center routed to a specific page. A single-instance lock
+the singleton Control Center routed to a specific page. Reloading the window (Cmd/Ctrl+R)
+keeps the page, open pet or Studio project, and tab (`hooks/useReloadState.ts`). A single-instance lock
 (`app.requestSingleInstanceLock()`) focuses the existing instance instead of
 launching a second one.
 
@@ -1160,7 +1161,11 @@ hearts and views: zeros for a published pet nobody has opened yet, dashes when a
 could not be loaded. **Get pets** (`pets/GetPetsPage.tsx`)
 is the pet gallery: the catalog together with pets shared in the Studio Community,
 the ones people are into right now first (**Hot**), with search, sorting, All/Favorites/Community/Featured/Originals
-filters, **Load more** and pet-file import; a Motion tab appears only once the
+filters, **Load more** and pet-file import. **Featured** pets are picked by the team: people
+whose Studio account is on the team get a star on every card and pet page, and one click
+saves it for everyone (official pets in Studio's own list, shared pets on the pet itself).
+They carry a gold ribbon here, on their page, in the feed and on profiles, and the filter
+appears once there is one. The catalog's own `featured` flag plays no part; a Motion tab appears only once the
 catalog publishes Motion pets (see [Catalog](/catalog)). A pet's page credits its
 creator with avatar and name, leading to their profile. Codex pet
 import is not offered. The primary pet is

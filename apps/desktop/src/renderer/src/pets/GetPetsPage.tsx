@@ -75,6 +75,8 @@ export type GetPetsCardPet = {
   readonly author?: string;
   readonly stats?: CatalogPetInsights | null;
   readonly favorited?: boolean;
+  /** Picked by the team. */
+  readonly featured?: boolean;
   readonly userRating?: PersistedPetRating | null;
   readonly createdAt?: string;
   readonly catalogRank?: number;
@@ -93,7 +95,8 @@ export type GetPetsCounts = {
   readonly classicFavorites: number;
   /** Pets shared by Studio creators; null until Studio answers. */
   readonly community: number | null;
-  readonly featured: number | null;
+  readonly featured: number;
+  readonly motionFeatured: number;
   readonly originals: number | null;
 };
 
@@ -131,6 +134,7 @@ export function GetPetsPage({
   onClaim,
   claimingTargetKey,
   onToggleFavorite,
+  onToggleFeatured,
   onOpenMyPets,
   onOpenStudio,
   onImportFile,
@@ -169,6 +173,8 @@ export function GetPetsPage({
   readonly onClaim?: (targetKey: string) => void;
   readonly claimingTargetKey?: string | null;
   readonly onToggleFavorite: (petId: string, favorited: boolean) => void;
+  /** Only the team gets this one. */
+  readonly onToggleFeatured?: (petId: string, featured: boolean) => void;
   readonly onOpenMyPets: () => void;
   readonly onOpenStudio: () => void;
   readonly onImportFile: () => void;
@@ -207,6 +213,13 @@ export function GetPetsPage({
     },
   ];
 
+  const featuredCounts = { motion: counts.motionFeatured, classic: counts.featured, all: counts.featured + counts.motionFeatured };
+  const featuredCount = featuredCounts[formatTab];
+  // Nothing to filter by until the team has picked some.
+  const featuredFilters = featuredCount > 0 || filter === "featured"
+    ? [{ id: "featured" as const, label: t("pets.filter.featured"), count: featuredCount, icon: <IconStar /> }]
+    : [];
+
   const filters: ReadonlyArray<{
     readonly id: GetPetsFilter;
     readonly label: string;
@@ -221,6 +234,7 @@ export function GetPetsPage({
           count: counts.motionFavorites,
           icon: filter === "favorites" ? <IconHeartFilled /> : <IconHeart />,
         },
+        ...featuredFilters,
       ]
     : [
         {
@@ -240,7 +254,7 @@ export function GetPetsPage({
           count: counts.community,
           icon: <IconUsers />,
         },
-        { id: "featured", label: t("pets.filter.featured"), count: counts.featured, icon: <IconStar /> },
+        ...featuredFilters,
         { id: "originals", label: t("pets.filter.originals"), count: counts.originals, icon: <IconSparkles /> },
       ];
 
@@ -276,7 +290,7 @@ export function GetPetsPage({
   // other orders and larger Motion libraries sort all formats together.
   const unifiedAllPets = useMemo<readonly GetPetsCardPet[]>(() => {
     if (!showAllTab) return [];
-    const includeMotion = activeFilter === "all" || activeFilter === "favorites";
+    const includeMotion = activeFilter === "all" || activeFilter === "favorites" || activeFilter === "featured";
     const eligibleMotion = includeMotion ? motionPets : [];
     if (sort === "hot" && counts.motion <= MOTION_PIN_THRESHOLD) {
       return [...eligibleMotion, ...classicPets];
@@ -459,6 +473,7 @@ export function GetPetsPage({
                 onInstall={() => onInstall(pet.id)}
                 onClaim={pet.format === "motion" ? onClaim : undefined}
                 onToggleFavorite={() => onToggleFavorite(pet.id, !pet.favorited)}
+                onToggleFeatured={onToggleFeatured && (() => onToggleFeatured(pet.id, !pet.featured))}
               />
             ))}
           </div>

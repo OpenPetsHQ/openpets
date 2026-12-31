@@ -23,7 +23,7 @@ function createFakeSession(initialToken: string | null, initialUserId: string | 
   const store: StudioSessionStore = {
     isEncryptionAvailable: () => true,
     getToken: () => token,
-    getCachedUser: () => (userId ? { id: userId, username: userId, displayName: userId, avatarUrl: null } : null),
+    getCachedUser: () => (userId ? { id: userId, username: userId, displayName: userId, avatarUrl: null, admin: false } : null),
     save: (nextToken, nextUser) => {
       token = nextToken;
       userId = nextUser.id;
@@ -286,7 +286,7 @@ async function main(): Promise<void> {
 
   // Account switch clears pending checkout so stale callback does not fire into new account.
   await invoke("openpets:studio-billing-checkout", "price_1");
-  session.save("tok-b", { id: "user-b", username: "user-b", displayName: "User B", avatarUrl: null });
+  session.save("tok-b", { id: "user-b", username: "user-b", displayName: "User B", avatarUrl: null, admin: false });
   const beforeSwitchCount = creditsChangedCount;
   await controller.completeDesktopBillingLink({ ok: true, link: { status: "cancelled" } });
   assert.equal(billingEvents.at(-1)?.status, "cancelled");
@@ -419,7 +419,7 @@ async function main(): Promise<void> {
     link: { status: "success", sessionId: "cs_test_race_123456" },
   });
   await confirmStartedPromise;
-  session.save("tok-c", { id: "user-c", username: "user-c", displayName: "User C", avatarUrl: null });
+  session.save("tok-c", { id: "user-c", username: "user-c", displayName: "User C", avatarUrl: null, admin: false });
   confirmGate.release?.();
   await inFlightConfirm;
   confirmGate.onStarted = null;
@@ -453,7 +453,7 @@ async function main(): Promise<void> {
   assert.equal(await invoke("openpets:studio-billing-result-consume"), null);
 
   await controller.completeDesktopBillingLink({ ok: true, link: { status: "cancelled" } });
-  session.save("tok-d", { id: "user-d", username: "user-d", displayName: "User D", avatarUrl: null });
+  session.save("tok-d", { id: "user-d", username: "user-d", displayName: "User D", avatarUrl: null, admin: false });
   assert.equal(await invoke("openpets:studio-billing-result-consume"), null);
   deliverBillingLive = true;
 

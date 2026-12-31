@@ -299,6 +299,43 @@ body.theme-dark [data-pet-tone="rose"] {
   );
 }
 
+/* A gold ribbon with a cut end, for the pets the team picked. */
+.cc-featured-badge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 0 13px 0 7px;
+  background: #ffc533;
+  color: #4a2b00;
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 19px;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  vertical-align: 1px;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 6px) 50%, 100% 100%, 0 100%);
+}
+
+.cc-featured-badge svg {
+  width: 11px;
+  height: 11px;
+}
+
+.cc-card-art > .cc-featured-badge {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  z-index: 2;
+  /* Slim, so it stays below the pet's feet. */
+  line-height: 17px;
+}
+
+.cc-gallery-card.is-featured,
+.cc-gallery-card.is-featured:hover {
+  border-color: #eab020;
+}
+
 .cc-card-title {
   display: flex;
   align-items: center;
@@ -2327,6 +2364,26 @@ button.cc-creator:hover {
 .cc-card-corner-heart.is-hearted:hover {
   border-color: transparent;
   background: var(--cc-surface);
+}
+
+.cc-card-corner-star {
+  position: absolute;
+  top: 16px;
+  right: 48px;
+  z-index: 2;
+  border-color: transparent;
+  background: var(--cc-surface);
+}
+
+.cc-card-corner-star:hover,
+.cc-card-corner-star.is-featured,
+.cc-card-corner-star.is-featured:hover {
+  border-color: transparent;
+  background: var(--cc-surface);
+}
+
+.cc-heart-btn.is-featured > svg {
+  color: #e0a100;
 }
 
 .cc-heart-btn.cc-heart-header-btn {

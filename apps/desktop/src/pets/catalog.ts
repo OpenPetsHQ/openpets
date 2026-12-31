@@ -36,7 +36,6 @@ export interface CatalogUiState {
   readonly pageCount?: number;
   readonly supportsCategories?: boolean;
   readonly originalsCount?: number;
-  readonly featuredCount?: number;
 }
 
 export interface CatalogSearchUiState {
@@ -127,7 +126,6 @@ export async function getCatalogUiState(): Promise<CatalogUiState> {
       pageCount: surfaceablePageCount(remoteV3.index),
       supportsCategories: true,
       originalsCount: remoteV3.index.filters.originalsCount,
-      featuredCount: remoteV3.index.filters.featuredCount,
     };
   }
 
@@ -162,7 +160,6 @@ export async function getCatalogPageUiState(page: number): Promise<CatalogUiStat
     pageCount: surfaceablePageCount(remoteV3.index),
     supportsCategories: true,
     originalsCount: remoteV3.index.filters.originalsCount,
-    featuredCount: remoteV3.index.filters.featuredCount,
   };
 }
 

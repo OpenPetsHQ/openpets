@@ -27,6 +27,7 @@ import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n.js";
 import { getCatalogPetSpriteLayout } from "../pet-preview-state.js";
 import { formatCompactCount } from "../pets/pet-browser-helpers.js";
+import { FeaturedBadge } from "../pets/FeaturedBadge.js";
 import { RarityBadge } from "../pets/motion-rarity.js";
 import { resolveChallengeArt } from "./challenge-art.js";
 import { ChallengeBand, type ChallengeRole } from "./ChallengeBand.js";
@@ -125,7 +126,7 @@ function resolveReportTarget(item: PostContent): { readonly kind: StudioReportTa
   return null;
 }
 
-/** Studio's default description opens with the pet's name, which the post already shows in bold. */
+/** Leaves out a name the description opens with: the post already shows it in bold. */
 function descriptionAfterName(pet: { readonly name: string; readonly description: string }): string {
   const { name, description } = pet;
   return description.startsWith(name) ? description.slice(name.length).replace(/^[,:\s]+/, "") : description;
@@ -387,6 +388,7 @@ export function FeedItemCard({
             <PetLink pet={{ source: "community", id: item.pet.id }} onOpenPet={onOpenPet}>
               <strong>{item.pet.name}</strong>
             </PetLink>{" "}
+            {item.pet.featured && <><FeaturedBadge />{" "}</>}
             {descriptionAfterName(item.pet)}
           </p>
           <PetLink

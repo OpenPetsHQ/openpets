@@ -10,7 +10,7 @@ import type { PersistedPetRating } from "../../../pets/pet-rating-contract.js";
 import type { BubbleLook } from "../../../state/bubble-look-core.js";
 import type { CompanionRecord, CompanionSnapshot } from "../../../state/companion-state.js";
 import type { MotionUnlocksUiSnapshot } from "../../../studio/motion-unlocks-service.js";
-import type { FeedCommunityPet } from "../../../studio/studio-contract.js";
+import type { FeaturedPetTarget, FeedCommunityPet } from "../../../studio/studio-contract.js";
 import {
   createCatalogSearchController,
   initialCatalogSearchState,
@@ -37,6 +37,7 @@ import {
   buildMyPetsList,
   canRemovePet,
   collectRemotePagesToHydrate,
+  featuredPetTarget,
   withPetOutfit,
   type CatalogState,
   type PetEntry,
@@ -107,6 +108,7 @@ export function usePetsCatalogStore(options: {
   }
   const catalogSearch = catalogSearchState.pets;
   const [communityPets, setCommunityPets] = useState<readonly FeedCommunityPet[]>([]);
+  const [featuredGalleryIds, setFeaturedGalleryIds] = useState<ReadonlySet<string>>(() => new Set());
   const [communityFailed, setCommunityFailed] = useState(false);
   const communityPetIdsRef = useRef<ReadonlySet<string>>(new Set());
   const [catalogInsights, setCatalogInsights] = useState<CatalogInsightsSnapshot | null>(null);
@@ -243,6 +245,13 @@ export function usePetsCatalogStore(options: {
         })
         .catch(() => undefined);
     }
+    void api.listFeaturedGalleryPets()
+      .then((result) => {
+        if (owner.mounted && result.ok) setFeaturedGalleryIds(new Set(result.data));
+      })
+      .catch((err: unknown) => {
+        logPetsEvent("featured-pets-load-failed", { error: String((err as Error)?.message ?? err) });
+      });
     void loadCommunityPets().finally(() => {
       if (owner.mounted) setActivitySettled((current) => ({ ...current, community: true }));
     });
@@ -395,12 +404,13 @@ export function usePetsCatalogStore(options: {
     catalog,
     catalogPages,
     communityPets,
+    featuredGalleryIds,
     catalogInsights,
     favoriteSet,
     petRatings,
     localHeartDeltas,
     motionUnlocks,
-  }), [state, catalog, catalogPages, communityPets, catalogInsights, favoriteSet, petRatings, localHeartDeltas, motionUnlocks]);
+  }), [state, catalog, catalogPages, communityPets, featuredGalleryIds, catalogInsights, favoriteSet, petRatings, localHeartDeltas, motionUnlocks]);
 
   const galleryPets = useMemo(() => buildGalleryPets({
     allPets,
@@ -641,6 +651,36 @@ export function usePetsCatalogStore(options: {
     const queued = favoriteQueueRef.current.then(run, run);
     favoriteQueueRef.current = queued;
     await queued;
+  }
+
+  function showFeatured(target: FeaturedPetTarget, featured: boolean): void {
+    if (target.source === "community") {
+      setCommunityPets((current) => current.map((pet) => (pet.id === target.id ? { ...pet, featured } : pet)));
+      return;
+    }
+    setFeaturedGalleryIds((current) => {
+      const next = new Set(current);
+      if (featured) {
+        next.add(target.id);
+      } else {
+        next.delete(target.id);
+      }
+      return next;
+    });
+  }
+
+  /** The team's own switch: shown at once, and taken back when Studio refuses. */
+  async function handleToggleFeatured(petId: string, featured: boolean): Promise<void> {
+    const entry = allPets.find((candidate) => candidate.id === petId);
+    const target = entry ? featuredPetTarget(entry) : null;
+    if (!target) return;
+    showFeatured(target, featured);
+    const result = await api.setPetFeatured(target, featured);
+    logPetsEvent("featured-updated", { ...target, featured, ok: result.ok });
+    if (!result.ok && petsRequestOwnerRef.current.mounted) {
+      showFeatured(target, !featured);
+      setError(result.message);
+    }
   }
 
   async function handleRatePet(
@@ -891,6 +931,7 @@ export function usePetsCatalogStore(options: {
     customScenes,
     handleBubbleLook,
     handleToggleFavorite,
+    handleToggleFeatured,
     handleRatePet,
     handleDesktopVisibility,
     retryCatalogSearch,

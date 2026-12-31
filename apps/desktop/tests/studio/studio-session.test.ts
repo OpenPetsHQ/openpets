@@ -40,6 +40,7 @@ try {
     username: "alvin",
     displayName: "Alvin",
     avatarUrl: "https://studio-api.openpets.dev/api/creators/alvin/avatar.webp",
+    admin: false,
   });
   assert.equal(notifications, 1);
 
@@ -54,8 +55,10 @@ try {
     username: "alvin",
     displayName: "Alvin Updated",
     avatarUrl: null,
+    admin: true,
   });
   assert.equal(store.getCachedUser()?.displayName, "Alvin Updated");
+  assert.equal(store.getCachedUser()?.admin, true);
   assert.equal(store.getToken(), "tok_secret_123");
 
   // PKCE flow: challenge matches verifier, wrong nonce rejected, single-use, expires
@@ -86,7 +89,7 @@ try {
       decryptString: () => "",
     },
   });
-  assert.throws(() => lockedStore.save("tok_1", { id: "u", username: "u", displayName: "u", avatarUrl: null }));
+  assert.throws(() => lockedStore.save("tok_1", { id: "u", username: "u", displayName: "u", avatarUrl: null, admin: false }));
 } finally {
   rmSync(tempDir, { recursive: true, force: true });
 }

@@ -85,6 +85,7 @@ import type {
   CompanionSnapshot,
 } from "../state/companion-state.js";
 import type {
+  FeaturedPetTarget,
   FeedCommunityPet,
   FeedMoment,
   FeedPage,
@@ -248,7 +249,6 @@ export type ControlCenterCatalogState = {
   readonly pageCount?: number;
   readonly supportsCategories?: boolean;
   readonly originalsCount?: number;
-  readonly featuredCount?: number;
 };
 
 export type ControlCenterCatalogSearchState = {
@@ -1486,6 +1486,14 @@ export interface ControlCenterInvokeMap {
     readonly args: readonly [options?: { readonly fresh?: boolean }];
     readonly result: StudioResult<readonly FeedCommunityPet[]>;
   };
+  "openpets:feed-list-featured-pets": {
+    readonly args: readonly [];
+    readonly result: StudioResult<readonly string[]>;
+  };
+  "openpets:feed-set-pet-featured": {
+    readonly args: readonly [target: FeaturedPetTarget, featured: boolean];
+    readonly result: StudioResult<{ readonly ok: true }>;
+  };
   "openpets:feed-install-community-pet": {
     readonly args: readonly [projectId: string];
     readonly result: StudioResult<{ readonly petId: string; readonly displayName: string }>;
@@ -2146,6 +2154,8 @@ export interface ControlCenterApi {
   readonly createFeedMoment: InvokeMethod<"openpets:feed-moment-create">;
   readonly deleteFeedMoment: InvokeMethod<"openpets:feed-moment-delete">;
   readonly listCommunityPets: InvokeMethod<"openpets:feed-list-community-pets">;
+  readonly listFeaturedGalleryPets: InvokeMethod<"openpets:feed-list-featured-pets">;
+  readonly setPetFeatured: InvokeMethod<"openpets:feed-set-pet-featured">;
   readonly installFeedCommunityPet: InvokeMethod<"openpets:feed-install-community-pet">;
   readonly copyFeedShareLink: InvokeMethod<"openpets:feed-copy-share-link">;
   readonly openStudioWebPath: InvokeMethod<"openpets:feed-open-studio-path">;

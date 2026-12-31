@@ -11,6 +11,8 @@ import {
   IconHeartFilled,
   IconPaw,
   IconPencil,
+  IconStar,
+  IconStarFilled,
   IconTrash,
   IconX,
 } from "@tabler/icons-react";
@@ -18,6 +20,7 @@ import {
 import type { PetInstallProgress } from "../../../pets/pet-installation.js";
 import type { CompanionRecord } from "../../../state/companion-state.js";
 import { Button } from "../components/ui/Button.js";
+import { FeaturedBadge } from "./FeaturedBadge.js";
 import { RarityBadge, type MotionUnlockActionHandlers } from "./motion-rarity.js";
 import {
   formatCompactCount,
@@ -50,6 +53,7 @@ export function PetDetailHeader({
   onCancelRenaming,
   onCommitRename,
   onToggleFavorite,
+  onToggleFeatured,
   onToggleVisible,
   onRequestRemove,
   onInstall,
@@ -77,6 +81,8 @@ export function PetDetailHeader({
   readonly onCancelRenaming: () => void;
   readonly onCommitRename: () => void;
   readonly onToggleFavorite?: (favorited: boolean) => void;
+  /** Only the team gets this one. */
+  readonly onToggleFeatured?: (featured: boolean) => void;
   readonly onToggleVisible: () => void;
   readonly onRequestRemove: () => void;
   readonly onInstall: () => void;
@@ -156,6 +162,7 @@ export function PetDetailHeader({
                 {t("pets.badge.primary")}
               </span>
             )}
+            {pet.featured && <FeaturedBadge />}
             {isMotion && <RarityBadge rarity={pet.rarity} edition={pet.edition} showEdition />}
             {pet.broken && <span className="cc-badge cc-badge-danger">{t("pets.badge.broken")}</span>}
           </div>
@@ -192,6 +199,18 @@ export function PetDetailHeader({
                 ? formatCompactCount(pet.stats.hearts)
                 : t(pet.favorited ? "cc.getPets.heart.favorited" : "cc.getPets.heart.label")}
             </span>
+          </button>
+        )}
+        {onToggleFeatured && (
+          <button
+            type="button"
+            className={`cc-heart-btn cc-heart-header-btn ${pet.featured ? "is-featured" : ""}`}
+            aria-pressed={Boolean(pet.featured)}
+            title={t(pet.featured ? "cc.featured.remove" : "cc.featured.add", { name })}
+            onClick={() => onToggleFeatured(!pet.featured)}
+          >
+            {pet.featured ? <IconStarFilled aria-hidden="true" /> : <IconStar aria-hidden="true" />}
+            <span>{t(pet.featured ? "pets.badge.featured" : "cc.featured.action")}</span>
           </button>
         )}
         {usable && companion && (

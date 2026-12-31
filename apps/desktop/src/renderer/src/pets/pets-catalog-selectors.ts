@@ -14,7 +14,7 @@ import type { CatalogInsightsSnapshot, CatalogPetInsights } from "../../../pets/
 import type { PersistedPetRating } from "../../../pets/pet-rating-contract.js";
 import type { CompanionRecord, CompanionSnapshot } from "../../../state/companion-state.js";
 import type { MotionUnlocksUiSnapshot } from "../../../studio/motion-unlocks-service.js";
-import type { FeedCommunityPet } from "../../../studio/studio-contract.js";
+import type { FeaturedPetTarget, FeedCommunityPet } from "../../../studio/studio-contract.js";
 import type { SearchPetEntry } from "../catalog-search-state.js";
 import { safePetImage } from "../components/PetSprite.js";
 import type { ComposerPetOption } from "../feed/composer-pet-option.js";
@@ -74,6 +74,8 @@ export function buildAllPetsList(options: {
   readonly catalog: CatalogState | null;
   readonly catalogPages: Record<number, readonly PetEntry[]>;
   readonly communityPets: readonly FeedCommunityPet[];
+  /** Official pets the team features. The catalog's own flag only decides what is listed. */
+  readonly featuredGalleryIds?: ReadonlySet<string>;
   readonly catalogInsights: CatalogInsightsSnapshot | null;
   readonly favoriteSet: ReadonlySet<string>;
   readonly petRatings?: Readonly<Record<string, PersistedPetRating>>;
@@ -85,6 +87,7 @@ export function buildAllPetsList(options: {
     catalog,
     catalogPages,
     communityPets,
+    featuredGalleryIds = new Set<string>(),
     catalogInsights,
     favoriteSet,
     petRatings = {},
@@ -153,7 +156,7 @@ export function buildAllPetsList(options: {
       spriteLayout: catalogPet?.spriteLayout ?? getCatalogPetSpriteLayout(catalogPet?.spriteVersionNumber) ?? p.spriteLayout,
       category: catalogPet?.category,
       original: catalogPet?.original,
-      featured: catalogPet?.featured ?? sharedDetails?.featured,
+      featured: communityId ? sharedDetails?.featured : featuredGalleryIds.has(p.id),
       author: catalogPet?.author,
       format,
       rarity: isCatalogBacked ? (catalogPet?.rarity ?? p.rarity) : undefined,
@@ -190,6 +193,7 @@ export function buildAllPetsList(options: {
     const baseStats = lookupCatalogPetInsights({ id: p.id, zip: p.zip, preview, spritesheet }, catalogInsights);
     rows.push({
       ...p,
+      featured: featuredGalleryIds.has(p.id),
       preview,
       previewClip: safePetImage(p.previewClip),
       previewClips: p.previewClips,
@@ -227,6 +231,18 @@ export function buildAllPetsList(options: {
   return rows;
 }
 
+/** How Studio knows a pet the team can feature; null for one that only exists on this computer. */
+export function featuredPetTarget(
+  pet: Pick<PetEntry, "id" | "communityId" | "createdAt" | "sourceKind" | "zip" | "builtIn">,
+): FeaturedPetTarget | null {
+  if (pet.communityId) {
+    // Without a date it is the user's own pet that is still private.
+    return pet.createdAt ? { source: "community", id: pet.communityId } : null;
+  }
+  const isOfficial = pet.sourceKind === "catalog" || pet.builtIn || pet.zip !== undefined;
+  return isOfficial ? { source: "gallery", id: pet.id } : null;
+}
+
 /** Whether anyone publishes the pet. One that only exists on this computer belongs in My pets. */
 function isPublished(pet: PetEntry): boolean {
   return pet.catalogPage !== undefined || (pet.communityId !== undefined && pet.createdAt !== undefined);
@@ -262,6 +278,7 @@ export function buildGalleryPets(options: {
 
   const motionCandidates = visibleMotionPets.filter((pet) => {
     if (filter === "favorites" && !pet.favorited) return false;
+    if (filter === "featured" && !pet.featured) return false;
     return matchesSearch(pet);
   });
   const classicCandidates = allPets.filter((pet) => {
@@ -270,7 +287,7 @@ export function buildGalleryPets(options: {
     if (filter === "favorites" && !pet.favorited) return false;
     if (filter === "community" && !pet.communityId) return false;
     if (filter === "originals" && !pet.original && !pet.builtIn) return false;
-    if (filter === "featured" && (!pet.featured || pet.original)) return false;
+    if (filter === "featured" && !pet.featured) return false;
     return matchesSearch(pet);
   });
 
@@ -279,7 +296,8 @@ export function buildGalleryPets(options: {
     classic: sortCatalogPets(classicCandidates, sort),
     totalMotionCount: visibleMotionPets.length,
     communityCount: allPets.filter((pet) => pet.communityId).length,
-    communityFeaturedCount: allPets.filter((pet) => pet.communityId && pet.featured).length,
+    featuredCount: allPets.filter((pet) => pet.format !== "motion" && pet.featured).length,
+    motionFeaturedCount: visibleMotionPets.filter((pet) => pet.featured).length,
     favoritesCount: motionFavoritesCount + classicFavoritesCount,
     motionFavoritesCount,
     classicFavoritesCount,

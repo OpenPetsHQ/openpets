@@ -23,6 +23,7 @@ import { formatCompactCount } from "../pets/pet-browser-helpers.js";
 import { LoadFailed, PageTabs, type PageTab } from "../shell/page-kit.js";
 import { useErrorToast } from "../shell/toasts.js";
 import { CreatePetCard } from "../studio/CreatePetCard.js";
+import { FeaturedBadge } from "../pets/FeaturedBadge.js";
 import { SharedPetPicture } from "./EntryPicture.js";
 import { FeedCardSkeletons } from "./FeedCardSkeletons.js";
 import { FeedItemCard, type PostContent } from "./FeedItemCard.js";
@@ -418,6 +419,7 @@ function PetTile({ pet, installed, busy, onInstall, onOpenPet }: {
       <div className="cc-tile-copy">
         <p className="cc-tile-title">
           <PetLink pet={petLink} onOpenPet={onOpenPet}>{pet.name}</PetLink>
+          {pet.featured && <FeaturedBadge />}
         </p>
         <p className="cc-tile-counts">
           <span title={t("cc.pet.about.statsDownloads")}>

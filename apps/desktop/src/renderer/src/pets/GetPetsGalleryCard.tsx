@@ -10,6 +10,8 @@ import {
   IconLock,
   IconRosetteDiscountCheckFilled,
   IconShirt,
+  IconStar,
+  IconStarFilled,
 } from "@tabler/icons-react";
 
 import type { CatalogPetInsights } from "../../../pets/pet-insights-snapshot.js";
@@ -29,6 +31,7 @@ import {
   shouldShowPackageSize,
 } from "./pet-browser-helpers.js";
 import type { GetPetsCardPet } from "./GetPetsPage.js";
+import { FeaturedBadge } from "./FeaturedBadge.js";
 import { PetFormatBadge } from "./PetFormatBadge.js";
 import { petTone } from "./pet-tone.js";
 
@@ -45,6 +48,7 @@ export function GalleryCard({
   onInstall,
   onClaim,
   onToggleFavorite,
+  onToggleFeatured,
 }: {
   readonly pet: GetPetsCardPet;
   readonly busy: boolean;
@@ -58,6 +62,8 @@ export function GalleryCard({
   readonly onInstall: () => void;
   readonly onClaim?: (targetKey: string) => void;
   readonly onToggleFavorite: () => void;
+  /** Only the team gets this one. */
+  readonly onToggleFeatured?: () => void;
 }) {
   const { t } = useI18n();
   const [hovered, setHovered] = useState(false);
@@ -79,7 +85,10 @@ export function GalleryCard({
     ? safePetImage(pet.preview) || safePetImage(pet.previewClip)
     : pet.spritesheet || pet.preview;
   const rarityClass = isMotion ? rarityCardClass(pet.rarity) : "";
-  const cardClassName = ["cc-card", "cc-gallery-card", formatClass, rarityClass].filter(Boolean).join(" ");
+  const cardClassName = ["cc-card", "cc-gallery-card", formatClass, rarityClass, pet.featured ? "is-featured" : ""]
+    .filter(Boolean)
+    .join(" ");
+  const featureLabel = t(pet.featured ? "cc.featured.remove" : "cc.featured.add", { name: pet.displayName });
 
   return (
     <article
@@ -99,6 +108,19 @@ export function GalleryCard({
         {favorited ? <IconHeartFilled aria-hidden="true" /> : <IconHeart aria-hidden="true" />}
       </button>
 
+      {onToggleFeatured && (
+        <button
+          type="button"
+          className={`cc-heart-btn cc-heart-icon-only cc-card-corner-star ${pet.featured ? "is-featured" : ""}`}
+          aria-pressed={Boolean(pet.featured)}
+          aria-label={featureLabel}
+          title={featureLabel}
+          onClick={onToggleFeatured}
+        >
+          {pet.featured ? <IconStarFilled aria-hidden="true" /> : <IconStar aria-hidden="true" />}
+        </button>
+      )}
+
       <button
         type="button"
         className="cc-card-open"
@@ -109,6 +131,7 @@ export function GalleryCard({
       >
         <span className={`cc-card-art cc-pet-backdrop ${formatClass}`}>
           <PetFormatBadge isMotion={isMotion} />
+          {pet.featured && <FeaturedBadge />}
           {hasWardrobe && (
             <span className="cc-card-corner-badge" title={t("cc.getPets.card.wardrobe")}>
               <IconShirt aria-hidden="true" />

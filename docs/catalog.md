@@ -78,7 +78,9 @@ Only pets with a valid `category` (`western` or `asian`) appear in v3 - the
 generator drops the rest and logs a warning. To keep the app UI clean, the
 Control Center browsing/search indexes surface only "curated" (original or
 featured) pets. However, explicit lookup/installation by ID allows installing
-any valid v3 catalog pet. The validators on the app side live
+any valid v3 catalog pet. This catalog flag only decides what is listed: the
+**Featured** badge and filter in the app show the pets the team picked in the app,
+which Studio keeps (see [Desktop](/desktop)). The validators on the app side live
 in `packages/pet-format/src/catalog-validation.ts` (`validateCatalogV3Index`, `validateCatalogV3Page`,
 `validateCatalogV3SearchIndex`, `validateCatalogV3SearchPage`, plus
 `validateCatalogV2`). Treat the generator output plus those validators as the
