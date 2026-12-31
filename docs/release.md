@@ -972,7 +972,7 @@ pnpm --filter @open-pets/desktop build
 pnpm --filter @open-pets/desktop exec electron-builder --win appx --x64 \
   -c.appx.identityName=AlvinUnreal.OpenPetsDesktopCompanion \
   -c.appx.publisher=CN=5749BA4D-6A45-4111-8CAA-6B151AEDC238 \
-  -c.appx.publisherDisplayName=AlvinUnreal \
+  -c.appx.publisherDisplayName=TonyZedginidze \
   -c.appx.displayName="OpenPets: Desktop Companion" \
   -c.appx.applicationId=OpenPetsDesktopCompanion
 ```
@@ -980,7 +980,7 @@ pnpm --filter @open-pets/desktop exec electron-builder --win appx --x64 \
 `publisherDisplayName` must match the exact publisher display name shown by Partner Center. For the current Store account this is:
 
 ```txt
-AlvinUnreal
+TonyZedginidze
 ```
 
 If Partner Center reports `The PublisherDisplayName element ... doesn't match your publisher display name`, rebuild the AppX with the correct `-c.appx.publisherDisplayName=<Partner Center publisher display name>` value.

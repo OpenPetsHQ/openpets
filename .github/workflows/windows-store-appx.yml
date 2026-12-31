@@ -58,7 +58,7 @@ jobs:
           pnpm --dir apps/desktop exec electron-builder --win appx --x64 --publish never \
             -c.appx.identityName=AlvinUnreal.OpenPetsDesktopCompanion \
             -c.appx.publisher=CN=5749BA4D-6A45-4111-8CAA-6B151AEDC238 \
-            -c.appx.publisherDisplayName=AlvinUnreal \
+            -c.appx.publisherDisplayName=TonyZedginidze \
             -c.appx.displayName="OpenPets: Desktop Companion" \
             -c.appx.applicationId=OpenPetsDesktopCompanion
 
