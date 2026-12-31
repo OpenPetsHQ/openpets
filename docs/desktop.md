@@ -347,6 +347,57 @@ painting it - a transparent pet window goes blank even with its z-order
 intact. `main.ts` disables `CalculateNativeWinOcclusion` on Windows so the
 pet keeps rendering during fullscreen video and games.
 
+### Float and pin pets on Hyprland
+
+On the default X11/XWayland backend, Hyprland can give a pet its own tile.
+Electron draws a transparent, frameless window, but Hyprland decides how to
+place it and which decorations to add. You can change those settings without
+switching to the experimental native Wayland backend.
+
+Open your pet and Control Center, then run `hyprctl clients` to compare their
+`class` and `initialTitle` fields. Both windows report the class
+`open-pets-desktop`, so matching the class alone would also float and pin
+Control Center. Pet windows start with the `BrowserWindow` title
+`OpenPets — <displayName>` (for example, `OpenPets — Hoodie Cat` for the
+bundled default pet) and map while their HTML loads asynchronously, so Hyprland
+typically records `OpenPets — <displayName>` as `initialTitle`. Once HTML
+loads, the page title changes to `OpenPets Pet` for Motion pets (including the
+bundled `Hoodie Cat`) or `OpenPets Default Pet` for Classic spritesheet pets.
+Control Center starts with `OpenPets — Control Center` before loading
+`OpenPets Control Center`. Only use the rule below after verifying in
+`hyprctl clients` that the matchers select your pet alone; if you use another
+pet (or multiple pets) or your package reports a different class, substitute
+those exact values (joining multiple titles with `|` and escaping any regex
+metacharacters).
+
+For Hyprland 0.57.2, add this Hyprlang rule to `~/.config/hypr/hyprland.conf`:
+
+```text
+windowrule {
+    name = openpets-pet
+    match:class = ^open-pets-desktop$
+    match:initial_title = ^(OpenPets — Hoodie Cat|OpenPets Pet|OpenPets Default Pet)$
+
+    float = on
+    pin = on
+    border_size = 0
+    rounding = 0
+    no_blur = on
+    no_shadow = on
+}
+```
+
+Run `hyprctl reload`, then check `hyprctl configerrors` for errors. Quit
+OpenPets from the tray and relaunch it. Hyprland applies floating and pinning
+when the window first opens, so reloading alone won't move an existing pet.
+
+To test the rule, switch workspaces. The pet should follow without taking a
+tile or showing a border, rounded corners, blur or shadow. Control Center
+should keep its usual placement. Click through a transparent area to the app
+behind it, then click the pet itself. OpenPets controls transparency and the
+input region, so the rule alone can't fix blocked clicks. To undo the change,
+remove the rule, reload Hyprland and relaunch OpenPets.
+
 ## Subsystems
 
 ### Tray & windows

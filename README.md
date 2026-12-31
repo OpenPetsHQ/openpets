@@ -71,6 +71,8 @@ Download the package for your operating system from [OpenPets Releases](https://
 - **Linux**: `OpenPets-*-linux-x86_64.AppImage`
 - **Arch Linux / CachyOS**: Install the [community-maintained `openpets-bin` AUR package](https://aur.archlinux.org/packages/openpets-bin) by [@pinoybear](https://github.com/pinoybear) with `paru -S openpets-bin` (or `yay -S openpets-bin`).
 
+If Hyprland tiles your pet, see [Float and pin pets on Hyprland](docs/desktop.md#float-and-pin-pets-on-hyprland).
+
 > Note: Windows release installers are signed. macOS builds may still be unsigned and can trigger a security warning; if macOS blocks execution, remove the quarantine flag via terminal:
 > ```bash
 > xattr -dr com.apple.quarantine /Applications/OpenPets.app
