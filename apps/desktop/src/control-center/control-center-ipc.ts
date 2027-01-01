@@ -38,6 +38,7 @@ import { getPetFetchMenuState, startPetFetch } from "../pets/pet-fetch.js";
 import { installPet, installPetFromFolderWithResult, installPetFromZipFileWithResult, installPetFromZipUrlWithResult, installPetWardrobe, removePet, type PetZipUrlInstallOptions } from "../pets/pet-installation.js";
 import { normalizePetPoolOrder } from "../pets/pet-pool.js";
 import { applyRoamingToAllPets } from "../pets/pet-roaming-controller.js";
+import { getPetModelSnapshot, readInstalledPetModel, updatePetAccessory } from "../pets/pet-accessories.js";
 import { getPetWardrobeSnapshot, getRequestedPetOutfitId, notifyMotionWardrobeUnlocksChanged, retryPetOutfit, updatePetWardrobe } from "../pets/pet-wardrobe.js";
 import { refreshPetWindowsForPetId } from "../pets/pet-window-refresh.js";
 import { getCompanionPresentation } from "../pets/pet-window.js";
@@ -479,6 +480,9 @@ export function installInternalUiHandlers(): void {
     setPetPoolOrder,
     syncPinnedPets,
     getPetWardrobeSnapshot,
+    getPetModelSnapshot,
+    readInstalledPetModel,
+    updatePetAccessory,
     getPetAnimations,
     getPetAnimationClip,
     updatePetWardrobe,

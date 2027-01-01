@@ -22,6 +22,8 @@ import { ScenePicker, type CustomSceneControls } from "./ScenePicker.js";
 import { useIdleMotionPreview, usePrefersReducedMotion } from "./use-pet-animations.js";
 import { IconCrown, IconDeviceDesktop, IconEye, IconEyeOff, IconPlus, IconTrash } from "@tabler/icons-react";
 import { PetFormatBadge } from "./PetFormatBadge.js";
+import { LivePetModelPreview } from "./PetModelPreview.js";
+import type { PetModelApi } from "./use-pet-model.js";
 import { petTone } from "./pet-tone.js";
 
 /** Optional host bridge enabling smooth hover playback for installed Motion pets. */
@@ -29,6 +31,8 @@ export interface CompanionMotionPlaybackApi {
   readonly speed: number;
   readonly getPetAnimations: (petId: string, outfitId: string) => Promise<PetAnimationCatalog>;
   readonly getPetAnimationClip: (petId: string, clipId: string) => Promise<Uint8Array>;
+  /** Where 3D pets get their model. */
+  readonly models: PetModelApi;
 }
 
 /** One installed pet and its companion identity, as the Companions page shows it. */
@@ -42,6 +46,7 @@ export type CompanionCardPet = {
   readonly spritesheet?: string;
   readonly spriteLayout?: PetSpriteLayout;
   readonly format?: "classic" | "motion";
+  readonly is3d?: boolean;
   readonly rarity?: CatalogPetRarity;
   readonly edition?: string;
   readonly previewFormat?: "image" | "atlas";
@@ -110,7 +115,7 @@ export function CompanionsPage({ pets, status, loadError, onRetry, primaryCompan
       primary={isPrimary(pet)}
       busy={busy}
       reducedMotion={reducedMotion}
-      getPetAnimations={motionPlaybackApi?.getPetAnimations}
+      motionPlaybackApi={motionPlaybackApi}
       onOpen={() => onOpen(pet.id)}
       customScenes={customScenes}
       onChooseScene={(sceneId) => onChooseScene(pet.id, sceneId)}
@@ -203,12 +208,12 @@ function useHiddenWhenFirstShown(pets: readonly CompanionCardPet[]): (pet: Compa
   return (pet) => hiddenById.get(pet.id) ?? false;
 }
 
-function CompanionCard({ pet, primary, busy, reducedMotion = false, getPetAnimations, onOpen, onToggleVisible, customScenes, onChooseScene, onRemove }: {
+function CompanionCard({ pet, primary, busy, reducedMotion = false, motionPlaybackApi, onOpen, onToggleVisible, customScenes, onChooseScene, onRemove }: {
   readonly pet: CompanionCardPet;
   readonly primary: boolean;
   readonly busy: boolean;
   readonly reducedMotion?: boolean;
-  readonly getPetAnimations?: (petId: string, outfitId: string) => Promise<PetAnimationCatalog>;
+  readonly motionPlaybackApi?: CompanionMotionPlaybackApi;
   readonly onOpen: () => void;
   readonly onToggleVisible: () => void;
   readonly customScenes: CustomSceneControls;
@@ -241,7 +246,7 @@ function CompanionCard({ pet, primary, busy, reducedMotion = false, getPetAnimat
     petId: pet.id,
     outfitId: pet.outfitId,
     wanted: animating && isMotion,
-    getPetAnimations,
+    getPetAnimations: motionPlaybackApi?.getPetAnimations,
   });
 
   const rarityClass = isMotion ? rarityCardClass(pet.rarity) : "";
@@ -268,12 +273,20 @@ function CompanionCard({ pet, primary, busy, reducedMotion = false, getPetAnimat
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
       >
-        <span className={`cc-card-art ${formatClass} ${scene.imageUrl ? "has-scene" : "cc-pet-backdrop"}`}>
+        <span className={`cc-card-art ${formatClass} ${pet.is3d ? "is-3d" : ""} ${scene.imageUrl ? "has-scene" : "cc-pet-backdrop"}`}>
           {scene.imageUrl && (
             <img className="cc-card-scene" src={scene.imageUrl} alt="" draggable={false} />
           )}
-          <PetFormatBadge isMotion={isMotion} />
-          {animating && isMotion && idleMotionPreview ? (
+          <PetFormatBadge isMotion={isMotion} is3d={pet.is3d} />
+          {animating && pet.is3d && motionPlaybackApi && idleMotionPreview?.format === "motion" ? (
+            <LivePetModelPreview
+              petId={pet.id}
+              preview={idleMotionPreview}
+              label={name}
+              speed={motionPlaybackApi.speed}
+              api={motionPlaybackApi.models}
+            />
+          ) : animating && isMotion && idleMotionPreview ? (
             <PetAnimationPreview
               preview={idleMotionPreview}
               label={name}

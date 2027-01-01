@@ -11,6 +11,7 @@ import {
   PetAnimationPreview,
   type MotionPreviewPlayback,
 } from "../pets/PetAnimationPreview.js";
+import { LivePetModelPreview } from "../pets/PetModelPreview.js";
 import { petTone } from "../pets/pet-tone.js";
 import { resolvePreviewScene } from "../pets/preview-scene.js";
 import { useIdleMotionPreview, usePrefersReducedMotion } from "../pets/use-pet-animations.js";
@@ -65,6 +66,7 @@ export function AssistantPetStage({
     scene?.imageUrl ? "has-scene" : "cc-pet-backdrop",
     isMotion ? "is-motion" : "is-classic",
     "is-own-pet",
+    pet?.is3d ? "is-3d" : "",
   ].join(" ");
 
   return (
@@ -147,6 +149,17 @@ function StagePet({ pet, name, motionPlaybackApi }: {
     [motionPlaybackApi?.speed, motionPlaybackApi?.getPetAnimationClip],
   );
 
+  if (playing && pet.is3d && motionPlaybackApi && idlePreview?.format === "motion") {
+    return (
+      <LivePetModelPreview
+        petId={pet.id}
+        preview={idlePreview}
+        label={name}
+        speed={motionPlaybackApi.speed}
+        api={motionPlaybackApi.models}
+      />
+    );
+  }
   if (idlePreview) {
     return (
       <MotionPreviewPlaybackContext.Provider value={playback}>

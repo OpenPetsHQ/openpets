@@ -23,6 +23,9 @@ const channels = [
   "openpets:set-default-pet",
   "openpets:set-pet-pool-order",
   "openpets:get-pet-wardrobe",
+  "openpets:get-pet-model-facts",
+  "openpets:get-pet-model",
+  "openpets:update-pet-accessory",
   "openpets:get-pet-animations",
   "openpets:get-pet-animation-clip",
   "openpets:update-pet-wardrobe",
@@ -113,8 +116,8 @@ function createHarness() {
       await Promise.resolve();
       activeLayouts -= 1;
       if (petId === "broken-layout") throw new Error("missing layout");
-      if (petId === "dressed") return { format: "motion", previewFormat: "image", previewWidth: 16, previewHeight: 16, capabilities: { outfits: true, activities: false, gaze: false }, motionCapabilities: {} };
-      if (petId === "motion") return { format: "motion", previewFormat: "image", previewWidth: 16, previewHeight: 16, capabilities: { outfits: false, activities: false, gaze: false }, motionCapabilities: {} };
+      if (petId === "dressed") return { format: "motion", previewFormat: "image", previewWidth: 16, previewHeight: 16, capabilities: { outfits: true, activities: false, gaze: false }, motionCapabilities: {}, is3d: false };
+      if (petId === "motion") return { format: "motion", previewFormat: "image", previewWidth: 16, previewHeight: 16, capabilities: { outfits: false, activities: false, gaze: false }, motionCapabilities: {}, is3d: false };
       return { format: "classic", previewFormat: "atlas", spriteLayout: { petId, source } as never, capabilities: { outfits: false, activities: false, gaze: false } };
     },
     getRequestedPetOutfitId: async () => "raincoat",
@@ -129,6 +132,9 @@ function createHarness() {
     setPetPoolOrder: (ids) => { record("setPetPoolOrder", ids); return state as never; },
     syncPinnedPets: () => record("syncPinnedPets"),
     getPetWardrobeSnapshot: async (petId) => { record("getPetWardrobeSnapshot", petId); return null; },
+    getPetModelSnapshot: async (petId) => { record("getPetModelSnapshot", petId); return null; },
+    readInstalledPetModel: async (petId) => { record("readInstalledPetModel", petId); return new Uint8Array([1]); },
+    updatePetAccessory: async (petId, accessoryId, choice) => { record("updatePetAccessory", petId, accessoryId, choice); return null; },
     getPetAnimations: async (petId, outfitId) => { record("getPetAnimations", petId, outfitId); return null as never; },
     getPetAnimationClip: async () => new Uint8Array(),
     updatePetWardrobe: async (petId, patch) => { record("updatePetWardrobe", petId, patch); return null; },
@@ -215,6 +221,14 @@ assert.deepEqual([...createHarness().handlers.keys()], channels);
   await getHandler(harness, "openpets:retry-pet-outfit")(event, { petId: "motion", outfitId: "coat" });
   assert.deepEqual(harness.calls.find(({ method }) => method === "retryPetOutfit")?.args, ["motion", "coat"]);
   await assert.rejects(async () => getHandler(harness, "openpets:retry-pet-outfit")(event, { petId: "motion" }));
+}
+
+{
+  const harness = createHarness();
+  await getHandler(harness, "openpets:update-pet-accessory")(event, { petId: "cocoa", accessoryId: "scarf", choice: "on" });
+  assert.deepEqual(harness.calls.find(({ method }) => method === "updatePetAccessory")?.args, ["cocoa", "scarf", "on"]);
+  await assert.rejects(async () => getHandler(harness, "openpets:update-pet-accessory")(event, { petId: "cocoa", choice: "on" }));
+  await assert.rejects(async () => getHandler(harness, "openpets:get-pet-model")(event, 7), /Invalid pet id\./);
 }
 
 {

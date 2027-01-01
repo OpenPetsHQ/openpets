@@ -108,8 +108,9 @@ export function ControlCenterRoutes(options: {
       speed: settings?.preferences.motionPlaybackSpeed ?? 1,
       getPetAnimations: api.getPetAnimations,
       getPetAnimationClip: api.getPetAnimationClip,
+      models: api,
     }),
-    [settings?.preferences.motionPlaybackSpeed, api.getPetAnimations, api.getPetAnimationClip],
+    [settings?.preferences.motionPlaybackSpeed, api],
   );
 
   const makeoverRequests = usePetMakeover(globalSession);

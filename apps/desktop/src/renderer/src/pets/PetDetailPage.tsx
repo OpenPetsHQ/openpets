@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { IconAdjustmentsHorizontal, IconChevronLeft, IconCirclePlay, IconMoodSmile, IconShirt } from "@tabler/icons-react";
+import { IconAdjustmentsHorizontal, IconChevronLeft, IconCirclePlay, IconEyeglass, IconMoodSmile, IconShirt } from "@tabler/icons-react";
 
 import type { CatalogMotionPreviewClip } from "@open-pets/pet-format/catalog-validation";
 import type { PetInstallProgress } from "../../../pets/pet-installation.js";
@@ -21,6 +21,7 @@ import { PersonalityForm } from "./PersonalityForm.js";
 import { AboutPanel } from "./PetAboutPanel.js";
 import { orderPetAnimations } from "./pet-animation-labels.js";
 import { AnimationLibrary, ExploreAnimationsSection } from "./PetAnimationsTab.js";
+import { AccessoriesTab } from "./PetAccessoriesTab.js";
 import { BehaviorTab } from "./PetBehaviorTab.js";
 import { PetDetailHeader } from "./PetDetailHeader.js";
 import type { RatePet } from "./PetRatingPanel.js";
@@ -41,6 +42,7 @@ import type {
   PetTab,
 } from "./pet-detail-types.js";
 import { useMotionPlaybackSpeed, usePetAnimationCatalog } from "./use-pet-animations.js";
+import { usePetModel } from "./use-pet-model.js";
 import { usePetActivities, type PetActivitiesApi } from "./use-pet-activities.js";
 import { usePetWardrobe, type PetWardrobeApi } from "./use-pet-wardrobe.js";
 import { resolvePreviewScene } from "./preview-scene.js";
@@ -52,6 +54,7 @@ export type { MotionSpeedSettings, PetDetailApi, PetDetailPet } from "./pet-deta
 const petTabs: ReadonlyArray<{ readonly id: PetTab; readonly labelKey: string; readonly icon: React.ReactNode }> = [
   { id: "animations", labelKey: "cc.pet.tab.animations", icon: <IconCirclePlay /> },
   { id: "outfits", labelKey: "cc.pet.outfit.title", icon: <IconShirt /> },
+  { id: "accessories", labelKey: "accessories.title", icon: <IconEyeglass /> },
   { id: "personality", labelKey: "cc.pet.tab.personality", icon: <IconMoodSmile /> },
   { id: "behavior", labelKey: "cc.pet.tab.behavior", icon: <IconAdjustmentsHorizontal /> },
 ];
@@ -147,6 +150,9 @@ export function PetDetailPage({
     play: api.playPetActivity,
   }), [api.getPetActivities, api.setPetActivityEnabled, api.playPetActivity]);
 
+  const model = usePetModel(usable && pet.is3d ? pet.id : null, api);
+  const [tryingOn, setTryingOn] = useState<string | null>(null);
+
   const scene = resolvePreviewScene({
     savedSceneId: companion?.previewScene,
     customSceneIds: customScenes.ids,
@@ -187,6 +193,7 @@ export function PetDetailPage({
   // The schedule dialog covers the corner, so it shows a wardrobe error itself.
   useErrorToast(scheduleOpen ? null : wardrobe.error);
   useErrorToast(activities.error);
+  useErrorToast(model.error);
 
   const selectedEntry = entries.find((entry) => entry.id === selectedEntryId)
     ?? entries.find((entry) => entry.group === "idle")
@@ -351,14 +358,20 @@ export function PetDetailPage({
   const outfitsToAdd = listOutfitsToAdd(studio.makeover.project, new Set(wornOutfits.map((outfit) => outfit.id)));
   // Without any, the tab is where a first outfit is made. A pet that cannot get one has no such tab.
   const showsOutfits = hasOutfits || outfitsToAdd.length > 0 || studio.onNewOutfit !== null;
+  const accessoryCount = model.model?.facts.accessories.length ?? 0;
   const outfitCount = wornOutfits.length + outfitsToAdd.length;
   // "0" would be wrong while the wardrobe loads, or when the catalog has outfits to download.
   const isOutfitCountKnown = outfitCount > 0 || (wardrobe.wardrobe !== undefined && !wardrobe.getCatalogOutfits);
   const tabCounts: Partial<Record<PetTab, number>> = {
     animations: entries.length > 0 ? entries.length : undefined,
     outfits: isOutfitCountKnown ? outfitCount : undefined,
+    accessories: accessoryCount > 0 ? accessoryCount : undefined,
   };
-  const visibleTabs = petTabs.filter((item) => item.id !== "outfits" || showsOutfits);
+  const visibleTabs = petTabs.filter((item) => {
+    if (item.id === "outfits") return showsOutfits;
+    if (item.id === "accessories") return accessoryCount > 0;
+    return true;
+  });
   const shownTab = visibleTabs.some((item) => item.id === tab) ? tab : "animations";
   const personalityDirty = Boolean(
     companion
@@ -447,6 +460,10 @@ export function PetDetailPage({
               onTogglePlaying={() => setPreviewPlaying((current) => !current)}
               onStep={animationIds.length > 1 ? stepAnimation : null}
               activities={activities}
+              model={model.model}
+              tryingOn={tryingOn}
+              motionSpeed={motionSpeed}
+              visible={previewVisible}
               scene={scene}
               customScenes={customScenes}
               onChooseScene={onChooseScene}
@@ -532,6 +549,9 @@ export function PetDetailPage({
                   onOpenSchedule={() => setScheduleOpen(true)}
                   t={t}
                 />
+              )}
+              {shownTab === "accessories" && (
+                <AccessoriesTab petName={name} state={model} onTryOn={setTryingOn} t={t} />
               )}
               {shownTab === "personality" && companion && (
                 <PersonalityForm
