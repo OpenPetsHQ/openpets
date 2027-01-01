@@ -241,6 +241,7 @@ async function createView(canvas: HTMLCanvasElement, model: LoadedPetModel): Pro
   const { createPetModelView, readPetModelFraming } = await import("../../../pet-model/pet-model-view.js");
   const { facts, bytes } = model;
   return createPetModelView({
+    drawing: "live",
     canvas,
     bytes: bytes.slice().buffer,
     framing: readPetModelFraming(facts.geometry, facts.scale),

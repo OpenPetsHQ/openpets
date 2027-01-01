@@ -24,7 +24,7 @@ const tools = {
   async load(model: string, chosen: PetModelFraming, accessories: Parameters<typeof createPetModelView>[0]["accessories"]) {
     const bytes = Uint8Array.from(atob(model), (character) => character.charCodeAt(0));
     framing = chosen;
-    view = await createPetModelView({ canvas, bytes: bytes.buffer, framing, accessories });
+    view = await createPetModelView({ drawing: "picture", canvas, bytes: bytes.buffer, framing, accessories });
   },
   draw(shot: Shot, pixelRatio: number): string {
     const { view: drawn } = ready();

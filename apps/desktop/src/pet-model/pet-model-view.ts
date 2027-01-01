@@ -2,7 +2,7 @@ import { MathUtils, Vector3, type PerspectiveCamera } from "three";
 
 import { createPetModelLife, type PetModelSurroundings } from "./pet-model-life.js";
 import { createPetModelPoser } from "./pet-model-pose.js";
-import { createPetModelStage, loadPetModel } from "./pet-model-scene.js";
+import { createPetModelStage, loadPetModel, type PetModelDrawing } from "./pet-model-scene.js";
 
 /** Where and how large the model stands, taken from the pet's own manifest. */
 export interface PetModelFraming {
@@ -134,13 +134,14 @@ export function framePetModelCamera(camera: PerspectiveCamera, framing: PetModel
 
 /** One 3D pet on one canvas. The desktop pet and the pet page both draw through this. */
 export async function createPetModelView(options: {
+  readonly drawing: PetModelDrawing;
   readonly canvas: HTMLCanvasElement;
   readonly bytes: ArrayBuffer;
   readonly framing: PetModelFraming;
   readonly accessories: readonly PetModelAccessory[];
 }): Promise<PetModelView> {
-  const { canvas, framing, accessories } = options;
-  const stage = createPetModelStage(canvas);
+  const { drawing, canvas, framing, accessories } = options;
+  const stage = createPetModelStage(canvas, drawing);
   const model = await loadPetModel(options.bytes).catch((error: unknown) => {
     stage.dispose();
     throw error;

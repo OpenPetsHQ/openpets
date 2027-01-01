@@ -81,7 +81,11 @@ without a pet):
 | Otto, cursor moving on him | 29% | 34 points |
 | Hoodie Cat, cursor moving on him | 26% | 28 points |
 
-Windows and Linux are not measured yet.
+Drawing live needs a graphics card. Without one, a PC would draw him on its
+processor and keep about three cores busy, so the pet plays from its stills
+there instead. Single pictures, such as accessory tiles, are still drawn.
+
+Windows and Linux computers with a graphics card are not measured yet.
 
 ## Accessories
 

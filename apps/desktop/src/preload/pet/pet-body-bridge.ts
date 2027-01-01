@@ -128,6 +128,7 @@ export function installPetBodyBridge(options: PetBodyBridgeOptions): PetBodyBrid
       const { geometry, model } = appearance.assets.metadata;
       if (!model) throw new Error("This pet has no 3D model.");
       return createPetModelView({
+        drawing: "live",
         canvas,
         bytes,
         framing: readPetModelFraming(geometry, model.scale),
