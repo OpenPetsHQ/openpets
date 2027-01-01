@@ -4,6 +4,8 @@ description: Motion pet format implementation direction, ownership boundaries, a
 
 # Motion pets
 
+Version 3 adds a live 3D body to this format. See [3D pets](/3d-pets).
+
 ## Implementation status
 
 This document records the agreed direction and current implementation boundary.

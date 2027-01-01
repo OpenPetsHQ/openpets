@@ -43,6 +43,9 @@ runs).
 | `buttons <chat\|talk\|chat,talk\|none>` | Show the pet's Chat/Talk buttons (off by default). |
 | `providers [auto]` | List the capture profile's provider profiles and selections; `auto` selects the first matching profile for each empty role (text, stt, tts). |
 | `pet select <petId>` | Make an installed pet (for example a Team pet) the default pet. |
+| `pet install <folder>` | Install an unpacked pet folder, make it the default pet and refresh the Control Center. |
+| `pet watch-cursor <on\|off>` | Let the pet look at the cursor. Off in new sessions, so shots stay the same. |
+| `pet spring <up\|down>` | Wind a wind-up pet, or let his spring run out. |
 | `ui click <selector>` / `ui type <selector> <text>` / `ui scroll <selector>` | Drive renderer UI in the pet window (or `--window control-center`) for staged states, such as a filled-in check-in card. The renderer's own event listeners handle it. |
 | `control-center <route> [--width px --height px]` | Open the Control Center on a route (e.g. `teams`) at a fixed content size (default 1180×800). |
 | `teams enroll` / `teams approve` / `teams sync` | Enroll into the Teams showcase organization, approve requested Team plugin permissions, sync Team Pack and check-ins (see below). |
