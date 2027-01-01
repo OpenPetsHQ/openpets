@@ -9,6 +9,7 @@ import { motionMaxModelBytes, type MotionModel, type MotionPetMetadata } from "@
 import { readBoundedRegularFile } from "@open-pets/pet-format/node/files";
 
 import { info } from "../shared/logger.js";
+import { getAppStateSnapshot } from "../state/state-store.js";
 import { getPetAccessoryChoices, setPetAccessoryChoice } from "../state/preferences-state.js";
 import { readInstalledPetPackage } from "./installed-pet-layout.js";
 import type { PetModelSnapshot } from "./pet-accessories-types.js";
@@ -29,15 +30,18 @@ export function subscribePetAccessoryChanges(listener: (petId: string) => void):
 }
 
 interface InstalledModel {
+  readonly source: "personal" | "team";
   readonly metadata: MotionPetMetadata;
   readonly model: MotionModel;
 }
 
 async function readInstalledModel(petId: string): Promise<InstalledModel | null> {
   assertSafePetId(petId);
-  const petPackage = await readInstalledPetPackage(petId);
+  const pet = getAppStateSnapshot().pets.installed.find((candidate) => candidate.id === petId);
+  const source = pet?.source?.kind === "team" ? "team" : "personal";
+  const petPackage = await readInstalledPetPackage(petId, source);
   if (petPackage.format !== "motion" || !petPackage.metadata.model) return null;
-  return { metadata: petPackage.metadata, model: petPackage.metadata.model };
+  return { source, metadata: petPackage.metadata, model: petPackage.metadata.model };
 }
 
 /** The 3D facts of an installed pet, or null for every other kind of pet. */
@@ -61,7 +65,7 @@ export async function getPetModelSnapshot(petId: string): Promise<PetModelSnapsh
 export async function readInstalledPetModel(petId: string): Promise<Uint8Array> {
   const installed = await readInstalledModel(petId);
   if (!installed) throw new Error("Installed pet has no 3D model.");
-  return readBoundedRegularFile(join(getPetDir(petId, "personal"), installed.model.file), motionMaxModelBytes, "3D pet model");
+  return readBoundedRegularFile(join(getPetDir(petId, installed.source), installed.model.file), motionMaxModelBytes, "3D pet model");
 }
 
 export async function updatePetAccessory(petId: string, accessoryId: string, choice: unknown): Promise<PetModelSnapshot | null> {
