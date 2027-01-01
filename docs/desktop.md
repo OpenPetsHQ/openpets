@@ -370,21 +370,23 @@ pet (or multiple pets) or your package reports a different class, substitute
 those exact values (joining multiple titles with `|` and escaping any regex
 metacharacters).
 
-For Hyprland 0.57.2, add this Hyprlang rule to `~/.config/hypr/hyprland.conf`:
+Hyprland 0.57 removed the old `hyprland.conf` format, so add this Lua rule to
+`~/.config/hypr/hyprland.lua`:
 
-```text
-windowrule {
-    name = openpets-pet
-    match:class = ^open-pets-desktop$
-    match:initial_title = ^(OpenPets — Hoodie Cat|OpenPets Pet|OpenPets Default Pet)$
-
-    float = on
-    pin = on
-    border_size = 0
-    rounding = 0
-    no_blur = on
-    no_shadow = on
-}
+```lua
+hl.window_rule({
+    name = "openpets-pet",
+    match = {
+        class = "^open-pets-desktop$",
+        initial_title = "^(OpenPets — Hoodie Cat|OpenPets Pet|OpenPets Default Pet)$",
+    },
+    float = true,
+    pin = true,
+    border_size = 0,
+    rounding = 0,
+    no_blur = true,
+    no_shadow = true,
+})
 ```
 
 Run `hyprctl reload`, then check `hyprctl configerrors` for errors. Quit
