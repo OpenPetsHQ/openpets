@@ -8,6 +8,7 @@ export interface PetModelFacts {
 }
 
 export interface PetModelPicture {
+  readonly name: string;
   readonly mimeType: string;
   readonly bytes: Buffer;
 }
@@ -43,7 +44,19 @@ function readPicture(image: Record<string, unknown>, views: readonly Record<stri
     || start < 0 || length <= 0 || start + length > data.length) {
     throw new Error("Motion model has a picture that is not inside the file or of an unsupported kind.");
   }
-  return { mimeType: image.mimeType, bytes: data.subarray(start, start + length) };
+  return { name: typeof image.name === "string" ? image.name : "", mimeType: image.mimeType, bytes: data.subarray(start, start + length) };
+}
+
+/** What the live player cannot draw a pet without: his baked pictures and the joints that move his lids. */
+const requiredPictures = ["colour", "normal", "data"];
+const requiredJoints = ["lidL", "lidR"];
+
+/** Says what is missing at install, instead of leaving a pet that only ever shows stills. */
+export function assertPetModelCanPlay(facts: PetModelFacts): void {
+  const picture = requiredPictures.find((name) => !facts.pictures.some((candidate) => candidate.name === name));
+  if (picture) throw new Error(`Motion model has no picture named ${picture}.`);
+  const joint = requiredJoints.find((name) => !facts.nodeNames.has(name));
+  if (joint) throw new Error(`Motion model has no joint named ${joint}.`);
 }
 
 /** Small files can unpack into enormous pictures, so their real size is what counts. */

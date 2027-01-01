@@ -117,6 +117,8 @@ export function installPetBodyBridge(options: PetBodyBridgeOptions): PetBodyBrid
   );
 
   let cursor: { readonly x: number; readonly y: number } | null = null;
+  /** Only told when this page's own window is not the one on screen. */
+  let place: { readonly x: number; readonly y: number } | null = null;
   let isThrown = false;
 
   const modelPlayer = createPetModelPlayer({
@@ -134,7 +136,7 @@ export function installPetBodyBridge(options: PetBodyBridgeOptions): PetBodyBrid
     },
     senses: {
       cursor: () => cursor,
-      windowPosition: () => ({ x: window.screenX, y: window.screenY }),
+      windowPosition: () => place ?? { x: window.screenX, y: window.screenY },
       isThrown: () => isThrown,
     },
     now: () => performance.now(),
@@ -293,10 +295,15 @@ export function installPetBodyBridge(options: PetBodyBridgeOptions): PetBodyBrid
     });
   });
 
+  const readPoint = (point: unknown): { readonly x: number; readonly y: number } | null =>
+    isObjectRecord(point) && typeof point.x === "number" && typeof point.y === "number" ? { x: point.x, y: point.y } : null;
+
   ipcRenderer.on("openpets:pet-cursor", (_event, point: unknown) => {
-    cursor = isObjectRecord(point) && typeof point.x === "number" && typeof point.y === "number"
-      ? { x: point.x, y: point.y }
-      : null;
+    cursor = readPoint(point);
+  });
+
+  ipcRenderer.on("openpets:pet-place", (_event, point: unknown) => {
+    place = readPoint(point);
   });
 
   ipcRenderer.on("openpets:pet-thrown", (_event, value: unknown) => {

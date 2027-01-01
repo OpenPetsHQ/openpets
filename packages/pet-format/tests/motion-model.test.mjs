@@ -31,7 +31,9 @@ function glb(change = () => {}) {
     buffers: [{ byteLength: 4 }],
     accessors: [{ count: 3 }, { count: 2, max: [1.5] }, { count: 2, max: [0.6] }],
     meshes: [{ primitives: [{ indices: 0, attributes: {} }] }],
-    nodes: [{ name: "brow" }, { name: "part-glasses", mesh: 0 }],
+    nodes: [{ name: "brow" }, { name: "lidL" }, { name: "lidR" }, { name: "part-glasses", mesh: 0 }],
+    bufferViews: [{ byteLength: 4 }],
+    images: ["colour", "normal", "data"].map((name) => ({ name, mimeType: "image/png", bufferView: 0 })),
     animations: [
       { name: "Sit", samplers: [{ input: 1 }] },
       { name: "Walk", samplers: [{ input: 2 }] },
@@ -101,6 +103,16 @@ test("a manifest cannot name things its model does not have", async () => {
   }
 });
 
+test("a model the live player could not draw is refused at install", async () => {
+  const withoutPictures = glb((document) => { document.images.pop(); });
+  const withoutLids = glb((document) => { document.nodes = document.nodes.filter(({ name }) => name !== "lidR"); });
+  for (const [model, missing] of [[withoutPictures, /picture named data/], [withoutLids, /joint named lidR/]]) {
+    await withPackage({ "model.glb": model }, async (directory) => {
+      await assert.rejects(validatePetPackageAssets(directory, validatePetPackageMetadata(manifest(), "toy"), stills), missing);
+    });
+  }
+});
+
 test("only version 3 may carry a model, and it must", () => {
   const without = manifest();
   delete without.model;
@@ -127,10 +139,7 @@ test("a model that reaches outside itself is refused", () => {
 });
 
 test("a picture that unpacks to an enormous size is refused", async () => {
-  const model = glb((document) => {
-    document.images = [{ mimeType: "image/webp", bufferView: 0 }];
-    document.bufferViews = [{ byteLength: 4 }];
-  });
+  const model = glb();
   const huge = { open: (bytes) => (bytes.length === 4 ? { metadata: async () => ({ width: 20_000, height: 20_000 }), decode: async () => {} } : stills.open()) };
   await withPackage({ "model.glb": model }, async (directory) => {
     await assert.rejects(validatePetPackageAssets(directory, validatePetPackageMetadata(manifest(), "toy"), huge), /too large/);

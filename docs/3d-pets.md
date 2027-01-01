@@ -67,11 +67,21 @@ The relief is stored without loss and with a little noise, because a mirror-like
 surface shows every rounding step. He is drawn at twice the screen's resolution
 and scaled down.
 
-Quality comes first here. On an Apple M4, two short readings each (2027-01-01,
-one pet, normal size) put Otto at 11 to 20 points of GPU load and 13 to 17
-points of one CPU core, and Hoodie Cat at 3 to 6 and 11 to 12. The higher Otto
-reading may include a moving cursor, which makes him draw more often. Windows
-and Linux are not measured yet.
+Quality comes first, and time is saved only where nobody can see it: he naps
+between frames when he hangs around, sleeps at 16 frames a second, and clicks
+share one small picture of him instead of drawing a new one each time.
+
+One reading on an Apple M4 (2027-01-02, one pet, normal size, on top of the app
+without a pet):
+
+| | One CPU core | GPU |
+| --- | --- | --- |
+| Otto, hanging around | 10% | 9 points |
+| Hoodie Cat, hanging around | 11% | 4 points |
+| Otto, cursor moving on him | 29% | 34 points |
+| Hoodie Cat, cursor moving on him | 26% | 28 points |
+
+Windows and Linux are not measured yet.
 
 ## Accessories
 

@@ -7,7 +7,7 @@ import { calculateMotionActivityDurationMs, enumerateMotionActivityAnimations, e
 import type { PetPackage, ValidatedPetPackage } from "../package-types.js";
 import { validatePetAtlases, type ImageDecoder } from "./atlas-validation.js";
 import { readBoundedRegularFile } from "./files.js";
-import { assertPetModelPictureSize, readPetModelFacts, type PetModelFacts } from "./model-facts.js";
+import { assertPetModelCanPlay, assertPetModelPictureSize, readPetModelFacts, type PetModelFacts } from "./model-facts.js";
 
 // Safety ceilings, not a distribution or runtime performance budget.
 export const motionMaxTotalBytes = motionMaxClipBytes;
@@ -149,6 +149,7 @@ export async function validatePetPackageAssets(
     totalBytes += bytes.byteLength;
     if (totalBytes > motionMaxTotalBytes) throw new Error("Motion assets exceed the aggregate size limit.");
     modelFacts = readPetModelFacts(bytes);
+    assertPetModelCanPlay(modelFacts);
     assertModelHasWhatTheManifestNames(metadata, modelFacts);
     for (const picture of modelFacts.pictures) {
       const image = decoder.open(picture.bytes, motionMaxDecodedPixels);
