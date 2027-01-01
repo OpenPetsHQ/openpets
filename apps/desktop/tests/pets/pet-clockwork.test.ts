@@ -31,7 +31,7 @@ test("he runs for most of an hour, slows to a stop and waits", () => {
   run(600_000);
   assert.equal(shown(), "wound-down");
   assert.equal(clockwork.level(), 0);
-  assert.deepEqual(reports, ["running", "stopped"]);
+  assert.deepEqual(reports, ["stopped"]);
 });
 
 test("winding fills his spring while the key turns", () => {
@@ -45,7 +45,7 @@ test("winding fills his spring while the key turns", () => {
   run(2100);
   assert.equal(shown(), null);
   assert.equal(clockwork.level(), 1);
-  assert.deepEqual(reports, ["running", "stopped", "running"]);
+  assert.deepEqual(reports, ["stopped", "running"]);
 });
 
 test("stroking a stopped robot winds him too", () => {
@@ -71,4 +71,18 @@ test("sleeping costs no spring", () => {
   const { clockwork, run } = createSetup();
   run(springLastsMs, asleep);
   assert.equal(clockwork.level(), 1);
+});
+
+test("a picture that stands still runs down and is wound at once", () => {
+  const { clockwork, shown, reports } = createSetup();
+  clockwork.windDown();
+  clockwork.settle(busy);
+  assert.equal(shown(busy), null);
+  clockwork.settle(idle);
+  assert.equal(shown(), "wound-down");
+  clockwork.windUp();
+  clockwork.settle(idle);
+  assert.equal(shown(), null);
+  assert.equal(clockwork.level(), 1);
+  assert.deepEqual(reports, ["stopped", "running"]);
 });

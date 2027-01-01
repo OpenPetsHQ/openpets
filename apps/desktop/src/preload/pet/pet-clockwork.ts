@@ -15,6 +15,8 @@ export interface PetClockwork {
   advance(milliseconds: number, clip: ClockworkClip): void;
   windUp(): void;
   windDown(): void;
+  /** Ends any winding or running down at once, for a pet that is not moving. */
+  settle(clip: ClockworkClip): void;
   /** How much spring is left, from 0 to 1. */
   level(): number;
   /** What he does instead of the playing clip, or null when the clip goes ahead. */
@@ -42,6 +44,7 @@ type Phase = "running" | "stopping" | "stopped" | "winding";
  */
 export function createPetClockwork(options: {
   readonly durationMs: (animation: string) => number;
+  /** Called on every change. A new spring is running and does not say so. */
   readonly onStateChanged: (state: PetClockworkState) => void;
 }): PetClockwork {
   let phase: Phase = "running";
@@ -63,11 +66,18 @@ export function createPetClockwork(options: {
     enter("winding");
   }
 
-  options.onStateChanged("running");
   return {
     windUp,
     windDown() {
       if (phase === "running") level = 0;
+    },
+    settle(clip) {
+      if (phase === "winding") {
+        level = 1;
+        enter("running");
+      }
+      if (phase === "running" && level === 0 && clip.resting) enter("stopping");
+      if (phase === "stopping") enter("stopped");
     },
     level: () => level,
     advance(milliseconds, clip) {

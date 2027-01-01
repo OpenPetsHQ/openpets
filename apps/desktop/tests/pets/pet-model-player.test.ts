@@ -63,6 +63,7 @@ function createSetup(overrides: { readonly hasSpring?: boolean; readonly createV
   const springs: string[] = [];
   const hasSpring = overrides.hasSpring ?? false;
   let worn: readonly string[] = [];
+  let isWornAtOnce = false;
   const canvas = createCanvas();
   const base = { style: {}, appendChild(child: ReturnType<typeof createCanvas>) { child.parentNode = base; } };
   const view: PetModelView = {
@@ -70,7 +71,7 @@ function createSetup(overrides: { readonly hasSpring?: boolean; readonly createV
     hasAnimation: (name) => hasSpring || !name.startsWith("w"),
     duration: () => 0.5,
     notes: (name) => ({ ...plainNotes, resting: name === "idle", hand: name === "held" ? "held" : null }),
-    wear(ids) { worn = [...ids]; },
+    wear(ids, immediately = false) { worn = [...ids]; isWornAtOnce = immediately; },
     land() { state.landings += 1; },
     render(pose, seconds) { poses.push(pose); steps.push(seconds); },
     spin() {},
@@ -112,7 +113,7 @@ function createSetup(overrides: { readonly hasSpring?: boolean; readonly createV
     }
     return [...new Set(poses.slice(first).map((pose) => pose.animation))];
   }
-  return { player, run, state, springs, steps, worn: () => worn, lastPose: () => poses.at(-1) };
+  return { player, run, state, springs, steps, worn: () => worn, isWornAtOnce: () => isWornAtOnce, lastPose: () => poses.at(-1) };
 }
 
 const silent = { onStarted() {}, onEnd() {}, onFailed(error: unknown) { throw error; } };
@@ -202,6 +203,27 @@ test("a click winds a robot that has run down, and only then", async () => {
   assert.equal(lastPose()?.animation, "idle");
   player.clear();
   assert.deepEqual(springs, ["running", "stopped", "running", "none"]);
+});
+
+test("with reduced motion, accessories and the spring still do what they are told", async () => {
+  const { player, springs, worn, isWornAtOnce, lastPose } = createSetup({ hasSpring: true });
+  await player.play(appearance, "idle", { ...silent, still: true });
+  player.setAccessories({ scarf: "on" });
+  assert.deepEqual(worn(), ["scarf"]);
+  assert.ok(isWornAtOnce(), "a still picture has no time to put it on");
+
+  player.commandClockwork("wind-down");
+  assert.equal(lastPose()?.animation, "wound-down");
+  player.clicked();
+  assert.equal(lastPose()?.animation, "idle");
+  assert.deepEqual(springs, ["running", "stopped", "running"]);
+});
+
+test("one wind-up pet replacing another leaves a running spring behind", async () => {
+  const { player, springs } = createSetup({ hasSpring: true });
+  await player.play(appearance, "idle", silent);
+  await player.play({ ...appearance, assets: { ...appearance.assets, snapshotId: "toy-2" } }, "idle", silent);
+  assert.equal(springs.at(-1), "running");
 });
 
 test("the end of a clip is announced once, and a paused one waits", async () => {
