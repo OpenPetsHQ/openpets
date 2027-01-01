@@ -242,11 +242,19 @@ def bake(parts):
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
     preferences = bpy.context.preferences.addons["cycles"].preferences
-    preferences.compute_device_type = "METAL"
-    preferences.get_devices()
-    for device in preferences.devices:
-        device.use = True
-    scene.cycles.device = "GPU"
+    # A graphics card only makes this faster, and which kinds Blender offers depends on the computer.
+    scene.cycles.device = "CPU"
+    for kind in ("METAL", "OPTIX", "CUDA", "HIP", "ONEAPI"):
+        try:
+            preferences.compute_device_type = kind
+        except TypeError:
+            continue
+        preferences.get_devices()
+        if any(device.type == kind for device in preferences.devices):
+            for device in preferences.devices:
+                device.use = True
+            scene.cycles.device = "GPU"
+            break
     scene.render.bake.margin = 8
     unwrap(parts)
     find_edges(parts)
