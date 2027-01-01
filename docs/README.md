@@ -39,6 +39,8 @@ Docs here are the *narrative* layer on top of those maps.
   reaction→animation mapping, installation, Codex pets, motion.
 - **[3d-pets.md](3d-pets.md)** - 3D pets: package, live player, spring, accessories
   and how to try one.
+- **[customize-3d-pets.md](customize-3d-pets.md)** - how a user's AI agent adds
+  accessories and animations to a 3D pet and plays them from plugins.
 - **[motion-pets.md](motion-pets.md)** - Motion package direction, current
   contract boundary, ownership and acceptance evidence.
 - **[motion-rarity.md](motion-rarity.md)** - Motion pet and outfit rarity tiers,
