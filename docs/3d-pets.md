@@ -1,0 +1,86 @@
+---
+description: "How 3D pets work: the package, the live player, spring, accessories and how to try one."
+---
+
+# 3D pets
+
+A 3D pet is a [Motion pet](/motion-pets) with a body. It has the same bindings,
+activities and plugin behavior, but it is drawn live, so it can look at the
+cursor, swing in your hand, land on its feet and wear accessories. Otto, a
+wind-up tin robot, is the first one.
+
+## Package
+
+A 3D pet is `format: "motion"`, `version: 3`. On top of version 2 it has:
+
+- `model`: the GLB file, its scale in logical pixels per model unit, and its
+  accessories. An accessory names the parts it shows and may list the companion
+  states (`during`) in which the pet puts it on by itself.
+- For every clip, one still picture plus the `animation` in the GLB and the
+  `yaw` the pet turns to. Stills are used on cards and by computers that cannot
+  draw 3D.
+
+`packages/pet-format/src/motion.ts` owns the contract and
+`packages/pet-format/src/node/model-facts.ts` checks the GLB at install. The file
+must carry its own geometry and pictures; nothing in it may point elsewhere.
+Versions 1 and 2 are unchanged.
+
+## Player
+
+- `src/preload/pet/pet-player-router.ts` sends 3D pets to the 3D player and
+  everything else, including a 3D pet whose model fails, to the picture player.
+- `src/preload/pet/pet-model-player.ts` keeps time, chooses what he wears and
+  decides when a thrown pet flies, somersaults and lands. A light toss only makes
+  him glide.
+- `src/pet-model/` draws him. The desktop pet, the pet page and the packaging
+  tool share it:
+  - `pet-model-pose.ts` poses the bones for a clip and eases between clips.
+  - `pet-model-life.ts` adds what nobody animated: gaze, lids, blinking, ticking,
+    the dial, and loose parts that lag behind.
+  - `tin-materials.ts` is enamel, brass, glass and lamplight, and cuts his lids.
+  - `pet-model-studio.ts` is the room his paint and brass reflect.
+  - `pet-model-scene.ts` holds the lights and loads the model.
+
+An animation can carry notes for the live layer in its GLB `extras`: `look`
+(how freely he may look around), `resting`, `winds`, `calm`, `airborne`, `hand`
+and `parts`.
+
+## His spring
+
+A pet whose model has `wind-down`, `wound-down` and `wind-up` runs on a spring.
+`src/preload/pet/pet-clockwork.ts` owns it:
+
+- A full spring lasts 50 minutes. Sleep costs nothing, and petting refills it.
+- He only runs down while he hangs around. Anything he is asked to do still
+  plays, and he slumps again afterwards.
+- A click, petting, or **Wind up** in his menu winds him. **Wind down** in the
+  menu lets the spring run out at once.
+- It is not saved. A pet that appears is fully wound.
+
+Main only hears `none`, `running` or `stopped` (`src/pets/pet-clockwork.ts`) and
+keeps a stopped pet from wandering off or starting tricks.
+
+## Look and cost
+
+One set of baked pictures gives him colour, relief, shade, roughness and metal.
+The relief is stored without loss and with a little noise, because a mirror-like
+surface shows every rounding step. He is drawn at twice the screen's resolution
+and scaled down.
+
+Quality comes first here. On an Apple M4, two short readings each (2027-01-01,
+one pet, normal size) put Otto at 11 to 20 points of GPU load and 13 to 17
+points of one CPU core, and Hoodie Cat at 3 to 6 and 11 to 12. The higher Otto
+reading may include a moving cursor, which makes him draw more often. Windows
+and Linux are not measured yet.
+
+## Accessories
+
+The user picks Never, Always or, for accessories with moods, automatic. Choices
+are stored per pet in preferences and owned by `src/pets/pet-accessories.ts`.
+They are set on the pet page or in the pet's menu.
+
+## Try one
+
+`models/robot/try.sh` starts a separate test copy of OpenPets with Otto. To
+install any unpacked pet in a capture session, use `pet install <folder>` (see
+[Screenshots](/screenshots)).

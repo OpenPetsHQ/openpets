@@ -37,6 +37,8 @@ Docs here are the *narrative* layer on top of those maps.
   discovery, transports, the lease model, request methods, security.
 - **[pets.md](pets.md)** - the pet model end to end: spritesheets, reactions,
   reaction→animation mapping, installation, Codex pets, motion.
+- **[3d-pets.md](3d-pets.md)** - 3D pets: package, live player, spring, accessories
+  and how to try one.
 - **[motion-pets.md](motion-pets.md)** - Motion package direction, current
   contract boundary, ownership and acceptance evidence.
 - **[motion-rarity.md](motion-rarity.md)** - Motion pet and outfit rarity tiers,

@@ -24,6 +24,8 @@ at `docs/README.md`, then read the doc for the area you're touching:
   transports, the lease model, request surface, security.
 - **`docs/pets.md`** — pet model, reactions→animations→speech, installation,
   Codex pets, motion.
+- **`docs/3d-pets.md`** — 3D pets: Motion v3 package, live player, spring,
+  accessories and the measured cost.
 - **`docs/motion-pets.md`** — Motion v1/v2 package contract, validation limits,
   and acceptance evidence.
 - **`docs/pet-animations.md`** — living registry of pet animation bindings,
