@@ -225,6 +225,7 @@ export function createPetModelPlayer(options: PetModelPlayerOptions): PetModelPl
         }
         discardBody();
         body = next;
+        if (next.clockwork) options.onClockworkChanged("running");
       }, (error: unknown) => {
         unplayable.add(snapshotId);
         throw error;
@@ -333,7 +334,8 @@ export function createPetModelPlayer(options: PetModelPlayerOptions): PetModelPl
 
   function dress(item: Playback, view: PetModelView): void {
     const accessories: readonly MotionAccessory[] = item.appearance.assets.metadata.model?.accessories ?? [];
-    view.wear(new Set(resolveWornAccessoryIds(accessories, choices, mood)), !isDressed);
+    // A picture that stands still has no time to put anything on.
+    view.wear(new Set(resolveWornAccessoryIds(accessories, choices, mood)), !isDressed || item.still || paused);
     isDressed = true;
   }
 
@@ -350,7 +352,8 @@ export function createPetModelPlayer(options: PetModelPlayerOptions): PetModelPl
     const world = readWorld(rect, scale, at);
     if (!item.still) updateFlight(item, view, at);
     dress(item, view);
-    if (!flight) clockwork?.advance(seconds * 1000, springClip(item, view));
+    if (item.still || paused) clockwork?.settle(springClip(item, view));
+    else if (!flight) clockwork?.advance(seconds * 1000, springClip(item, view));
     view.render(poseOf(item, body, at), seconds, world);
     if (item.still || paused || flight) pixels = null;
   }
@@ -526,9 +529,12 @@ export function createPetModelPlayer(options: PetModelPlayerOptions): PetModelPl
     commandClockwork(command) {
       if (command === "wind-up") body?.clockwork?.windUp();
       else body?.clockwork?.windDown();
+      redrawWhilePaused();
     },
     clicked() {
-      if (body?.clockwork?.level() === 0) body.clockwork.windUp();
+      if (body?.clockwork?.level() !== 0) return;
+      body.clockwork.windUp();
+      redrawWhilePaused();
     },
     dispose() {
       disposed = true;

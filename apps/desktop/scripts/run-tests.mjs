@@ -202,7 +202,7 @@ async function main() {
   const { behaviorTests, contractTests, distChecks } = await discoverArtifacts(rootDir);
   if (!reuseDist) {
     await rm(join(rootDir, ".test-dist"), { force: true, recursive: true });
-    await rm(join(rootDir, ".tsbuildinfo", "tests.tsbuildinfo"), { force: true });
+    for (const name of ["tests", "tests-dom"]) await rm(join(rootDir, ".tsbuildinfo", `${name}.tsbuildinfo`), { force: true });
   }
   logDiscoveredArtifacts("behavior tests", behaviorTests);
   logDiscoveredArtifacts("contract tests", contractTests);
