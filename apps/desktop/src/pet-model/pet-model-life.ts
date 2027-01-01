@@ -1,4 +1,4 @@
-import { MathUtils, Quaternion, Vector3, type Bone } from "three";
+import { MathUtils, Quaternion, Vector3, type Object3D } from "three";
 
 import type { PetModel } from "./pet-model-scene.js";
 
@@ -86,7 +86,7 @@ const needleEmpty = MathUtils.degToRad(88);
 const needleFull = MathUtils.degToRad(-24);
 
 export function createPetModelLife(model: PetModel, random: () => number = Math.random): PetModelLife {
-  const bone = (name: string): Bone | null => model.bones.get(name) ?? null;
+  const bone = (name: string): Object3D | null => model.bones.get(name) ?? null;
   const head = bone("head");
   const body = bone("body");
   const antenna = bone("antenna");
@@ -132,7 +132,7 @@ export function createPetModelLife(model: PetModel, random: () => number = Math.
   const turn = new Quaternion();
 
   /** Turns a bone around an axis of the room instead of one of its own. */
-  function turnInRoom(item: Bone | null, axis: Vector3, angle: number): void {
+  function turnInRoom(item: Object3D | null, axis: Vector3, angle: number): void {
     if (!item?.parent || Math.abs(angle) < 1e-4) return;
     item.parent.getWorldQuaternion(parentTurn);
     turn.setFromAxisAngle(axis, angle);

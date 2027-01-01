@@ -54,6 +54,12 @@ test("buildProvisioningPrompt includes resolved command and bootstrap calls", ()
   assert.ok(prompt.includes(sampleCli.command));
 });
 
+test("both the prompt and the skill send agents to the 3D pet guide", () => {
+  for (const text of [buildProvisioningPrompt(sampleCli), buildProvisioningSkill(sampleCli)]) {
+    assert.ok(text.includes("https://docs.openpets.dev/customize-3d-pets.md"));
+  }
+});
+
 test("buildProvisioningSkill produces valid SKILL.md frontmatter and CLI pointer", () => {
   const skill = buildProvisioningSkill(sampleCli);
   assert.ok(skill.startsWith("---\nname: openpets\n"));

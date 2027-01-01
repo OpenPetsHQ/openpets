@@ -1,4 +1,4 @@
-import { LoopOnce, MathUtils, type AnimationAction, type AnimationClip, type AnimationMixer, type Bone, type Quaternion, type Vector3 } from "three";
+import { LoopOnce, MathUtils, type AnimationAction, type AnimationClip, type AnimationMixer, type Object3D, type Quaternion, type Vector3 } from "three";
 
 /**
  * Puts the bones in the pose a clip asks for, and eases over when the clip
@@ -19,7 +19,7 @@ interface BonePose {
 }
 
 interface PosedBone {
-  readonly bone: Bone;
+  readonly bone: Object3D;
   /** Where the model file has it. */
   readonly rest: BonePose;
   /** The clip's own pose. */
@@ -30,7 +30,7 @@ interface PosedBone {
   readonly from: BonePose;
 }
 
-const readPose = (bone: Bone): BonePose => ({
+const readPose = (bone: Object3D): BonePose => ({
   position: bone.position.clone(),
   quaternion: bone.quaternion.clone(),
   scale: bone.scale.clone(),
@@ -43,7 +43,7 @@ function copyPose(target: BonePose, source: BonePose): void {
 }
 
 export function createPetModelPoser(model: {
-  readonly bones: ReadonlyMap<string, Bone>;
+  readonly bones: ReadonlyMap<string, Object3D>;
   readonly clips: ReadonlyMap<string, AnimationClip>;
   readonly mixer: AnimationMixer;
 }): PetModelPoser {

@@ -79,6 +79,11 @@ The user picks Never, Always or, for accessories with moods, automatic. Choices
 are stored per pet in preferences and owned by `src/pets/pet-accessories.ts`.
 They are set on the pet page or in the pet's menu.
 
+A model may also carry parts of its own making: a shape whose material is not one
+of the built-in tin materials keeps its plain colour, and an empty node hung on a
+joint can hold it. [Customize a 3D pet](/customize-3d-pets) builds on that, and
+the AI Setup prompt sends agents there.
+
 ## Try one
 
 `models/robot/try.sh` starts a separate test copy of OpenPets with Otto. To

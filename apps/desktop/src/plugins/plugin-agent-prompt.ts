@@ -25,6 +25,10 @@ Change or fix one I have:
 - For a problem, run \`${cli} plugin inspect <id> --json\` and \`${cli} plugin logs <id>\`, and find the cause before you edit.
 - Keep the plugin's id, or my settings are lost.
 
+Play a pet's own animations from a plugin:
+- Run \`${cli} pet activities <pet-id> --json\` for the ids. \`ctx.pet.perform("pet:<pet-id>:<activity-id>")\` plays one. Check \`ctx.pet.capabilities()\` first, and do something else when the pet on screen doesn't have it.
+- To add a new animation or accessory to a 3D pet, read https://docs.openpets.dev/customize-3d-pets.md.
+
 Every time you change a plugin:
 - Cover the main behavior in test.js, then run \`${cli} plugin test <folder>\`.
 - Run \`${cli} plugin load <folder>\` to start it in my app. OpenPets then reloads it on every save.

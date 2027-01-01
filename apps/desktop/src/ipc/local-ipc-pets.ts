@@ -22,6 +22,7 @@ import {
   summarizePatchKeys,
   type LocalIpcManagementHandlers,
 } from "./local-ipc-management-shared.js";
+import { describe3dPet, type Pet3dFacts } from "./local-ipc-pet-3d-facts.js";
 
 function validateCompanionPatchInput(value: unknown): CompanionPatch {
   if (!isRecord(value) || Array.isArray(value)) {
@@ -61,9 +62,11 @@ export function createLocalIpcPetHandlers(): LocalIpcPetHandlers {
       const pets = await Promise.all(state.pets.installed.map(async (pet) => {
         const companion = companions.companions.find((item) => item.petId === pet.id);
         let format: "classic" | "motion" | undefined;
+        let about3d: Pet3dFacts = {};
         try {
           const presentation = await readInstalledPetPresentation(pet.id, pet.source?.kind === "team" ? "team" : "personal");
           format = presentation.format;
+          about3d = describe3dPet(pet, presentation);
         } catch {
           // Ignore broken pet presentation errors.
           format = undefined;
@@ -80,6 +83,7 @@ export function createLocalIpcPetHandlers(): LocalIpcPetHandlers {
             primary: companion.id === companions.primaryCompanionId,
           } : {}),
           ...(format ? { format } : {}),
+          ...about3d,
         };
       }));
       return {

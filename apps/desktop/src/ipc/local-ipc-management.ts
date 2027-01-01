@@ -17,6 +17,7 @@ import {
   type LocalIpcPetCatalogQuery,
   type LocalIpcPluginMarketplaceQuery,
 } from "./local-ipc-management-shared.js";
+import { describe3dPet, type Pet3dFacts } from "./local-ipc-pet-3d-facts.js";
 import { createLocalIpcPetHandlers } from "./local-ipc-pets.js";
 import { createLocalIpcPluginHandlers } from "./local-ipc-plugins.js";
 import { createLocalIpcProviderHandlers, getRedactedProvidersSnapshot } from "./local-ipc-providers.js";
@@ -45,11 +46,13 @@ export function createLocalIpcManagementHandlers(): LocalIpcManagementHandlers {
       const petsWithDetails = await Promise.all(state.pets.installed.map(async (pet) => {
         const companion = companions.companions.find((item) => item.petId === pet.id);
         let format: "classic" | "motion" | undefined;
+        let about3d: Pet3dFacts = {};
         let outfitsCount = 0;
         let activeOutfit: string | undefined;
         try {
           const presentation = await readInstalledPetPresentation(pet.id, pet.source?.kind === "team" ? "team" : "personal");
           format = presentation.format;
+          about3d = describe3dPet(pet, presentation);
         } catch {
           // Ignore presentation errors for broken pets.
           format = undefined;
@@ -83,6 +86,7 @@ export function createLocalIpcManagementHandlers(): LocalIpcManagementHandlers {
           broken: pet.broken === true,
           ...(pet.brokenReason ? { brokenReason: pet.brokenReason } : {}),
           ...(format ? { format } : {}),
+          ...about3d,
           primary: companion?.id === companions.primaryCompanionId,
           visible: companion?.visible ?? false,
           roamingEnabled: companion?.roamingEnabled ?? false,

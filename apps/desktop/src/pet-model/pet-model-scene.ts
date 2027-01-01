@@ -20,6 +20,7 @@ import {
   type Bone,
   type BufferGeometry,
   type Material,
+  type Object3D,
   type SkinnedMesh,
 } from "three";
 import { GLTFLoader, type GLTF } from "three/addons/loaders/GLTFLoader.js";
@@ -29,7 +30,8 @@ import { createTinMaterials, prepareTexture, type EyeCover, type PetModelPicture
 
 export interface PetModel {
   readonly root: Group;
-  readonly bones: ReadonlyMap<string, Bone>;
+  /** His joints, and any empty node someone hung on one to carry something new. */
+  readonly bones: ReadonlyMap<string, Object3D>;
   readonly clips: ReadonlyMap<string, AnimationClip>;
   readonly mixer: AnimationMixer;
   setPartVisible(name: string, visible: boolean): void;
@@ -177,33 +179,40 @@ export async function loadPetModel(bytes: ArrayBuffer): Promise<PetModel> {
   const pictures = await readPictures(gltf);
   const root = new Group();
   root.add(gltf.scene);
-  const bones = new Map<string, Bone>();
-  const skins: SkinnedMesh<BufferGeometry, Material>[] = [];
+  const bones = new Map<string, Object3D>();
+  const meshes: Mesh<BufferGeometry, Material>[] = [];
+  const parts = new Map<string, Object3D[]>();
   gltf.scene.traverse((node) => {
-    if ((node as Bone).isBone) bones.set(node.name, node as Bone);
-    if ((node as SkinnedMesh).isSkinnedMesh) skins.push(node as SkinnedMesh<BufferGeometry, Material>);
+    const isMesh = (node as Mesh).isMesh === true;
+    if (isMesh) meshes.push(node as Mesh<BufferGeometry, Material>);
+    if ((node as Bone).isBone || (!isMesh && node.parent && bones.has(node.parent.name))) bones.set(node.name, node);
+    const name = node.name.replace(/^part-/, "");
+    if (isMesh || name !== node.name) parts.set(name, [...(parts.get(name) ?? []), node]);
   });
   gltf.scene.updateMatrixWorld(true);
   const lids = ["lidL", "lidR"].map((name) => {
     const bone = bones.get(name);
     if (!bone) throw new Error(`3D pet has no ${name} bone.`);
     return { bone, rest: bone.position.clone(), centre: bone.getWorldPosition(new Vector3()) };
-  }) as [{ bone: Bone; rest: Vector3; centre: Vector3 }, { bone: Bone; rest: Vector3; centre: Vector3 }];
+  }) as [{ bone: Object3D; rest: Vector3; centre: Vector3 }, { bone: Object3D; rest: Vector3; centre: Vector3 }];
   const [left, right] = lids;
   const materials = createTinMaterials(pictures, [left.centre, right.centre]);
-  const parts = new Map<string, SkinnedMesh<BufferGeometry, Material>[]>();
-  for (const skin of skins) {
-    const name = skin.name.replace(/^part-/, "");
-    const wanted = materialNames.find((candidate) => candidate === skin.material.name) ?? "paint";
-    skin.material.dispose();
-    skin.material = materials.byName[wanted];
-    skin.frustumCulled = false;
-    const isSolid = wanted !== "glass" && wanted !== "glow";
-    skin.castShadow = isSolid;
-    skin.receiveShadow = isSolid;
-    if (wanted === "lid") skin.customDepthMaterial = materials.lidShadow;
-    if (wanted === "glass") skin.renderOrder = 1;
-    parts.set(name, [...(parts.get(name) ?? []), skin]);
+  const ownMaterials = new Set<Material>();
+  for (const mesh of meshes) {
+    const wanted = materialNames.find((candidate) => candidate === mesh.material.name);
+    if (wanted) {
+      mesh.material.dispose();
+      mesh.material = materials.byName[wanted];
+    } else {
+      // Something added to him keeps its own colour: his baked pictures have no place for it.
+      ownMaterials.add(mesh.material);
+    }
+    mesh.frustumCulled = false;
+    const isSolid = wanted ? wanted !== "glass" && wanted !== "glow" : !mesh.material.transparent;
+    mesh.castShadow = isSolid;
+    mesh.receiveShadow = isSolid;
+    if (wanted === "lid") mesh.customDepthMaterial = materials.lidShadow;
+    if (wanted === "glass") mesh.renderOrder = 1;
   }
   const coverOf = ({ bone, rest }: (typeof lids)[number], outward: number): EyeCover => {
     const cover = {
@@ -227,10 +236,11 @@ export async function loadPetModel(bytes: ArrayBuffer): Promise<PetModel> {
       materials.setEyes(coverOf(left, 1), coverOf(right, -1));
     },
     dispose() {
-      for (const skin of skins) {
-        skin.geometry.dispose();
-        skin.skeleton.dispose();
+      for (const mesh of meshes) {
+        mesh.geometry.dispose();
+        if ((mesh as Partial<SkinnedMesh>).isSkinnedMesh) (mesh as unknown as SkinnedMesh).skeleton.dispose();
       }
+      for (const material of ownMaterials) material.dispose();
       materials.dispose();
     },
   };

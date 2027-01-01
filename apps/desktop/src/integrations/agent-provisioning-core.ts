@@ -46,6 +46,9 @@ export function formatBundledCliCommand(options: {
   return `"${nodeTrimmed}" ${cliQuoted}`;
 }
 
+/** How an agent adds accessories and animations to a 3D pet. */
+export const pet3dGuideUrl = "https://docs.openpets.dev/customize-3d-pets";
+
 export function buildProvisioningPrompt(cli: AiSetupCliInfo): string {
   const cmd = cli.command;
 
@@ -61,6 +64,7 @@ export function buildProvisioningPrompt(cli: AiSetupCliInfo): string {
     "2. Use `--json` for structured output (and `--json -` via stdin for nested JSON payloads if needed).",
     "3. Double-check with me before removing installed pets, uninstalling plugins, or resetting plugin data.",
     "4. After applying changes, verify the final state and optionally send a short greeting with `say` so I see my pet respond.",
+    `5. My 3D pets (\`is3d\` in \`context --json\`) can get new accessories and animations, and plugins can play those. When I ask for that, first read ${pet3dGuideUrl}.md and work on a copy of the pet, never in its installed folder.`,
   ];
 
   return lines.join("\n");
@@ -97,6 +101,7 @@ export function buildProvisioningSkill(cli: AiSetupCliInfo): string {
     "- **Unified Settings & Quiet Hours:** `settings get --json`, `settings set --json '{...}'` (covers scale, motion speed, physics, bubbles, shortcuts, theme, locale, quietHours, and plugin audio/voice/mic gates).",
     "- **Assistant Providers:** `provider list --json`, `provider save ...` (prefer `--api-key-env ENV_VAR`), `provider select --role text|stt|tts <id>`, `provider test <id>`.",
     "- **Custom Plugins / Automations:** `plugin new <name>`, `plugin copy <id>` (editable copy of an installed plugin; `--name` makes it a separate one), `plugin validate <dir>`, `plugin test <dir>`, `plugin load <dir>` (returns once it runs; OpenPets then reloads on every save), `plugin reload <id>`, `plugin logs <id>`.",
+    `- **3D pets:** pets with \`is3d\` in \`context --json\` can get new accessories and animations. Read ${pet3dGuideUrl}.md first. Copy the pet's \`folder\`, give the copy its own id, change it there, then \`pet install --from-folder <dir> --show\` and \`pet play <id> <activity>\`.`,
     "- **Diagnostics:** `diagnostics --json`, `doctor --json`.",
     "",
     "## Safety & Verification",
