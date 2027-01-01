@@ -25,6 +25,7 @@ import {
 } from "three";
 import { GLTFLoader, type GLTF } from "three/addons/loaders/GLTFLoader.js";
 
+import { lidTravel } from "./pet-model-face.js";
 import { createStudioReflections } from "./pet-model-studio.js";
 import { createTinMaterials, prepareTexture, type EyeCover, type PetModelPictures, type TinMaterialName } from "./tin-materials.js";
 
@@ -167,9 +168,6 @@ export function createPetModelStage(canvas: HTMLCanvasElement, drawing: PetModel
     },
   };
 }
-
-/** A lid joint has no shape that turns. How far it was moved says how the eye is covered. */
-const lidTravel = 0.1;
 
 const materialNames: readonly TinMaterialName[] = ["paint", "metal", "lid", "glass", "glow"];
 

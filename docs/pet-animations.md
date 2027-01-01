@@ -9,6 +9,7 @@ This document is the maintained source of truth for **which pet animations exist
 For adjacent contracts, see:
 
 - [Motion pets](/motion-pets) — Motion v1/v2 package format, bindings, and validation ceilings.
+- [3D pets](/3d-pets) — the live model, its spring and accessories.
 - [Pets](/pets) — pet windows, Classic spritesheets, installation, wardrobe, and physics/motion engine.
 - [Official plugins](/official-plugins) — companion plugin lineup and bundling/enabled defaults.
 - [Plugin SDK4](/sdk) — public `pet.capabilities`, `pet.holdState`, and `pet.perform` contract.
@@ -78,6 +79,18 @@ Finite one-shot animations triggered via `perform` through `apps/desktop/src/com
 | --- | --- | --- | --- | --- |
 | `bindings.held` | `loop` | Active | Dragging a Motion v2 pet once pointer movement exceeds the 4 px drag threshold (`apps/desktop/pet-preload.cjs` → `setDragDirection` → `pet-body-coordinator.cjs`). Direction-agnostic so swinging left/right keeps one continuous loop; plain clicks never flash `held`. | Clean click-vs-drag separation. |
 | `bindings.fetch` (`pickup`, `carryLeft`, `carryRight`, `release`, `ball`) | mixed | Active | Right-click → **Play fetch...** (`apps/desktop/src/pet-fetch.ts`, `pet-fetch-session.ts`, `pet-walk.ts`, `pet-fetch-playback.ts`). Chase and carry play turn → whole strides → turn back, and the window moves only while the feet do. Ending a session cleanly after ≥1 completed round triggers an advisory `celebrate`. | Host-owned exclusive play session. |
+
+### 3D pets
+
+A 3D pet plays every binding above from its model. These triggers exist only for
+3D pets; [3D pets](/3d-pets) explains the player itself.
+
+| Trigger | Status | What happens and who owns it |
+| --- | --- | --- |
+| `model.accessories[].during` (`focusing`, `resting`) | Active | An accessory on automatic is worn while the winning companion state is in its list. The pet window decides, and the saved choice lives in `apps/desktop/src/pets/pet-accessories.ts`. |
+| Left-click on a pet that is running down or has stopped | Active | His wind-up animation plays and the spring is full again (`apps/desktop/src/preload/pet/pet-clockwork.ts`). |
+| Pet menu → **Wind up** / **Wind down** | Active | Fills the spring, or lets it run out (`apps/desktop/src/pets/pet-clockwork.ts`). |
+| Spring ran out | Active | He holds his `wound-down` pose, and roaming stays on the `"wound-down"` hold until he is wound (`pet-clockwork.ts` → `pet-motion-engine.ts`). |
 
 ---
 

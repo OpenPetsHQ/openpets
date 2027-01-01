@@ -8,6 +8,13 @@ const looks = {
   "3d": { className: "is-3d", labelKey: "pets.badge.3d" },
 } as const;
 
+/** The sticker and its name for one kind of pet. */
+export function petFormatLook(isMotion: boolean, is3d = false): (typeof looks)[keyof typeof looks] {
+  if (is3d) return looks["3d"];
+  if (isMotion) return looks.motion;
+  return looks.classic;
+}
+
 /**
  * Tells the kinds of pets apart. It is a small sticker rather than a pill, so it
  * never looks clickable: Motion leans forward with racing stripes, Classic has
@@ -19,7 +26,7 @@ export function PetFormatBadge({ isMotion, is3d = false }: {
   readonly is3d?: boolean;
 }) {
   const { t } = useI18n();
-  const look = is3d ? looks["3d"] : isMotion ? looks.motion : looks.classic;
+  const look = petFormatLook(isMotion, is3d);
   return (
     <span className={`cc-format-badge ${look.className}`}>
       <span>{t(look.labelKey)}</span>
