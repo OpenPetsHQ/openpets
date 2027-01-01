@@ -221,14 +221,15 @@ export function PetModelPreview({ model, preview, label, worn, speed, paused, vi
 }
 
 /** An installed 3D pet sitting around, dressed as on the desktop, where there is nothing to choose or turn. */
-export function LivePetModelPreview({ petId, preview, label, speed, api }: {
+export function LivePetModelPreview({ petId, changedAt, preview, label, speed, api }: {
   readonly petId: string;
+  readonly changedAt: number | undefined;
   readonly preview: Extract<Preview, { readonly format: "motion" }>;
   readonly label: string;
   readonly speed: number;
   readonly api: PetModelApi;
 }) {
-  const { model } = usePetModel(petId, api);
+  const { model } = usePetModel(petId, changedAt, api);
   const facts = model?.facts;
   const worn = useMemo(() => (facts ? accessoriesDuring(facts, null, null) : new Set<string>()), [facts]);
   return (

@@ -153,6 +153,7 @@ function StagePet({ pet, name, motionPlaybackApi }: {
     return (
       <LivePetModelPreview
         petId={pet.id}
+        changedAt={pet.changedAt}
         preview={idlePreview}
         label={name}
         speed={motionPlaybackApi.speed}

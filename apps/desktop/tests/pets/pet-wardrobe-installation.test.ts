@@ -201,12 +201,19 @@ try {
   writeFileSync(join(motionFolder, "clips", "idle.webp"), motionBytes);
   await installPetFromFolderWithResult(motionFolder);
   assert.equal((await readInstalledPetPackage("motion-pet")).format, "motion");
-  assert.deepEqual(await readInstalledPetPresentation("motion-pet"), {
+  const presentation = await readInstalledPetPresentation("motion-pet");
+  assert.ok(presentation.format === "motion");
+  const { changedAt, ...motionFacts } = presentation;
+  assert.deepEqual(motionFacts, {
     format: "motion", previewFormat: "image", previewWidth: 16, previewHeight: 16,
     capabilities: { outfits: false, activities: false, gaze: false },
     motionCapabilities: { outfitsCount: 1, fetch: false, tricksCount: 0, care: false },
     is3d: false,
   });
+  // The same pet installed again looks new to an open page.
+  await installPetFromFolderWithResult(motionFolder);
+  const reinstalled = await readInstalledPetPresentation("motion-pet");
+  assert.ok(reinstalled.format === "motion" && reinstalled.changedAt > changedAt);
   const motionPreview = await readInstalledPetPreview("motion-pet");
   assert.equal(motionPreview.mimeType, "image/png");
   const previewFacts = await sharp(motionPreview.bytes).metadata();

@@ -143,14 +143,14 @@ export function PetDetailPage({
   const wardrobe = usePetWardrobe(usable ? pet.id : null, wardrobeApi);
   // The saved outfit until the wardrobe answers, so the pet never flashes its default clothes.
   const outfitId = wardrobe.wardrobe?.wearing ?? wardrobe.wardrobe?.requested ?? pet.outfitId ?? defaultOutfitId;
-  const catalog = usePetAnimationCatalog(usable ? pet.id : null, outfitId, api);
+  const catalog = usePetAnimationCatalog(usable ? pet.id : null, pet.changedAt, outfitId, api);
   const activitiesApi = useMemo<PetActivitiesApi>(() => ({
     load: api.getPetActivities,
     setEnabled: api.setPetActivityEnabled,
     play: api.playPetActivity,
   }), [api.getPetActivities, api.setPetActivityEnabled, api.playPetActivity]);
 
-  const model = usePetModel(usable && pet.is3d ? pet.id : null, api);
+  const model = usePetModel(usable && pet.is3d ? pet.id : null, pet.changedAt, api);
   const [tryingOn, setTryingOn] = useState<string | null>(null);
 
   const scene = resolvePreviewScene({

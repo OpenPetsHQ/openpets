@@ -46,6 +46,7 @@ export type PetEntry = Omit<ControlCenterCatalogUiPet, "description" | "zip"> & 
   thumbnail?: string;
   capabilities?: { outfits: boolean; activities: boolean; gaze: boolean };
   is3d?: boolean;
+  changedAt?: number;
   unlockState?: MotionUnlockState;
   spriteLayout?: PetSpriteLayout;
   stats?: CatalogPetInsights | null;
@@ -355,6 +356,7 @@ export function buildMyPetsList(options: {
       spriteLayout: entry?.spriteLayout,
       format: entry?.format ?? installed.format,
       is3d: installed.is3d,
+      changedAt: installed.changedAt,
       rarity: entry?.rarity ?? installed.rarity,
       edition: entry?.edition ?? installed.edition,
       previewFormat: entry?.previewFormat,

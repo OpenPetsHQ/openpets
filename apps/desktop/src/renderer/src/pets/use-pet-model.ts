@@ -26,8 +26,11 @@ export interface PetModelState {
   readonly choose: (accessoryId: string, choice: PetAccessoryChoice) => void;
 }
 
-/** One installed 3D pet's model and what it may wear. Pass null for any other pet. */
-export function usePetModel(petId: string | null, api: PetModelApi): PetModelState {
+/**
+ * One installed 3D pet's model and what it may wear. Pass null for any other pet.
+ * A new `changedAt` means he was installed again, so everything is read again.
+ */
+export function usePetModel(petId: string | null, changedAt: number | undefined, api: PetModelApi): PetModelState {
   const [model, setModel] = useState<LoadedPetModel | null>(null);
   const [error, setError] = useState("");
   const apiRef = useRef(api);
@@ -70,7 +73,7 @@ export function usePetModel(petId: string | null, api: PetModelApi): PetModelSta
       facts.invalidate();
       unsubscribe();
     };
-  }, [petId, facts, showFacts]);
+  }, [petId, changedAt, facts, showFacts]);
 
   const choose = useCallback((accessoryId: string, choice: PetAccessoryChoice): void => {
     if (!petId) return;

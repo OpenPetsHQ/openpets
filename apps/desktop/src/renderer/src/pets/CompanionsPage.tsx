@@ -47,6 +47,7 @@ export type CompanionCardPet = {
   readonly spriteLayout?: PetSpriteLayout;
   readonly format?: "classic" | "motion";
   readonly is3d?: boolean;
+  readonly changedAt?: number;
   readonly rarity?: CatalogPetRarity;
   readonly edition?: string;
   readonly previewFormat?: "image" | "atlas";
@@ -281,6 +282,7 @@ function CompanionCard({ pet, primary, busy, reducedMotion = false, motionPlayba
           {animating && pet.is3d && motionPlaybackApi && idleMotionPreview?.format === "motion" ? (
             <LivePetModelPreview
               petId={pet.id}
+              changedAt={pet.changedAt}
               preview={idleMotionPreview}
               label={name}
               speed={motionPlaybackApi.speed}
