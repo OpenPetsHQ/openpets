@@ -1,5 +1,5 @@
-import React from "react";
-import { IconPlayerPlay } from "@tabler/icons-react";
+import React, { useMemo, useState } from "react";
+import { IconArrowsHorizontal, IconPlayerPlay } from "@tabler/icons-react";
 
 import type { CatalogMotionPreviewClip } from "@open-pets/pet-format/catalog-validation";
 import type { PetAnimationEntry } from "../../../pets/pet-animation-catalog-types.js";
@@ -10,10 +10,12 @@ import { petAnimationLabel, petAnimationWhen } from "./pet-animation-labels.js";
 import type { ExploreClassicAnimation } from "./pet-browser-helpers.js";
 import type { PetDetailPet, PetDetailTranslate } from "./pet-detail-types.js";
 import { PetAnimationPreview } from "./PetAnimationPreview.js";
+import { PetModelPreview } from "./PetModelPreview.js";
 import { PetStage } from "./PetStage.js";
 import { plainScene, type PreviewScene } from "./preview-scene.js";
 import { ScenePicker, type CustomSceneControls } from "./ScenePicker.js";
 import type { PetActivitiesState } from "./use-pet-activities.js";
+import { accessoriesDuring, type LoadedPetModel } from "./use-pet-model.js";
 
 /**
  * Main stage: the selected animation or catalog preview clip fills the panel
@@ -33,6 +35,10 @@ export function PreviewPanel({
   onTogglePlaying,
   onStep,
   activities,
+  model,
+  tryingOn,
+  motionSpeed,
+  visible,
   scene,
   customScenes,
   onChooseScene,
@@ -53,11 +59,23 @@ export function PreviewPanel({
   /** Show the previous (-1) or next (1) animation; null when there is only one. */
   readonly onStep: ((direction: -1 | 1) => void) | null;
   readonly activities: PetActivitiesState;
+  /** An installed 3D pet, once its model is here. */
+  readonly model: LoadedPetModel | null;
+  /** The accessory the user is pointing at. */
+  readonly tryingOn: string | null;
+  readonly motionSpeed: number;
+  /** False while the preview is scrolled out of view. */
+  readonly visible: boolean;
   readonly scene: PreviewScene;
   readonly customScenes: CustomSceneControls;
   readonly onChooseScene: (sceneId: string) => void;
   readonly t: PetDetailTranslate;
 }) {
+  const [hasTurned, setHasTurned] = useState(false);
+  const worn = useMemo(
+    () => (model ? accessoriesDuring(model.facts, entry, tryingOn) : new Set<string>()),
+    [model, entry, tryingOn],
+  );
   const isExploreClassic = !usable && pet.format !== "motion" && Boolean(pet.spritesheet);
   const catalogMotionClip = !usable && pet.format === "motion"
     ? safePetImage(exploreMotion?.url ?? pet.previewClip)
@@ -96,6 +114,7 @@ export function PreviewPanel({
       note={whenHint}
       isLive={usable && playing && !pausedByUser}
       isMotion={pet.format === "motion"}
+      is3d={pet.is3d}
       isOwnPet={Boolean(stillSrc)}
       sceneUrl={stageScene.imageUrl}
       player={{ paused: pausedByUser, onToggle: canTogglePlay ? onTogglePlaying : null, onStep }}
@@ -106,10 +125,30 @@ export function PreviewPanel({
         </>
       )}
       bottomActions={usable && (
-        <ScenePicker scene={scene} petName={petName} customScenes={customScenes} onChoose={onChooseScene} t={t} />
+        <>
+          {model && !hasTurned && (
+            <span className="cc-stage-pill cc-stage-hint">
+              <IconArrowsHorizontal aria-hidden="true" />
+              {t("accessories.spin")}
+            </span>
+          )}
+          <ScenePicker scene={scene} petName={petName} customScenes={customScenes} onChoose={onChooseScene} t={t} />
+        </>
       )}
     >
-      {usable && entry?.preview ? (
+      {usable && pet.is3d && entry?.preview?.format === "motion" ? (
+        <PetModelPreview
+          model={model}
+          preview={entry.preview}
+          label={label}
+          worn={worn}
+          speed={motionSpeed}
+          paused={pausedByUser}
+          visible={visible}
+          turnable
+          onTurned={() => setHasTurned(true)}
+        />
+      ) : usable && entry?.preview ? (
         <PetAnimationPreview
           key={entry.id}
           preview={entry.preview}

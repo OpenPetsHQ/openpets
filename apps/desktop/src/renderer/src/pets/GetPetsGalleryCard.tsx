@@ -70,7 +70,7 @@ export function GalleryCard({
   const [focused, setFocused] = useState(false);
   const isMotion = pet.format === "motion";
   const formatClass = isMotion ? "is-motion" : "is-classic";
-  const formatLabel = t(isMotion ? "pets.badge.motion" : "pets.badge.classic");
+  const formatLabel = t(pet.is3d ? "pets.badge.3d" : isMotion ? "pets.badge.motion" : "pets.badge.classic");
   const animating = (hovered || focused) && !reducedMotion;
   const favorited = Boolean(pet.favorited);
   const progress = getInstallProgressForPet(installProgress, pet.id);
@@ -130,7 +130,7 @@ export function GalleryCard({
         onBlur={() => setFocused(false)}
       >
         <span className={`cc-card-art cc-pet-backdrop ${formatClass}`}>
-          <PetFormatBadge isMotion={isMotion} />
+          <PetFormatBadge isMotion={isMotion} is3d={pet.is3d} />
           {pet.featured && <FeaturedBadge />}
           {hasWardrobe && (
             <span className="cc-card-corner-badge" title={t("cc.getPets.card.wardrobe")}>

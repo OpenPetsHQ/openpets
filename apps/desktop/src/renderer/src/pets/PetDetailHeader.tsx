@@ -174,7 +174,7 @@ export function PetDetailHeader({
               {pet.displayName}
             </span>
           )}
-          <span className="cc-pet-meta-item"><PetFormatBadge isMotion={isMotion} /></span>
+          <span className="cc-pet-meta-item"><PetFormatBadge isMotion={isMotion} is3d={pet.is3d} /></span>
           {companion && daysTogether > 0 && (
             <span className="cc-pet-meta-item" title={t("cc.pet.togetherHint")}>
               <IconCalendarHeart />

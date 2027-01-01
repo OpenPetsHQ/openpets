@@ -63,6 +63,7 @@ export type GetPetsCardPet = {
   readonly spriteLayout?: PetSpriteLayout;
   readonly format?: "classic" | "motion";
   readonly previewFormat?: "image" | "atlas";
+  readonly is3d?: boolean;
   readonly previewWidth?: number;
   readonly previewHeight?: number;
   readonly zipBytes?: number;

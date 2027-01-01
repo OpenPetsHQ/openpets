@@ -15,7 +15,7 @@ import type { PetSpriteLayout } from "../pet-preview-state.js";
 import type { PetMakeover } from "../studio/pet-makeover.js";
 
 export type PetDetailTranslate = (key: string, vars?: Record<string, string | number>) => string;
-export type PetTab = "animations" | "outfits" | "personality" | "behavior";
+export type PetTab = "animations" | "outfits" | "accessories" | "personality" | "behavior";
 
 /** The pet facts this page shows; a subset of the Pets view's entry. */
 export interface PetDetailPet {
@@ -28,6 +28,8 @@ export interface PetDetailPet {
   readonly spritesheet?: string;
   readonly spriteLayout?: PetSpriteLayout;
   readonly format?: "classic" | "motion";
+  /** An installed pet drawn live from a 3D model. */
+  readonly is3d?: boolean;
   readonly previewFormat?: "image" | "atlas";
   readonly previewWidth?: number;
   readonly previewHeight?: number;
@@ -83,6 +85,10 @@ export type PetDetailApi = Pick<
   | "getPetActivities"
   | "setPetActivityEnabled"
   | "playPetActivity"
+  | "getPetModelFacts"
+  | "getPetModel"
+  | "updatePetAccessory"
+  | "onPetAccessoriesChanged"
   | "getProviderProfiles"
   | "getUsageProgress"
 > & {

@@ -10,6 +10,7 @@ import type {
 import type { AgentProvisioningActivityItem } from "../integrations/agent-provisioning-service.js";
 import type { PetInstallProgress } from "../pets/pet-installation.js";
 import { subscribeRenderedOutfits } from "../pets/pet-wardrobe-render-state.js";
+import { subscribePetAccessoryChanges } from "../pets/pet-accessories.js";
 import { subscribePetWardrobeChanges } from "../pets/pet-wardrobe.js";
 import { debug, error as logError, info, warn } from "../shared/logger.js";
 import { createHardenedBrowserWindow } from "../shared/window-factory.js";
@@ -269,6 +270,9 @@ export function openControlCenterWindowTarget(target: ControlCenterRouteTarget):
 
   controlCenterWindow = window;
   const unsubscribeWardrobe = subscribePetWardrobeChanges(broadcastWardrobeChanged);
+  const unsubscribeAccessories = subscribePetAccessoryChanges((petId) => {
+    sendControlCenterEvent("openpets:pet-accessories-changed", petId);
+  });
   const unsubscribeRendered = subscribeRenderedOutfits(broadcastWardrobeChanged);
   // Capture webContents.id now, before it can ever be destroyed -- the
   // "closed" handler below fires after window.webContents is already gone,
@@ -300,6 +304,7 @@ export function openControlCenterWindowTarget(target: ControlCenterRouteTarget):
   });
   window.on("closed", () => {
     unsubscribeWardrobe();
+    unsubscribeAccessories();
     unsubscribeRendered();
     windowCleanupCallbacks.onClosed?.(webContentsId);
     controlCenterWindow = null;

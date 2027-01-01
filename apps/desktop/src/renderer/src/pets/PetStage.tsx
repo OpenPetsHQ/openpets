@@ -17,6 +17,7 @@ export function PetStage({
   note,
   isLive = false,
   isMotion = false,
+  is3d = false,
   isOwnPet = false,
   sceneUrl = null,
   player,
@@ -30,6 +31,8 @@ export function PetStage({
   /** Marks an animation that is playing right now. */
   readonly isLive?: boolean;
   readonly isMotion?: boolean;
+  /** A 3D pet brings its own shadow. */
+  readonly is3d?: boolean;
   /** An installed pet's still stands exactly where its animation will. */
   readonly isOwnPet?: boolean;
   readonly sceneUrl?: string | null;
@@ -48,6 +51,7 @@ export function PetStage({
           "cc-stage",
           sceneUrl ? "has-scene" : "cc-pet-backdrop",
           isMotion ? "is-motion" : "is-classic",
+          is3d ? "is-3d" : "",
           isOwnPet ? "is-own-pet" : "",
         ].join(" ")}
       >

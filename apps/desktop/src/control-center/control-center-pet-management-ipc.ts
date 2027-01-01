@@ -18,6 +18,7 @@ import type { getAppStateSnapshot } from "../state/state-store.js";
 import type { OpenPetsStateV1 } from "../state/app-state-types.js";
 import type { InstalledPetPresentation } from "../pets/installed-pet-layout.js";
 import type { PetAnimationCatalog } from "../pets/pet-animation-catalog-types.js";
+import type { PetModelSnapshot } from "../pets/pet-accessories-types.js";
 import type { PetWardrobeSnapshot } from "../pets/pet-wardrobe-types.js";
 import type { StudioResult } from "../studio/studio-contract.js";
 
@@ -93,6 +94,9 @@ export type ControlCenterPetManagementIpcDependencies = {
   readonly syncPinnedPets: () => void;
   /** Wardrobe view for one installed pet, or null when it has no outfits. */
   readonly getPetWardrobeSnapshot: (petId: string) => Promise<PetWardrobeSnapshot | null>;
+  readonly getPetModelSnapshot: (petId: string) => Promise<PetModelSnapshot | null>;
+  readonly readInstalledPetModel: (petId: string) => Promise<Uint8Array>;
+  readonly updatePetAccessory: (petId: string, accessoryId: string, choice: unknown) => Promise<PetModelSnapshot | null>;
   /** Everything one installed pet can show in one outfit, for the pet detail page. */
   readonly getPetAnimations: (petId: string, outfitId: string) => Promise<PetAnimationCatalog>;
   /** Encoded bytes of one declared Motion clip, for speed-aware previews. */
@@ -156,6 +160,9 @@ export function installControlCenterPetManagementIpcHandlers({
   /** Bring pinned pet windows in line with the pinned-pet preference after install/remove. */
   syncPinnedPets,
   getPetWardrobeSnapshot,
+  getPetModelSnapshot,
+  readInstalledPetModel,
+  updatePetAccessory,
   getPetAnimations,
   getPetAnimationClip,
   updatePetWardrobe,
@@ -311,6 +318,24 @@ export function installControlCenterPetManagementIpcHandlers({
   registerHandle("openpets:get-pet-wardrobe", async (_event, petId: unknown) => {
     if (typeof petId !== "string") throw new Error("Invalid pet id.");
     return getPetWardrobeSnapshot(petId);
+  });
+
+  registerHandle("openpets:get-pet-model-facts", async (_event, petId: unknown) => {
+    if (typeof petId !== "string") throw new Error("Invalid pet id.");
+    return getPetModelSnapshot(petId);
+  });
+
+  registerHandle("openpets:get-pet-model", async (_event, petId: unknown) => {
+    if (typeof petId !== "string") throw new Error("Invalid pet id.");
+    return readInstalledPetModel(petId);
+  });
+
+  registerHandle("openpets:update-pet-accessory", async (_event, payload: unknown) => {
+    if (typeof payload !== "object" || payload === null || !("petId" in payload) || !("accessoryId" in payload) || !("choice" in payload)
+      || typeof payload.petId !== "string" || typeof payload.accessoryId !== "string") {
+      throw new Error("Invalid accessory update.");
+    }
+    return updatePetAccessory(payload.petId, payload.accessoryId, payload.choice);
   });
 
   registerHandle("openpets:get-pet-animations", async (_event, payload: unknown) => {

@@ -56,6 +56,26 @@ export const whatsNewPreviewEnvVar = "OPENPETS_WHATS_NEW_PREVIEW";
 
 export const whatsNewEntries: readonly WhatsNewEntry[] = [
   {
+    version: "5.1.0",
+    headlineKey: "whatsNew.v5_1_0.headline",
+    summaryKey: "whatsNew.v5_1_0.summary",
+    items: [
+      { titleKey: "whatsNew.v5_1_0.spring.title", bodyKey: "whatsNew.v5_1_0.spring.body" },
+      { titleKey: "whatsNew.v5_1_0.accessories.title", bodyKey: "whatsNew.v5_1_0.accessories.body" },
+      { titleKey: "whatsNew.v5_1_0.find.title", bodyKey: "whatsNew.v5_1_0.find.body" },
+    ],
+    art: "5.1.0-otto.webp",
+    artAltKey: "whatsNew.v5_1_0.artAlt",
+    links: [
+      {
+        id: "release-notes",
+        labelKey: "whatsNew.releaseNotes",
+        url: "https://github.com/OpenPetsHQ/openpets/releases/tag/v5.1.0",
+        emphasis: "secondary",
+      },
+    ],
+  },
+  {
     version: "5.0.0",
     headlineKey: "whatsNew.v5_0_0.headline",
     summaryKey: "whatsNew.v5_0_0.summary",

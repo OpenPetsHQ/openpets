@@ -257,6 +257,44 @@ body.theme-dark [data-pet-tone="rose"] {
   width: 1.5px;
 }
 
+/* A block seen from the corner: a face, its top and its side. */
+.cc-format-badge.is-3d {
+  margin: 3px 3px 0 0;
+  color: #ffffff;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.cc-format-badge.is-3d > span {
+  position: relative;
+  padding: 0 7px;
+  background: #d9541e;
+}
+
+.cc-format-badge.is-3d::before,
+.cc-format-badge.is-3d::after {
+  content: "";
+  position: absolute;
+}
+
+.cc-format-badge.is-3d::before {
+  top: -3px;
+  left: 1.5px;
+  width: 100%;
+  height: 3px;
+  background: #f2935f;
+  transform: skewX(-45deg);
+}
+
+.cc-format-badge.is-3d::after {
+  top: -1.5px;
+  right: -3px;
+  width: 3px;
+  height: 100%;
+  background: #a63a10;
+  transform: skewY(-45deg);
+}
+
 .cc-format-badge.is-classic {
   color: var(--cc-ink-2);
   font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
@@ -3308,6 +3346,32 @@ body.theme-dark .cc-stage-pill {
   flex: none;
 }
 
+/* A 3D pet is drawn with the shadow under its own feet. */
+.cc-stage.is-3d::after,
+.cc-card-art.is-3d::after {
+  content: none;
+}
+
+.cc-stage-hint {
+  color: var(--cc-ink-2);
+  font-weight: 500;
+  pointer-events: none;
+}
+
+.cc-model-preview.is-turnable {
+  cursor: grab;
+  touch-action: pan-y;
+}
+
+.cc-model-preview.is-turnable:active {
+  cursor: grabbing;
+}
+
+/* Hidden rather than absent: the model draws into this canvas before it is shown. */
+.cc-model-preview.is-waiting {
+  visibility: hidden;
+}
+
 /* Below the picture, so the words never cover the pet. */
 .cc-stage-caption {
   display: flex;
@@ -3634,6 +3698,50 @@ body.theme-dark .cc-stage-pill {
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+}
+
+.cc-accessory-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(236px, 330px));
+  gap: 12px;
+}
+
+.cc-accessory {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 10px 10px;
+  border-radius: 12px;
+  background: var(--cc-art);
+  color: var(--cc-ink);
+}
+
+.cc-accessory-art {
+  display: grid;
+  place-items: end center;
+  aspect-ratio: 5 / 4;
+  overflow: hidden;
+}
+
+.cc-accessory-art > img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center bottom;
+  user-select: none;
+}
+
+.cc-accessory-name {
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.cc-accessory .cc-segmented button {
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .cc-sticky-dock {
