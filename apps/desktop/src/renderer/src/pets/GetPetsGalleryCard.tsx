@@ -32,7 +32,7 @@ import {
 } from "./pet-browser-helpers.js";
 import type { GetPetsCardPet } from "./GetPetsPage.js";
 import { FeaturedBadge } from "./FeaturedBadge.js";
-import { PetFormatBadge } from "./PetFormatBadge.js";
+import { PetFormatBadge, petFormatLook } from "./PetFormatBadge.js";
 import { petTone } from "./pet-tone.js";
 
 /** Uniform gallery card for both Motion and Classic pets on the Get pets index. */
@@ -70,7 +70,7 @@ export function GalleryCard({
   const [focused, setFocused] = useState(false);
   const isMotion = pet.format === "motion";
   const formatClass = isMotion ? "is-motion" : "is-classic";
-  const formatLabel = t(pet.is3d ? "pets.badge.3d" : isMotion ? "pets.badge.motion" : "pets.badge.classic");
+  const formatLabel = t(petFormatLook(isMotion, pet.is3d).labelKey);
   const animating = (hovered || focused) && !reducedMotion;
   const favorited = Boolean(pet.favorited);
   const progress = getInstallProgressForPet(installProgress, pet.id);

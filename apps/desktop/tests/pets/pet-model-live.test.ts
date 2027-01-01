@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { AnimationClip, AnimationMixer, Bone, Group, MathUtils, Quaternion, QuaternionKeyframeTrack, Vector3 } from "three";
 
+import { lidTravel, pupilReach } from "../../src/pet-model/pet-model-face.js";
 import { createPetModelLife, type PetModelSurroundings } from "../../src/pet-model/pet-model-life.js";
 import { createPetModelPoser } from "../../src/pet-model/pet-model-pose.js";
 import type { PetModel } from "../../src/pet-model/pet-model-scene.js";
@@ -11,8 +12,6 @@ const upright = new Quaternion();
 const tilt = (degrees: number): Quaternion => new Quaternion().setFromAxisAngle(sideways, MathUtils.degToRad(degrees));
 const nowhere: PetModelSurroundings = { cursor: null, velocity: { x: 0, y: 0 }, held: false, petted: false, wound: 1 };
 const curious = { look: 1, resting: true };
-/** The live layer's own measure: a lid joint this far down is fully shut. */
-const lidTravel = 0.1;
 
 function createRobot() {
   const root = new Group();
@@ -116,7 +115,7 @@ test("his lids get heavy before his spring runs out, and a stopped robot peeks a
 test("his pupils stay inside his eyes wherever the cursor is", () => {
   for (const cursor of [{ x: 0, y: 6 }, { x: 0, y: -6 }, { x: 6, y: 6 }, { x: -6, y: 0 }]) {
     const { x, y } = watch({ ...nowhere, cursor })("eyeL").position;
-    assert.ok(Math.hypot(x / 0.019, y / 0.017) < 1.001, `moved ${x}, ${y}`);
+    assert.ok(Math.hypot(x / pupilReach.x, y / pupilReach.y) < 1.001, `moved ${x}, ${y}`);
   }
 });
 

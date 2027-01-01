@@ -35,6 +35,7 @@ Versions 1 and 2 are unchanged.
 - `src/pet-model/` draws him. The desktop pet, the pet page and the packaging
   tool share it:
   - `pet-model-pose.ts` poses the bones for a clip and eases between clips.
+  - `pet-model-face.ts` has the measures of his lids and pupils.
   - `pet-model-life.ts` adds what nobody animated: gaze, lids, blinking, ticking,
     the dial, and loose parts that lag behind.
   - `tin-materials.ts` is enamel, brass, glass and lamplight, and cuts his lids.

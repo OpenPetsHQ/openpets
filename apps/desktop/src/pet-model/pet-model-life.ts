@@ -1,5 +1,6 @@
 import { MathUtils, Quaternion, Vector3, type Object3D } from "three";
 
+import { lidTravel, pupilReach } from "./pet-model-face.js";
 import type { PetModel } from "./pet-model-scene.js";
 
 /**
@@ -66,10 +67,6 @@ const towardsViewer = new Vector3(0, 0, 1);
 const keyAxis = new Vector3(Math.sin(0.5), 0, -Math.cos(0.5));
 /** How far in front of him the cursor seems to be; closer makes him turn more. */
 const cursorDepth = 1.9;
-/** How far a pupil can travel before it leaves the cream of its eye. */
-const pupilReach = { x: 0.019, y: 0.017 };
-/** What a fully shut lid moves its joint by. */
-const lidTravel = 0.1;
 /** A lid the clip has closed further than this stays closed: he is asleep or enjoying something. */
 const drowsyLid = 0.6;
 /** He loses interest in a cursor that stays still. */
