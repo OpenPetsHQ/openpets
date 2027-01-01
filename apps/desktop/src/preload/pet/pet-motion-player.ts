@@ -1,5 +1,5 @@
 import type { PetArtworkView } from "./pet-head-anchor.js";
-import { motionMaxClipBytes, type MotionAnimation, type MotionBindings, type MotionActivity } from "@open-pets/pet-format/motion";
+import { motionMaxClipBytes, type MotionAnimation, type MotionBindings, type MotionActivity, type MotionModel, type MotionVersion } from "@open-pets/pet-format/motion";
 
 const encodedCacheBudget = 48 * 1024 * 1024;
 
@@ -7,6 +7,9 @@ export interface MotionClipDescriptor {
   readonly file: string;
   readonly frames: number;
   readonly playbackRate?: number;
+  /** 3D pets only: the animation inside the model and the direction he faces. */
+  readonly animation?: string;
+  readonly yaw?: number;
 }
 
 export interface MotionVerifiedClipDescriptor {
@@ -22,18 +25,20 @@ export interface MotionGeometryDescriptor {
 }
 
 export interface MotionPetBodyMetadata {
-  readonly version?: 1 | 2;
+  readonly version?: MotionVersion;
   readonly geometry: MotionGeometryDescriptor;
   readonly clips: Readonly<Record<string, MotionClipDescriptor>>;
   readonly animations: Readonly<Record<string, MotionAnimation>>;
   readonly bindings: MotionBindings;
   readonly activities?: readonly MotionActivity[];
+  readonly model?: MotionModel;
 }
 
 export interface MotionAppearanceDescriptor {
   readonly snapshotId: string;
   readonly metadata: MotionPetBodyMetadata;
   readonly urls: Readonly<Record<string, string>>;
+  readonly modelUrl?: string;
   readonly verifiedClips: Readonly<Record<string, MotionVerifiedClipDescriptor>>;
 }
 

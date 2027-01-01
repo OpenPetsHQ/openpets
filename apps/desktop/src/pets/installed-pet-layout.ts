@@ -29,6 +29,8 @@ export type InstalledPetPresentation =
       readonly capabilities: { readonly outfits: boolean; readonly activities: boolean; readonly gaze: false };
       /** What the pet's own package can do, so pets outside the catalog list it too. */
       readonly motionCapabilities: CatalogMotionCapabilities;
+      /** Drawn live from a 3D model instead of from prepared frames. */
+      readonly is3d: boolean;
     };
 
 /** Clone-safe artwork facts for installed-pet UI snapshots. */
@@ -45,6 +47,7 @@ export async function readInstalledPetPresentation(
       previewHeight: petPackage.metadata.geometry.height,
       capabilities: { outfits: Boolean(petPackage.metadata.wardrobe?.outfits.length), activities: Boolean(petPackage.metadata.activities?.length), gaze: false },
       motionCapabilities: describeMotionCapabilities(petPackage.metadata),
+      is3d: Boolean(petPackage.metadata.model),
     };
   }
   const { metadata } = petPackage;

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { screen, type BrowserWindow } from "electron";
-import { getMotionOutfitBindings } from "@open-pets/pet-format/motion";
+import { getMotionOutfitBindings, hasCompanionBindings } from "@open-pets/pet-format/motion";
 import { getAppStateSnapshot } from "../state/state-store.js";
 import { getCompanionSnapshot } from "../state/companions-state.js";
 import { getCompanionCarrier } from "./companion-carriers.js";
@@ -45,7 +45,7 @@ function target(petId: string): { companionId: string; window: BrowserWindow } |
 
 function supports(window: BrowserWindow): boolean {
   const appearance = getPetFetchBody(window);
-  if (!appearance || appearance.assets.metadata.version !== 2) return false;
+  if (!appearance || !hasCompanionBindings(appearance.assets.metadata.version)) return false;
   const fetch = getMotionOutfitBindings(appearance.assets.metadata, appearance.outfitId).fetch;
   return Boolean(fetch && appearance.assets.ballUrls?.[fetch.ball.file]);
 }

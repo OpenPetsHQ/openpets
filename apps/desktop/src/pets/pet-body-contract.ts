@@ -64,6 +64,8 @@ export interface MotionBodyDescriptor {
   readonly metadata: MotionPetMetadata;
   readonly urls: Readonly<Record<string, string>>;
   readonly ballUrls?: Readonly<Record<string, string>>;
+  /** Present for 3D pets. */
+  readonly modelUrl?: string;
   readonly verifiedClips: Readonly<Record<string, VerifiedMotionClip>>;
 }
 

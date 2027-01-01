@@ -133,7 +133,7 @@ export type PlayOwner = { readonly sessionId: string; readonly generation: numbe
 export type PlayCancelReason = "drag" | "unregistered" | "fullscreen";
 type PlayReservation = { owner: PlayOwner; onCancel: (reason: PlayCancelReason) => void };
 /** Why a pet that wanders should stay where it is for now. */
-export type RoamHold = "resting" | "trick";
+export type RoamHold = "resting" | "trick" | "wound-down";
 type FullscreenStatus = "clear" | "fullscreen" | "unknown" | "unsupported";
 let fullscreenStatus: FullscreenStatus = "unknown";
 
@@ -398,7 +398,7 @@ export function motionSetRoaming(petHandleId: string, accessor: WindowAccessor, 
   syncLoop(petHandleId, accessor, state);
 }
 
-/** Keep a pet window from strolling off while it sleeps or does a trick. */
+/** Keep a pet window from strolling off while it sleeps, does a trick or has run down. */
 export function motionHoldWindowRoaming(window: BrowserWindow, reason: RoamHold, held: boolean): void {
   for (const [id, { accessor, state }] of motionStates) {
     if (accessor() !== window) continue;

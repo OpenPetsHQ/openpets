@@ -3,7 +3,7 @@ import { constants } from "node:fs";
 import { open, realpath } from "node:fs/promises";
 import { extname, join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { motionMaxClipBytes } from "@open-pets/pet-format/motion";
+import { motionMaxClipBytes, motionMaxModelBytes } from "@open-pets/pet-format/motion";
 
 import { warn } from "../shared/logger.js";
 import { isMotionSnapshotPath, isWindowMotionSnapshotUrlAuthorized } from "./pet-motion-snapshot.js";
@@ -17,7 +17,7 @@ import { isMotionSnapshotPath, isWindowMotionSnapshotUrlAuthorized } from "./pet
 
 /** Mirrors the sprite sheet size cap enforced when rendering installed pets. */
 const MAX_SPRITE_BYTES = 100 * 1024 * 1024;
-const allowedSpriteExtensions = new Set([".png", ".webp", ".svg", ".jpg", ".jpeg", ".gif"]);
+const allowedSpriteExtensions = new Set([".png", ".webp", ".svg", ".jpg", ".jpeg", ".gif", ".glb"]);
 
 const trackedWebContents = new Set<WebContents>();
 let handlerRegistered = false;
@@ -95,7 +95,8 @@ function ensureHandler(): void {
       const handle = await open(canonical, constants.O_RDONLY | constants.O_NOFOLLOW);
       try {
         const info = await handle.stat();
-        const maxBytes = isMotionSnapshot ? motionMaxClipBytes : MAX_SPRITE_BYTES;
+        const maxSnapshotBytes = extname(canonical).toLowerCase() === ".glb" ? motionMaxModelBytes : motionMaxClipBytes;
+        const maxBytes = isMotionSnapshot ? maxSnapshotBytes : MAX_SPRITE_BYTES;
         if (!info.isFile() || info.size <= 0 || info.size > maxBytes) return null;
         const bytes = Buffer.allocUnsafe(info.size);
         let offset = 0;

@@ -1,4 +1,5 @@
 import {
+  hasCompanionBindings,
   motionReactionContextVariants,
   type MotionAnimation,
   type MotionBindings,
@@ -6,6 +7,7 @@ import {
   type MotionEventReaction,
   type MotionPetMetadata,
   type MotionVariant,
+  type MotionVersion,
 } from "@open-pets/pet-format/motion";
 import { resolveCompanionAppearance } from "@open-pets/pet-format/companion";
 import type { MotionAppearance, MotionPetBodyMetadata, PetMotionPlayer } from "./pet-motion-player.js";
@@ -333,16 +335,16 @@ export function resolveSemanticMotionAnimation(
 }
 
 /**
- * Names what the pet is holding. A version 2 pet has one pose for all work and
+ * Names what the pet is holding. A pet with moods has one pose for all work and
  * one for all waiting, so an agent going from thinking to editing keeps its
  * pose instead of starting the same clip over.
  */
 export function resolveContextKey(
   input: Pick<PetBodyStateSnapshot["input"], "context" | "semanticState">,
-  version: number,
+  version: MotionVersion,
 ): string {
   if (input.semanticState != null) return `semantic:${input.semanticState}`;
-  if (input.context === "idle" || version !== 2) return input.context;
+  if (input.context === "idle" || !hasCompanionBindings(version)) return input.context;
   return input.context === "waiting" ? "semantic:listening" : "semantic:processing";
 }
 
@@ -361,7 +363,7 @@ export function resolveContextPlaybackTarget(options: {
   const version = appearance.assets.metadata.version ?? 1;
   const statesMap = mapping.states as Readonly<Record<string, readonly MotionVariant[] | undefined>> | undefined;
   const variants = semantic !== null
-    ? (version === 2 ? statesMap?.[semantic] : null) ?? mapping.idle
+    ? (hasCompanionBindings(version) ? statesMap?.[semantic] : null) ?? mapping.idle
     : motionReactionContextVariants(version, mapping, context);
   if (!contextAnimations.has(identity)) {
     const picked = context === "idle"

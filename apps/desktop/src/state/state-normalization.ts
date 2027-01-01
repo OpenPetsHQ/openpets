@@ -2,6 +2,7 @@ import { realpathSync, statSync } from "node:fs";
 import { isAbsolute, normalize } from "node:path";
 
 import { isValidZedNodeCommand } from "@open-pets/zed";
+import { normalizePetAccessoryPreferences } from "@open-pets/pet-format/accessories";
 import { normalizePetWardrobePreferences } from "@open-pets/pet-format/wardrobe";
 
 import { isCanonicalGlobalShortcut } from "../app/global-shortcut-service.js";
@@ -255,6 +256,7 @@ export function createDefaultState(): OpenPetsStateV1 {
       pinnedPets: undefined,
       pinnedPetPositions: undefined,
       petWardrobePreferences: undefined,
+      petAccessoryPreferences: undefined,
       favoritePetIds: undefined,
       petRatings: undefined,
       motionProgress: undefined,
@@ -338,6 +340,7 @@ export function normalizePreferences(value: Partial<OpenPetsStateV1["preferences
     // cannot disagree about which positions are still meaningful.
     pinnedPetPositions: prunePinnedPetPositions(normalizePinnedPetPositions(value.pinnedPetPositions), pinnedPets),
     petWardrobePreferences: normalizePetWardrobePreferences(value.petWardrobePreferences),
+    petAccessoryPreferences: normalizePetAccessoryPreferences(value.petAccessoryPreferences),
     enabledPetActivityIds: normalizePetActivityPreferences(value.enabledPetActivityIds),
     favoritePetIds: normalizeFavoritePetIds(value.favoritePetIds),
     petRatings: normalizePetRatings(value.petRatings),

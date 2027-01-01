@@ -48,6 +48,7 @@ if (!process.execArgv.includes("--experimental-test-module-mocks")) {
   });
   stub("state/preferences-state", {
     isPetFlippedHorizontally: () => false,
+    getPetAccessoryChoices: () => ({}),
   });
   stub("state/installed-pets-state", {
     markPetBroken: noop,

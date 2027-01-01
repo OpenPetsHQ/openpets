@@ -63,6 +63,9 @@ Teams (needs the Teams showcase: cd teams && bun run dev:showcase; start with --
   delivery <courier> [--title t --detail d]       fly a Calendar Airmail courier (courier-owl, courier-dragon, …)
   delivery clear                                  land every courier
   pet select <petId>                              make an installed pet the default pet
+  pet install <folder>                            install a pet folder and make it the default pet
+  pet watch-cursor <on|off>                       let the pet look at the cursor (off in new sessions)
+  pet spring <up|down>                            wind a wind-up pet, or let his spring run out
   ui click <selector> [--window pet|control-center]
   ui type <selector> <text> [--window ...]        drive renderer UI for staged shots
   ui scroll <selector> [--window ...]             scroll an element into view
@@ -111,8 +114,7 @@ async function main() {
       await runTeamsCommand(required(positional[0], "teams action (enroll, approve, sync)"));
       return;
     case "pet":
-      if (positional[0] !== "select") throw new Error("Use: pet select <petId>");
-      printJson(await request("pet.select", { petId: required(positional[1], "petId") }));
+      await runPetCommand(positional);
       return;
     case "ui":
       await runUiCommand(positional, flags);
@@ -162,6 +164,20 @@ async function main() {
   }
 }
 
+async function runPetCommand([action, value]) {
+  if (action === "select") {
+    printJson(await request("pet.select", { petId: required(value, "petId") }));
+  } else if (action === "install") {
+    printJson(await request("pet.install", { path: resolve(required(value, "pet folder")) }));
+  } else if (action === "watch-cursor") {
+    printJson(await request("pet.watch-cursor", { enabled: required(value, "on or off") === "on" }));
+  } else if (action === "spring") {
+    printJson(await request("pet.spring", { direction: required(value, "up or down") }));
+  } else {
+    throw new Error("Use: pet select <petId>, pet install <folder>, pet watch-cursor <on|off>, or pet spring <up|down>");
+  }
+}
+
 // --- session lifecycle ----------------------------------------------------
 
 function sessionOptionsFromFlags(flags) {
@@ -187,7 +203,7 @@ async function startSession({ plugins, keepProfile, build, teamsApi }) {
   mkdirSync(sessionDir, { recursive: true, mode: 0o700 });
 
   const logFd = openSync(appLogPath, "a");
-  const child = spawn(resolveElectronBinary(), ["."], {
+  const child = spawn(resolveElectronBinary(), [".", ...(process.env.OPENPETS_CAPTURE_DEBUG_PORT ? [`--remote-debugging-port=${process.env.OPENPETS_CAPTURE_DEBUG_PORT}`] : [])], {
     cwd: desktopDir,
     detached: true,
     stdio: ["ignore", logFd, logFd],

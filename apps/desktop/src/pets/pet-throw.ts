@@ -43,9 +43,15 @@ export function isPetWindowThrown(window: BrowserWindow): boolean {
   return activeThrows.has(window);
 }
 
+/** 3D pets tumble while they fly, which the movement of their window alone cannot tell them. */
+function tellRenderer(window: BrowserWindow, isThrown: boolean): void {
+  if (window.isDestroyed() || window.webContents.isDestroyed()) return;
+  window.webContents.send("openpets:pet-thrown", isThrown);
+}
+
 /** Stops an in-flight throw, leaving the window where it is. */
 export function cancelPetThrow(window: BrowserWindow): void {
-  activeThrows.delete(window);
+  if (activeThrows.delete(window)) tellRenderer(window, false);
   if (activeThrows.size === 0 && sharedTimer) {
     clearInterval(sharedTimer);
     sharedTimer = null;
@@ -121,6 +127,7 @@ export function startPetThrow(
 
   debug("pet.window", "throw start", { windowId: window.id, velocity, bounds, physics });
   activeThrows.set(window, active);
+  tellRenderer(window, true);
   if (!sharedTimer) {
     sharedTimer = setInterval(tickThrows, tickIntervalMs);
     sharedTimer.unref?.();

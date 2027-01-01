@@ -21,6 +21,7 @@ import {
   rememberPetRenderGeometry,
 } from "./pet-window-body-bridge.js";
 import { createPetWindowDocumentStorage } from "./pet-window-document-storage.js";
+import { setPetCursorWatching } from "./pet-window-cursor.js";
 import { updatePetGazeConfiguration } from "./pet-window-gaze.js";
 import { applyPetWindowScaleOverride } from "./pet-window-media.js";
 import {
@@ -95,6 +96,7 @@ export async function loadPersistentPetContent(
     record.classicReactionState = render.reactionState;
     rememberPetRenderGeometry(window, render);
     updatePetGazeConfiguration(window, render, render.flipped);
+    setPetCursorWatching(window, Boolean(render.motion?.metadata.model));
     if (!render.motion) updatePetActivityRender(window, render);
     applyLinuxPetWindowShape(window, render.petScale, hasBubble, hasPinned, hasMediaBubble, bubbleIsReviewable(pluginBubbles));
   };
@@ -165,6 +167,7 @@ export async function loadExplicitPetContent(
       record.classicReactionState = render.reactionState;
       rememberPetRenderGeometry(window, render);
       updatePetGazeConfiguration(window, render, render.flipped);
+      setPetCursorWatching(window, Boolean(render.motion?.metadata.model));
       if (!render.motion) updatePetActivityRender(window, render);
       applyLinuxPetWindowShape(window, scale, hasBubble, hasPinned, hasMediaBubble, bubbleIsReviewable(pluginBubbles));
     };

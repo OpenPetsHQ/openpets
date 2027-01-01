@@ -90,6 +90,7 @@ import { prepareCaptureSessionBeforeReady, resolveCaptureSessionDir, startCaptur
 import { readOzonePlatformSwitch } from "../platform/startup-backend-policy.js";
 import { removePetActivitiesForPet, resetPetActivitiesForPet, startPetActivities, stopPetActivities, suspendPetActivities } from "../pets/pet-activities.js";
 import { markOutfitRefresh, suspendPetBodies } from "../pets/pet-window.js";
+import { subscribePetAccessoryChanges } from "../pets/pet-accessories.js";
 import { setPetWardrobeChangeHandler } from "../pets/pet-wardrobe.js";
 import { refreshPetWindowsForPetId } from "../pets/pet-window-refresh.js";
 import { startCompanionRuntime } from "../pets/companion-runtime.js";
@@ -330,6 +331,7 @@ if (!gotSingleInstanceLock) {
       markOutfitRefresh(petId, reason, retry);
       refreshPetWindowsForPetId(petId, `outfit-${reason}`);
     });
+    subscribePetAccessoryChanges((petId) => refreshPetWindowsForPetId(petId, "accessories"));
     const isPetCarrierBusy = (petId: string): boolean => {
       const window = getCompanionCarrierWindowForPetId(petId);
       if (!window || window.isDestroyed()) {

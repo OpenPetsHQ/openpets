@@ -1,5 +1,6 @@
 import type { PetArtworkView } from "./pet-head-anchor.js";
 import {
+  hasCompanionBindings,
   motionReactionEventVariants,
   resolveMotionActivityAnimation,
   type MotionBindings,
@@ -239,7 +240,7 @@ export function createPetBodyCoordinator<TTimer = unknown>(
       return null;
     }
     if (drag) {
-      const held = (appearance.assets.metadata.version ?? 1) === 2 ? bindings(appearance).held : undefined;
+      const held = hasCompanionBindings(appearance.assets.metadata.version ?? 1) ? bindings(appearance).held : undefined;
       if (held) {
         // Declared "held" artwork is direction-agnostic, so swinging the pet
         // left and right keeps one continuous loop.

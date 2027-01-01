@@ -21,9 +21,11 @@ import {
 } from "../plugins/plugin-service.js";
 import { refreshAllPetWindows, refreshPetWindowsForPetId } from "./pet-window-refresh.js";
 import { notifyDashboardRefresh, requestOpenControlCenterPet, requestOpenControlCenterRoute, requestOpenControlCenterTarget } from "../shared/shell-ui-port.js";
+import { buildAccessoriesMenuItem } from "./pet-accessory-menu.js";
 import { getPetWardrobeSnapshot, updatePetWardrobe } from "./pet-wardrobe.js";
 import { defaultOutfitId } from "@open-pets/pet-format/wardrobe";
 import { getPetActivities, playPetActivity } from "./pet-activities.js";
+import { commandPetClockwork, getPetClockworkState } from "./pet-clockwork.js";
 import { getPetFetchMenuState, startPetFetch, endPetFetch } from "./pet-fetch.js";
 import { getAppLauncherService } from "../app-launcher/app-launcher-runtime.js";
 import type { AppLauncherMenuEntry } from "../app-launcher/app-launcher-service.js";
@@ -56,7 +58,7 @@ export function installPetContextMenu(
     const menuId = ++layerShellMenuId;
     layerShellClicks = [];
     if (shouldUseLayerShellBackend()) {
-      void buildPetContextMenuTemplate(action).then((template) => {
+      void buildPetContextMenuTemplate(action, window).then((template) => {
         if (menuId !== layerShellMenuId || window.isDestroyed()) return;
         let nextClickIndex = 0;
         const flatten = (items: readonly Electron.MenuItemConstructorOptions[], parentEnabled = true): unknown[] => items.map((item) => {
@@ -105,7 +107,7 @@ export function installPetContextMenu(
       });
       return;
     }
-    void buildPetContextMenuTemplate(action)
+    void buildPetContextMenuTemplate(action, window)
       .then((template) => Menu.buildFromTemplate(template).popup({ window }))
       .catch((error) => {
         logError("pet.window", "context menu build failed", error);
@@ -221,6 +223,7 @@ export async function buildPetContextMenuTemplate(
     readonly petId?: string;
     readonly focusSessionWindow?: () => void;
   },
+  window?: BrowserWindow,
 ): Promise<Electron.MenuItemConstructorOptions[]> {
   const currentPetId = action.petId ?? getAppStateSnapshot().preferences.defaultPetId;
   const isFlipped = isPetFlippedHorizontally(currentPetId);
@@ -271,8 +274,9 @@ export async function buildPetContextMenuTemplate(
       handlePetHorizontalFlipToggle(currentPetId);
     },
   };
-  const [outfitMenuItem, tricksMenuItem] = await Promise.all([
+  const [outfitMenuItem, accessoriesMenuItem, tricksMenuItem] = await Promise.all([
     buildOutfitMenuItem(currentPetId, icons.outfit),
+    buildAccessoriesMenuItem(currentPetId, icons.outfit),
     buildTricksMenuItem(currentPetId, icons.sparkles),
   ]);
 
@@ -291,13 +295,17 @@ export async function buildPetContextMenuTemplate(
     const playItems: Electron.MenuItemConstructorOptions[] = [
       ...(fetchMenu.startItem ? [fetchMenu.startItem] : []),
       ...(tricksMenuItem ? [tricksMenuItem] : []),
+      ...buildClockworkMenuItems(window, icons.sparkles),
     ];
     if (playItems.length > 0) {
       template.push(...playItems, { type: "separator" });
     }
-    const appearanceItems = outfitMenuItem
-      ? [outfitMenuItem, sizeMenuItem, flipMenuItem]
-      : [sizeMenuItem, flipMenuItem];
+    const appearanceItems = [
+      ...(outfitMenuItem ? [outfitMenuItem] : []),
+      ...(accessoriesMenuItem ? [accessoriesMenuItem] : []),
+      sizeMenuItem,
+      flipMenuItem,
+    ];
     template.push(
       ...appearanceItems,
       { type: "separator" },
@@ -330,6 +338,7 @@ export async function buildPetContextMenuTemplate(
   const playItems: Electron.MenuItemConstructorOptions[] = [
     ...(fetchMenu.startItem ? [fetchMenu.startItem] : []),
     ...(tricksMenuItem ? [tricksMenuItem] : []),
+    ...buildClockworkMenuItems(window, icons.sparkles),
   ];
   if (playItems.length > 0) {
     template.push(...playItems, { type: "separator" });
@@ -338,6 +347,7 @@ export async function buildPetContextMenuTemplate(
   // 3. This pet's look & behavior.
   const petBehaviorItems: Electron.MenuItemConstructorOptions[] = [];
   if (outfitMenuItem) petBehaviorItems.push(outfitMenuItem);
+  if (accessoriesMenuItem) petBehaviorItems.push(accessoriesMenuItem);
   petBehaviorItems.push(sizeMenuItem);
   if (companion) {
     petBehaviorItems.push(buildWanderMenuItem(companion.id, companion.roamingEnabled, checkboxIcon("wander").icon));
@@ -495,6 +505,18 @@ async function buildTricksMenuItem(
     ...(icon ? { icon } : {}),
     submenu: items,
   };
+}
+
+/** Turning the key by menu, for a pet that has one. */
+function buildClockworkMenuItems(window: BrowserWindow | undefined, icon: Electron.NativeImage | undefined): Electron.MenuItemConstructorOptions[] {
+  const state = window ? getPetClockworkState(window) : "none";
+  if (!window || state === "none") return [];
+  const isStopped = state === "stopped";
+  return [{
+    label: t(isStopped ? "pet.menu.windUp" : "pet.menu.windDown"),
+    ...(icon ? { icon } : {}),
+    click: () => commandPetClockwork(window, isStopped ? "wind-up" : "wind-down"),
+  }];
 }
 
 function buildWanderMenuItem(

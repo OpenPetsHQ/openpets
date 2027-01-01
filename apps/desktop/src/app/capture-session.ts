@@ -8,15 +8,16 @@ import { updatePreferences } from "../state/preferences-state.js";
 import { frameVisibleContent } from "./capture-image-core.js";
 import { resolveDevControlCenterRoute } from "../control-center/control-center-route.js";
 import { collapseDefaultPetChat, expandDefaultPetChat, setDefaultPetChatCompactOpen } from "../pets/default-pet-chat.js";
-import { applyExternalPetReaction, applyExternalPetSay, getDefaultPetWindowForPlugins, isDefaultPetVisible, openDefaultPetManagerCheckIn, refreshDefaultPetContent } from "../pets/companion-carriers.js";
+import { applyExternalPetReaction, applyExternalPetSay, getDefaultPetWindowForPlugins, isDefaultPetVisible, openDefaultPetManagerCheckIn, refreshDefaultPetContent, welcomeCompanionForPet } from "../pets/companion-carriers.js";
 import { isRecord, validateReaction, validateSayMessage } from "../ipc/local-ipc-protocol.js";
 import { debug, info, warn } from "../shared/logger.js";
 import { getPetAssistantConversationController } from "../assistant/pet-assistant-host.js";
 import { getManagerCheckInService } from "../teams/manager-check-in-service.js";
-import { setDefaultInstalledPet } from "../pets/pet-installation.js";
+import { installPetFromFolderWithResult, setDefaultInstalledPet } from "../pets/pet-installation.js";
 import { getPluginPlatformSettings, profileSupportsRole, selectProviderProfile, type ProviderRole } from "../state/plugin-platform-settings.js";
 import { getTeamService, type TeamServiceSnapshot } from "../teams/team-service.js";
 import { getControlCenterWindow, openControlCenterWindow, openControlCenterWindowTarget } from "../control-center/control-center-window.js";
+import { commandPetClockwork, getPetClockworkState } from "../pets/pet-clockwork.js";
 import { refreshPetGazePreference } from "../pets/pet-window-gaze.js";
 import { getActiveDeliveryWindows } from "../plugins/plugin-delivery.js";
 import type { PluginHostCapabilities } from "../plugins/plugin-sdk-bridge.js";
@@ -145,6 +146,9 @@ function createHandlers(pluginService: PluginService, capabilities: PluginHostCa
       return { cleared: true };
     }],
     ["pet.select", async (params) => selectPet(params)],
+    ["pet.install", async (params) => installPetFolder(params)],
+    ["pet.watch-cursor", async (params) => setCursorWatching(params)],
+    ["pet.spring", async (params) => turnPetSpring(params)],
     ["ui.click", async (params) => clickInWindow(params)],
     ["ui.type", async (params) => typeInWindow(params)],
     ["ui.scroll", async (params) => scrollInWindow(params)],
@@ -353,6 +357,35 @@ async function showDelivery(capabilities: PluginHostCapabilities, params: Record
   });
   await waitUntil(() => getActiveDeliveryWindows().some((window) => window.isVisible()), "the courier window");
   return { pluginId, courier };
+}
+
+/** Installs a pet that is still being made and puts it on the desktop. */
+async function installPetFolder(params: Record<string, unknown>): Promise<unknown> {
+  const path = requireString(params, "path");
+  if (!isAbsolute(path)) throw new Error("Pet folder must be an absolute path.");
+  const { petId } = await installPetFromFolderWithResult(path);
+  await selectPet({ petId });
+  welcomeCompanionForPet(petId);
+  // The Control Center reads the pet list once, and it did not start this install.
+  getControlCenterWindow()?.webContents.reload();
+  return { petId };
+}
+
+/** Shots are steadier without it, but a pet that looks around needs it to be judged. */
+async function setCursorWatching(params: Record<string, unknown>): Promise<unknown> {
+  const idleCursorGazeEnabled = params.enabled === true;
+  updatePreferences({ idleCursorGazeEnabled });
+  refreshPetGazePreference();
+  return { idleCursorGazeEnabled };
+}
+
+async function turnPetSpring(params: Record<string, unknown>): Promise<unknown> {
+  const direction = requireString(params, "direction");
+  if (direction !== "up" && direction !== "down") throw new Error("A spring goes up or down.");
+  const window = getDefaultPetWindowForPlugins();
+  if (!window || getPetClockworkState(window) === "none") throw new Error("This pet has no spring.");
+  commandPetClockwork(window, direction === "up" ? "wind-up" : "wind-down");
+  return { direction };
 }
 
 async function selectPet(params: Record<string, unknown>): Promise<unknown> {

@@ -205,6 +205,7 @@ try {
     format: "motion", previewFormat: "image", previewWidth: 16, previewHeight: 16,
     capabilities: { outfits: false, activities: false, gaze: false },
     motionCapabilities: { outfitsCount: 1, fetch: false, tricksCount: 0, care: false },
+    is3d: false,
   });
   const motionPreview = await readInstalledPetPreview("motion-pet");
   assert.equal(motionPreview.mimeType, "image/png");
