@@ -49,6 +49,8 @@ export function useMotionPlaybackSpeed(enabled: boolean, api: PetDetailApi): num
  */
 export function usePetAnimationCatalog(
   petId: string | null,
+  /** New when the pet was installed again, which can bring other animations. */
+  changedAt: number | undefined,
   outfitId: string,
   api: PetDetailApi,
 ): PetAnimationCatalogState {
@@ -96,7 +98,7 @@ export function usePetAnimationCatalog(
     return () => {
       requests.invalidate();
     };
-  }, [petId, outfitId, requests]);
+  }, [petId, changedAt, outfitId, requests]);
 
   return state;
 }

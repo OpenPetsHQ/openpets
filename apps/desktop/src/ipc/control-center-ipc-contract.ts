@@ -210,6 +210,8 @@ export type ControlCenterInstalledPet = InstalledPetState & {
   readonly motionCapabilities?: CatalogMotionCapabilities;
   /** Drawn live from a 3D model; such a pet's page can turn it around and dress it. */
   readonly is3d?: boolean;
+  /** When a Motion or 3D pet's files were put in place; changes when it is installed again. */
+  readonly changedAt?: number;
   readonly spriteLayout?: CodexPetSpriteLayout;
   /** The outfit the pet is set to wear now; absent for pets without a wardrobe. */
   readonly outfitId?: string;

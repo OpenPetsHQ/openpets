@@ -116,8 +116,8 @@ function createHarness() {
       await Promise.resolve();
       activeLayouts -= 1;
       if (petId === "broken-layout") throw new Error("missing layout");
-      if (petId === "dressed") return { format: "motion", previewFormat: "image", previewWidth: 16, previewHeight: 16, capabilities: { outfits: true, activities: false, gaze: false }, motionCapabilities: {}, is3d: false };
-      if (petId === "motion") return { format: "motion", previewFormat: "image", previewWidth: 16, previewHeight: 16, capabilities: { outfits: false, activities: false, gaze: false }, motionCapabilities: {}, is3d: false };
+      if (petId === "dressed") return { format: "motion", previewFormat: "image", previewWidth: 16, previewHeight: 16, capabilities: { outfits: true, activities: false, gaze: false }, motionCapabilities: {}, is3d: false, changedAt: 1 };
+      if (petId === "motion") return { format: "motion", previewFormat: "image", previewWidth: 16, previewHeight: 16, capabilities: { outfits: false, activities: false, gaze: false }, motionCapabilities: {}, is3d: false, changedAt: 1 };
       return { format: "classic", previewFormat: "atlas", spriteLayout: { petId, source } as never, capabilities: { outfits: false, activities: false, gaze: false } };
     },
     getRequestedPetOutfitId: async () => "raincoat",

@@ -1,3 +1,4 @@
+import { stat } from "node:fs/promises";
 import { join } from "node:path";
 
 import { getCodexPetSpriteLayout, type CodexPetSpriteLayout } from "@open-pets/pet-format/sprite-layout";
@@ -31,6 +32,8 @@ export type InstalledPetPresentation =
       readonly motionCapabilities: CatalogMotionCapabilities;
       /** Drawn live from a 3D model instead of from prepared frames. */
       readonly is3d: boolean;
+      /** When these files were put here, so an open page notices a pet that was installed again. */
+      readonly changedAt: number;
     };
 
 /** Clone-safe artwork facts for installed-pet UI snapshots. */
@@ -48,6 +51,7 @@ export async function readInstalledPetPresentation(
       capabilities: { outfits: Boolean(petPackage.metadata.wardrobe?.outfits.length), activities: Boolean(petPackage.metadata.activities?.length), gaze: false },
       motionCapabilities: describeMotionCapabilities(petPackage.metadata),
       is3d: Boolean(petPackage.metadata.model),
+      changedAt: (await stat(join(getPetDir(petId, source), "pet.json"))).ctimeMs,
     };
   }
   const { metadata } = petPackage;
