@@ -73,8 +73,21 @@ export interface PetModelStage {
   dispose(): void;
 }
 
-export function createPetModelStage(canvas: HTMLCanvasElement): PetModelStage {
-  const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true, premultipliedAlpha: true, powerPreference: "high-performance" });
+/** "live" draws all day and needs a graphics card. "picture" draws once, so the processor may do it. */
+export type PetModelDrawing = "live" | "picture";
+
+export function createPetModelStage(canvas: HTMLCanvasElement, drawing: PetModelDrawing): PetModelStage {
+  const context = canvas.getContext("webgl2", {
+    alpha: true,
+    antialias: true,
+    premultipliedAlpha: true,
+    stencil: false,
+    powerPreference: "high-performance",
+    // Without a graphics card, drawing him live would keep several processor cores busy.
+    failIfMajorPerformanceCaveat: drawing === "live",
+  });
+  if (!context) throw new Error(drawing === "live" ? "No graphics card to draw a 3D pet live." : "This computer cannot draw 3D.");
+  const renderer = new WebGLRenderer({ canvas, context, premultipliedAlpha: true });
   renderer.setClearColor(0x000000, 0);
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.toneMapping = NeutralToneMapping;
