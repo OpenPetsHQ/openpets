@@ -52,6 +52,7 @@ export interface CatalogPetV2 {
   readonly previewClips?: readonly CatalogMotionPreviewClip[];
   readonly format?: "classic" | "motion";
   readonly previewFormat?: "image" | "atlas";
+  readonly is3d?: boolean;
   readonly previewWidth?: number;
   readonly previewHeight?: number;
   readonly motionCapabilities?: CatalogMotionCapabilities;
@@ -114,6 +115,8 @@ export interface CatalogMotionPetV1 {
   readonly thumbnail: string;
   readonly previewClip?: string;
   readonly previewClips?: readonly CatalogMotionPreviewClip[];
+  /** Drawn live from a 3D model. Apps from before 3D pets ignore this and go by `minOpenPetsVersion`. */
+  readonly is3d?: boolean;
   readonly previewWidth?: number;
   readonly previewHeight?: number;
   readonly zip: string;
@@ -416,6 +419,7 @@ function validateCatalogMotionPet(value: unknown, ids: Set<string>): CatalogMoti
       thumbnail: validateCatalogUrl(value.thumbnail, "preview"),
       ...(value.previewClip === undefined ? {} : { previewClip: validateCatalogUrl(value.previewClip, "preview") }),
       ...(value.previewClips === undefined ? {} : { previewClips: validateMotionPreviewClips(value.previewClips) }),
+      ...(value.is3d === undefined ? {} : { is3d: validateBoolean(value.is3d, "is3d") }),
       ...(previewWidth === undefined ? {} : { previewWidth }),
       ...(previewHeight === undefined ? {} : { previewHeight }),
       zip: validateCatalogUrl(value.zip, "zip"),
@@ -623,6 +627,7 @@ export function toMotionCatalogPetCompat(pet: CatalogMotionPetV1): CatalogPetV2 
     ...(pet.previewClips === undefined ? {} : { previewClips: pet.previewClips }),
     format: "motion",
     previewFormat: "image",
+    ...(pet.is3d === undefined ? {} : { is3d: pet.is3d }),
     ...(pet.previewWidth === undefined ? {} : { previewWidth: pet.previewWidth }),
     ...(pet.previewHeight === undefined ? {} : { previewHeight: pet.previewHeight }),
     ...(pet.capabilities === undefined ? {} : { motionCapabilities: pet.capabilities }),

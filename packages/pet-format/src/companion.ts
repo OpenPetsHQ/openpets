@@ -1,6 +1,6 @@
 import type { CompanionActionId, CompanionCapabilities, CompanionState } from "@open-pets/plugin-sdk/companion";
 import { resolvePetActivityAnimation, type PetActivityAnimation } from "./activities.js";
-import { getMotionOutfitBindings, resolveMotionActivityAnimation, type MotionFetch, type MotionVariant } from "./motion.js";
+import { getMotionOutfitBindings, hasCompanionBindings, resolveMotionActivityAnimation, type MotionFetch, type MotionVariant } from "./motion.js";
 import type { PetPackage } from "./package-types.js";
 import { defaultOutfitId } from "./wardrobe.js";
 
@@ -50,9 +50,9 @@ export function resolveCompanionAppearance(input: {
     }
   } else {
     const bindings = getMotionOutfitBindings(pet.metadata, input.outfitId);
-    fetch = pet.metadata.version === 2 && bindings.fetch ? structuredClone(bindings.fetch) : undefined;
+    fetch = hasCompanionBindings(pet.metadata.version) && bindings.fetch ? structuredClone(bindings.fetch) : undefined;
     const motion = (variants: readonly MotionVariant[]): CompanionRepresentation => ({ format: "motion", variants });
-    held = pet.metadata.version === 2 && bindings.held ? motion([{ animation: bindings.held }]) : undefined;
+    held = hasCompanionBindings(pet.metadata.version) && bindings.held ? motion([{ animation: bindings.held }]) : undefined;
     states.idle = motion(bindings.idle);
     movement = {
       left: motion([{ animation: bindings.movement.left }]),

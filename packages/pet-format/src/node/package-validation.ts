@@ -3,10 +3,11 @@ import { join } from "node:path";
 import { maxCodexSpritesheetBytes } from "../metadata.js";
 import { maxPetActivityDurationMs, minPetActivityDurationMs } from "../activities.js";
 import { motionMaxDecodedPixels } from "../package.js";
-import { calculateMotionActivityDurationMs, enumerateMotionActivityAnimations, enumerateMotionBallAssets, motionMaxClipBytes, type VerifiedMotionClip } from "../motion.js";
+import { calculateMotionActivityDurationMs, enumerateMotionActivityAnimations, enumerateMotionBallAssets, hasCompanionBindings, motionMaxClipBytes, motionMaxModelBytes, type MotionPetMetadata, type VerifiedMotionClip } from "../motion.js";
 import type { PetPackage, ValidatedPetPackage } from "../package-types.js";
 import { validatePetAtlases, type ImageDecoder } from "./atlas-validation.js";
 import { readBoundedRegularFile } from "./files.js";
+import { assertPetModelPictureSize, readPetModelFacts, type PetModelFacts } from "./model-facts.js";
 
 // Safety ceilings, not a distribution or runtime performance budget.
 export const motionMaxTotalBytes = motionMaxClipBytes;
@@ -61,6 +62,13 @@ async function readAndStageMotionAsset(
   return { bytes, staged: false };
 }
 
+function assertModelHasWhatTheManifestNames(metadata: MotionPetMetadata, facts: PetModelFacts): void {
+  for (const accessory of metadata.model?.accessories ?? []) {
+    const missing = [...accessory.parts, ...accessory.bones].find((name) => !facts.nodeNames.has(name));
+    if (missing !== undefined) throw new Error(`Motion model has no part for accessory ${accessory.id}: ${missing}.`);
+  }
+}
+
 export async function validatePetPackageAssets(
   directory: string,
   petPackage: PetPackage,
@@ -77,10 +85,10 @@ export async function validatePetPackageAssets(
   const { metadata } = petPackage;
   const names = await readdir(directory);
   const balls = enumerateMotionBallAssets(metadata);
-  const hasThumbnail = metadata.version === 2 && names.includes("thumbnail.webp");
-  const allowed = new Set(["pet.json", "clips", ...balls.map((ball) => ball.file), ...(hasThumbnail ? ["thumbnail.webp"] : [])]);
+  const hasThumbnail = hasCompanionBindings(metadata.version) && names.includes("thumbnail.webp");
+  const allowed = new Set(["pet.json", "clips", ...balls.map((ball) => ball.file), ...(hasThumbnail ? ["thumbnail.webp"] : []), ...(metadata.model ? [metadata.model.file] : [])]);
   if (options.exactPackage && (names.length !== allowed.size || names.some((name) => !allowed.has(name)))) {
-    throw new Error("Motion package must contain exactly its manifest, clips, declared balls and optional thumbnail.");
+    throw new Error("Motion package must contain exactly its manifest, clips, declared balls, declared model and optional thumbnail.");
   }
   const clipsDirectory = join(directory, "clips");
   const stats = await lstat(clipsDirectory);
@@ -128,6 +136,27 @@ export async function validatePetPackageAssets(
     if (verifyPixelDecode) await image.decode();
     if (targetPath && !staged) await writeFile(targetPath, bytes, { mode: 0o600, flag: "wx" });
   }
+  let modelFacts: PetModelFacts | undefined;
+  if (metadata.model) {
+    const targetPath = options.copyTo ? join(options.copyTo, metadata.model.file) : undefined;
+    const { bytes, staged } = await readAndStageMotionAsset(
+      join(directory, metadata.model.file),
+      targetPath,
+      motionMaxModelBytes,
+      "Motion model",
+      snapshotStrategy,
+    );
+    totalBytes += bytes.byteLength;
+    if (totalBytes > motionMaxTotalBytes) throw new Error("Motion assets exceed the aggregate size limit.");
+    modelFacts = readPetModelFacts(bytes);
+    assertModelHasWhatTheManifestNames(metadata, modelFacts);
+    for (const picture of modelFacts.pictures) {
+      const image = decoder.open(picture.bytes, motionMaxDecodedPixels);
+      assertPetModelPictureSize(await image.metadata());
+      if (verifyPixelDecode) await image.decode();
+    }
+    if (targetPath && !staged) await writeFile(targetPath, bytes, { mode: 0o600, flag: "wx" });
+  }
   const verifiedClips: Record<string, VerifiedMotionClip> = Object.create(null);
   for (const [name, clip] of Object.entries(metadata.clips)) {
     const targetPath = options.copyTo ? join(options.copyTo, clip.file) : undefined;
@@ -142,6 +171,18 @@ export async function validatePetPackageAssets(
     if (totalBytes > motionMaxTotalBytes) throw new Error("Motion clips exceed the aggregate size limit.");
     const image = decoder.open(bytes, motionMaxDecodedPixels);
     const facts = await image.metadata();
+    if (modelFacts) {
+      if (facts.format !== "webp" || !facts.hasAlpha || (facts.pages ?? 1) !== 1
+        || facts.width !== metadata.geometry.width || facts.height !== metadata.geometry.height) {
+        throw new Error(`Motion clip ${name} needs one still picture with transparency, in the pet's own size.`);
+      }
+      if (verifyPixelDecode) await image.decode();
+      const durationMs = modelFacts.animationDurationsMs.get(clip.animation ?? "");
+      if (durationMs === undefined) throw new Error(`Motion model has no animation for clip ${name}.`);
+      verifiedClips[name] = { frameDurationsMs: [durationMs], durationMs };
+      if (targetPath && !staged) await writeFile(targetPath, bytes, { mode: 0o600, flag: "wx" });
+      continue;
+    }
     if (facts.format !== "webp" || !facts.hasAlpha || facts.pages !== clip.frames
       || facts.width !== metadata.geometry.width || facts.pageHeight !== metadata.geometry.height
       || facts.height !== metadata.geometry.height * clip.frames) {

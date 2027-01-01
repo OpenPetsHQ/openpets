@@ -2,6 +2,9 @@ import { defaultOutfitId, type PetOutfitIdentity, type WardrobeDefinition } from
 import type { PetActivityIdentity } from "./activities.js";
 import type { CompanionActionId, CompanionState } from "@open-pets/plugin-sdk/companion";
 
+/** A model and its animations travel as one file; this keeps loading it instant. */
+export const motionMaxModelBytes = 32 * 1024 * 1024;
+
 /** Accepted encoded clip ceiling; runtime caches have independent budgets. */
 export const motionMaxClipBytes = 1024 * 1024 * 1024;
 
@@ -82,9 +85,47 @@ export interface MotionActivity extends PetActivityIdentity, MotionActivityAnima
   readonly outfitVariants?: readonly MotionActivityAnimation[];
 }
 
+/** Something the pet can wear together with anything else, unlike an outfit. */
+export interface MotionAccessory {
+  readonly id: string;
+  readonly displayName: string;
+  /** Meshes shown while it is worn. */
+  readonly parts: readonly string[];
+  /** Bones it grows from when it is put on. */
+  readonly bones: readonly string[];
+  /** Moods that put it on by themselves, such as glasses while focusing. */
+  readonly during?: readonly CompanionState[];
+}
+
+/** Version 3 only: the 3D body every clip animates. */
+export interface MotionModel {
+  readonly file: string;
+  /** Logical pixels covered by one model unit. */
+  readonly scale: number;
+  readonly accessories?: readonly MotionAccessory[];
+}
+
+export interface MotionClip {
+  /** The animated artwork, or in version 3 one still picture of the clip. */
+  readonly file: string;
+  readonly frames: number;
+  readonly playbackRate?: number;
+  /** Version 3 only: the animation inside the model file. */
+  readonly animation?: string;
+  /** Version 3 only: degrees the pet turns to its left from facing the viewer. */
+  readonly yaw?: number;
+}
+
+export type MotionVersion = 1 | 2 | 3;
+
+/** Versions 2 and 3 share one set of bindings; version 1 has its own. */
+export function hasCompanionBindings(version: MotionVersion): boolean {
+  return version !== 1;
+}
+
 export interface MotionPetMetadata {
   readonly format: "motion";
-  readonly version: 1 | 2;
+  readonly version: MotionVersion;
   readonly id: string;
   readonly displayName: string;
   readonly description: string;
@@ -94,11 +135,8 @@ export interface MotionPetMetadata {
     readonly pixelsPerUnit: number;
     readonly footAnchor: { readonly x: number; readonly y: number };
   };
-  readonly clips: Record<string, {
-    readonly file: string;
-    readonly frames: number;
-    readonly playbackRate?: number;
-  }>;
+  readonly clips: Record<string, MotionClip>;
+  readonly model?: MotionModel;
   readonly animations: Record<string, MotionAnimation>;
   readonly bindings: MotionBindings;
   readonly wardrobe?: MotionWardrobe;
@@ -111,7 +149,7 @@ export function motionReactionContextVariants(
   reaction: MotionContextReaction | "idle",
 ): readonly MotionVariant[] {
   if (reaction === "idle") return bindings.idle;
-  if (version === 2) {
+  if (hasCompanionBindings(version)) {
     const state = reaction === "waiting" ? "listening" : "processing";
     return bindings.states?.[state] ?? bindings.idle;
   }
@@ -130,7 +168,7 @@ export function motionReactionEventVariants(
   bindings: MotionBindings,
   reaction: MotionEventReaction,
 ): readonly MotionVariant[] | undefined {
-  if (version !== 2) return bindings.events?.[reaction];
+  if (!hasCompanionBindings(version)) return bindings.events?.[reaction];
   return bindings.actions?.[motionActionForReaction[reaction]];
 }
 
