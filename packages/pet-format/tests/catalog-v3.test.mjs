@@ -138,6 +138,7 @@ test("motion catalog v1 validates required size/URLs and converts into compat ca
       { id: "idle", label: "Idle", group: "idle", url: "https://openpets.dev/pets/cloud-fox-motion/idle-preview.webp" },
       { id: "stretch", label: "Stretch", group: "tricks", url: "https://openpets.dev/pets/cloud-fox-motion/stretch-preview.webp" },
     ],
+    is3d: true,
     previewWidth: 600,
     previewHeight: 641,
     zip: "https://zip.openpets.dev/pets/cloud-fox-motion/cloud-fox-motion.zip",
@@ -164,6 +165,7 @@ test("motion catalog v1 validates required size/URLs and converts into compat ca
   assert.equal(compat.preview, validPet.thumbnail);
   assert.equal(compat.previewClip, validPet.previewClip);
   assert.equal(compat.previewClips?.length, 2);
+  assert.equal(compat.is3d, true);
   assert.equal(compat.zipBytes, 84_500_000);
   assert.equal(compat.revision, 2);
   assert.equal(compat.zipSha256, sha);

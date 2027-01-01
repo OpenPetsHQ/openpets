@@ -1,6 +1,6 @@
 import { validateCodexPetMetadata } from "./metadata.js";
 import { maxPetActivities, validatePetActivityIdentity } from "./activities.js";
-import type { MotionActivity, MotionActivityAnimation, MotionAnimation, MotionBindings, MotionContextReaction, MotionEventReaction, MotionFetch, MotionOutfit, MotionPetMetadata, MotionVariant, MotionWardrobe } from "./motion.js";
+import type { MotionAccessory, MotionActivity, MotionActivityAnimation, MotionAnimation, MotionBindings, MotionModel, MotionVersion, MotionContextReaction, MotionEventReaction, MotionFetch, MotionOutfit, MotionPetMetadata, MotionVariant, MotionWardrobe } from "./motion.js";
 import type { PetPackage } from "./package-types.js";
 import { defaultOutfitId, isSafeOutfitId, maxPetOutfits, validateCreatorOutfitSchedule, validateOutfitIdentity } from "./wardrobe.js";
 import { isCompanionActionId, type CompanionActionId, type CompanionState } from "@open-pets/plugin-sdk/companion";
@@ -13,6 +13,9 @@ const contexts = ["thinking", "working", "editing", "running", "testing", "waiti
 const events = ["waving", "success", "error", "celebrating"] as const;
 const states: readonly CompanionState[] = ["idle", "listening", "processing", "speaking", "resting", "focusing"];
 
+/** A wardrobe shelf, not a shop. */
+export const maxMotionAccessories = 12;
+
 export const motionMaxDecodedPixels = 40_000_000;
 
 export function validatePetPackageMetadata(value: unknown, expectedId: string): PetPackage {
@@ -23,8 +26,8 @@ export function validatePetPackageMetadata(value: unknown, expectedId: string): 
 }
 
 function validateMotionMetadata(value: Record<string, unknown>, expectedId: string): MotionPetMetadata {
-  keys(value, ["format", "version", "id", "displayName", "description", "geometry", "clips", "animations", "bindings", "wardrobe", "activities"], "Motion metadata");
-  if (value.version !== 1 && value.version !== 2) throw new Error("Unsupported Motion package version.");
+  keys(value, ["format", "version", "id", "displayName", "description", "geometry", "clips", "animations", "bindings", "wardrobe", "activities", ...(value.version === 3 ? ["model"] : [])], "Motion metadata");
+  if (value.version !== 1 && value.version !== 2 && value.version !== 3) throw new Error("Unsupported Motion package version.");
   const version = value.version;
   if (typeof value.id !== "string" || value.id !== expectedId || !namePattern.test(value.id) || value.id === "builtin") {
     throw new Error("Motion pet id must be valid and match its folder name.");
@@ -46,14 +49,21 @@ function validateMotionMetadata(value: Record<string, unknown>, expectedId: stri
   const files = new Set<string>();
   for (const [name, raw] of clipEntries) {
     const clip = object(raw, `clip ${name}`);
-    keys(clip, ["file", "frames", "playbackRate"], `clip ${name}`);
+    keys(clip, ["file", "frames", "playbackRate", ...(version === 3 ? ["animation", "yaw"] : [])], `clip ${name}`);
     if (typeof clip.file !== "string" || !clipPathPattern.test(clip.file) || files.has(clip.file)) throw new Error(`Invalid or duplicate Motion clip file: ${name}.`);
     files.add(clip.file);
-    const frames = integer(clip.frames, 2, 240, `clip ${name} frames`);
+    const frames = version === 3 ? integer(clip.frames, 1, 1, `clip ${name} frames`) : integer(clip.frames, 2, 240, `clip ${name} frames`);
     if (width * height * frames > motionMaxDecodedPixels) throw new Error(`Motion clip ${name} exceeds decoded pixel limit.`);
     const playbackRate = clip.playbackRate === undefined ? undefined : number(clip.playbackRate, 0.1, 4, `clip ${name} playbackRate`);
-    clips[name] = { file: clip.file, frames, ...(playbackRate === undefined ? {} : { playbackRate }) };
+    clips[name] = {
+      file: clip.file,
+      frames,
+      ...(playbackRate === undefined ? {} : { playbackRate }),
+      ...(version === 3 ? { animation: modelName(clip.animation, `clip ${name} animation`) } : {}),
+      ...(version === 3 && clip.yaw !== undefined ? { yaw: number(clip.yaw, -180, 180, `clip ${name} yaw`) } : {}),
+    };
   }
+  const model = version === 3 ? validateMotionModel(value.model) : undefined;
 
   const animationsValue = object(value.animations, "animations");
   const animations: Record<string, MotionAnimation> = Object.create(null);
@@ -82,9 +92,52 @@ function validateMotionMetadata(value: Record<string, unknown>, expectedId: stri
   const activities = value.activities === undefined ? undefined : validateMotionActivities(value.activities, animations, wardrobe);
   return {
     format: "motion", version, id: value.id, displayName, description,
-    geometry: { width, height, pixelsPerUnit, footAnchor }, clips, animations,
+    geometry: { width, height, pixelsPerUnit, footAnchor }, clips, animations, ...(model ? { model } : {}),
     bindings, ...(wardrobe ? { wardrobe } : {}), ...(activities ? { activities } : {}),
   };
+}
+
+/** Names inside a model file are the artist's; they only have to be short and plain. */
+function modelName(value: unknown, label: string): string {
+  if (typeof value !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(value)) throw new Error(`${label} is invalid.`);
+  return value;
+}
+
+function validateMotionModel(value: unknown): MotionModel {
+  const model = object(value, "Motion model");
+  keys(model, ["file", "scale", "accessories"], "Motion model");
+  if (model.file !== "model.glb") throw new Error("Motion model file must be model.glb.");
+  const scale = number(model.scale, 1, 1000, "Motion model scale");
+  if (model.accessories === undefined) return { file: model.file, scale };
+  if (!Array.isArray(model.accessories) || model.accessories.length > maxMotionAccessories) {
+    throw new Error(`Motion accessories must be an array of at most ${maxMotionAccessories} entries.`);
+  }
+  const ids = new Set<string>();
+  const accessories = model.accessories.map((raw: unknown): MotionAccessory => {
+    const entry = object(raw, "Motion accessory");
+    keys(entry, ["id", "displayName", "parts", "bones", "during"], "Motion accessory");
+    const identity = validateOutfitIdentity(entry);
+    if (ids.has(identity.id)) throw new Error(`Motion accessory id is duplicated: ${identity.id}`);
+    ids.add(identity.id);
+    const names = (list: unknown, label: string): string[] => {
+      if (!Array.isArray(list) || list.length < 1 || list.length > 16) throw new Error(`${label} must list 1 to 16 names.`);
+      return list.map((name: unknown) => modelName(name, label));
+    };
+    const during = entry.during === undefined
+      ? undefined
+      : names(entry.during, `accessory ${identity.id} during`).map((name) => {
+        const state = states.find((candidate) => candidate === name);
+        if (!state) throw new Error(`Motion accessory ${identity.id} names an unknown state: ${name}.`);
+        return state;
+      });
+    return {
+      ...identity,
+      parts: names(entry.parts, `accessory ${identity.id} parts`),
+      bones: names(entry.bones, `accessory ${identity.id} bones`),
+      ...(during ? { during } : {}),
+    };
+  });
+  return { file: model.file, scale, accessories };
 }
 
 function validateMotionActivities(value: unknown, animations: Record<string, MotionAnimation>, wardrobe: MotionWardrobe | undefined): readonly MotionActivity[] {
@@ -121,7 +174,7 @@ function validateMotionActivities(value: unknown, animations: Record<string, Mot
   });
 }
 
-function validateMotionBindings(value: unknown, animations: Record<string, MotionAnimation>, label: string, version: 1 | 2, packageId: string, width: number, height: number): MotionBindings {
+function validateMotionBindings(value: unknown, animations: Record<string, MotionAnimation>, label: string, version: MotionVersion, packageId: string, width: number, height: number): MotionBindings {
   const binding = object(value, label);
   keys(binding, version === 1 ? ["idle", "movement", "contexts", "events"] : ["idle", "movement", "states", "actions", "fetch", "held"], label);
   const movement = object(binding.movement, `${label}.movement`);
@@ -177,7 +230,7 @@ function validateMotionFetch(value: unknown, animations: Record<string, MotionAn
   };
 }
 
-function validateMotionWardrobe(value: unknown, animations: Record<string, MotionAnimation>, version: 1 | 2, packageId: string, width: number, height: number): MotionWardrobe {
+function validateMotionWardrobe(value: unknown, animations: Record<string, MotionAnimation>, version: MotionVersion, packageId: string, width: number, height: number): MotionWardrobe {
   const wardrobe = object(value, "Motion wardrobe");
   keys(wardrobe, ["outfits", "schedule"], "Motion wardrobe");
   if (!Array.isArray(wardrobe.outfits) || wardrobe.outfits.length === 0 || wardrobe.outfits.length > maxPetOutfits) {

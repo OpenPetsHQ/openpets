@@ -52,6 +52,10 @@
       "types": "./dist/wardrobe.d.ts",
       "default": "./dist/wardrobe.js"
     },
+    "./accessories": {
+      "types": "./dist/accessories.d.ts",
+      "default": "./dist/accessories.js"
+    },
     "./activities": {
       "types": "./dist/activities.d.ts",
       "default": "./dist/activities.js"
