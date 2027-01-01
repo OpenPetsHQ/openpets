@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.tests.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": ".tsbuildinfo/tests-dom.tsbuildinfo",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": ["node"]
+  },
+  "include": ["tests/pets/pet-model-*.test.ts"],
+  "exclude": ["dist", ".test-dist", ".checks-dist", "node_modules"]
+}

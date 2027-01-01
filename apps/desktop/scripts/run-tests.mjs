@@ -227,6 +227,7 @@ async function main() {
   console.log("\n[2/5] Building tests...");
   if (reuseDist) {
     await run("pnpm", ["exec", "tsc", "-p", "tsconfig.tests.json"]);
+    await run("pnpm", ["exec", "tsc", "-p", "tsconfig.tests-dom.json"]);
   } else {
     await run("pnpm", ["test:build"]);
   }

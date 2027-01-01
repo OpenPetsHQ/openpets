@@ -27,8 +27,9 @@ function collectBubbleInputValues(bubble: Element): Record<string, string | numb
 export function installPetSensesAndBubbles(options: {
   readonly ipcRenderer: IpcRenderer;
   readonly hitTest: PetHitTestController;
+  readonly onPetClicked: () => void;
 }): PetSensesController {
-  const { ipcRenderer, hitTest } = options;
+  const { ipcRenderer, hitTest, onPetClicked } = options;
 
   let lastHoverSentAt = 0;
   let suppressClickUntil = 0;
@@ -111,6 +112,7 @@ export function installPetSensesAndBubbles(options: {
     if (hitTest.isInteractivePanelOrBubble(target)) return;
     if (!target.closest(".pet-hitbox, .pet-shell")) return;
     if (Date.now() < suppressClickUntil) return;
+    onPetClicked();
     sendPetEvent("pet:clicked", {});
   });
 

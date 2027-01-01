@@ -27,6 +27,7 @@ import type {
   CatalogPetRarity,
 } from "@open-pets/pet-format/catalog-validation";
 import type { MotionUnlockedRecord } from "@open-pets/pet-format/motion-unlocks";
+import type { PetAccessoryPreferences } from "@open-pets/pet-format/accessories";
 import type { PetWardrobePreferences } from "@open-pets/pet-format/wardrobe";
 
 /** Made in OpenPets Studio, by the user or by another creator. */
@@ -185,6 +186,7 @@ export interface OpenPetsStateV1 {
     /** Per-pet wardrobe choices ("always wear" outfit, user-edited schedule). Absent = the
      * pet's own schedule, so pets without a wardrobe and existing users are unaffected. */
     readonly petWardrobePreferences?: PetWardrobePreferences;
+    readonly petAccessoryPreferences?: PetAccessoryPreferences;
     /** Explicitly enabled native idle activities per pet. Absent means none. */
     readonly enabledPetActivityIds?: Readonly<Record<string, readonly string[]>>;
     /** Pet IDs the user hearted / saved as favorites in Control Center. */

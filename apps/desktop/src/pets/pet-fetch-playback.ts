@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { BrowserWindow } from "electron";
-import { getMotionOutfitBindings } from "@open-pets/pet-format/motion";
+import { getMotionOutfitBindings, hasCompanionBindings } from "@open-pets/pet-format/motion";
 import { readPetWalkTiming, type PetWalkTiming } from "./pet-walk.js";
 import {
   cancelPetFetchBodyStage,
@@ -47,7 +47,7 @@ export function projectFetchGeometry(
 export async function createPetFetchPlayback(window: BrowserWindow, onInvalidated: () => void, signal: AbortSignal): Promise<FetchPlayback> {
   if (signal.aborted) throw new Error("Fetch playback preparation cancelled.");
   const appearance = getPetFetchBody(window);
-  if (!appearance || appearance.assets.metadata.version !== 2) throw new Error("Fetch appearance is unavailable.");
+  if (!appearance || !hasCompanionBindings(appearance.assets.metadata.version)) throw new Error("Fetch appearance is unavailable.");
   const fetch = getMotionOutfitBindings(appearance.assets.metadata, appearance.outfitId).fetch;
   const ballUrl = fetch && appearance.assets.ballUrls?.[fetch.ball.file];
   if (!fetch || !ballUrl) throw new Error("Committed appearance has no fetch artwork.");

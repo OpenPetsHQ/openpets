@@ -19,6 +19,7 @@ import { adoptPetWindowForLayerShell } from "../platform/wayland-layer-backend.j
 import { toCollapsedPosition } from "./default-pet-chat-geometry.js";
 import { isExpandedCarrierState } from "./pet-carrier-surface.js";
 import type { AgentPetWindowOptions } from "./pet-window-types.js";
+import { getPetClockworkState, installPetClockwork } from "./pet-clockwork.js";
 import { movePetActivityWindow, registerPetActivityWindow } from "./pet-activities.js";
 import { registerPetGazeWindow, setPetGazeMotionState, suspendPetGazeForMovement } from "./pet-window-gaze.js";
 import { installPetWindowInteraction, recoverPetMouseInterop } from "./pet-window-interaction.js";
@@ -174,13 +175,16 @@ function installAgentPetWindow(window: BrowserWindow, options: AgentPetWindowOpt
     record.isCompanionBodyWindow = true;
   }
   installPetBodyState(window);
+  installPetClockwork(window);
   if (options.nativeActivities !== false) {
-    registerPetActivityWindow(window, persistent ? () => {
+    registerPetActivityWindow(window, () => {
+      if (getPetClockworkState(window) === "stopped") return "This pet has to be wound up first.";
+      if (!persistent) return null;
       const state = surfacePort.getCarrierPanelState(window);
       return isExpandedCarrierState(state) || state === "compact-chat"
         ? "This pet is busy with an interaction."
         : null;
-    } : undefined, (blocked) => setCompanionPresentationBlocked(window, "activity", blocked));
+    }, (blocked) => setCompanionPresentationBlocked(window, "activity", blocked));
   }
   info("pet.window", "agent window create", { windowId: window.id, petId: options.petId, displayName: options.displayName, position: options.position, hasDisplay: Boolean(options.display), badge: options.badge });
   installPetWindowInteraction(window, {

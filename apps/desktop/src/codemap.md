@@ -18,6 +18,7 @@ Core TypeScript source for the OpenPets desktop application. Organized into doma
 - **Capability-Oriented SDK Surface**: The plugin bridge is split into focused SDK modules for audio, bus, config, events, quotas, routes, state, storage, types, and UI so permission checks and host effects stay localized.
 - **Host-Rendered Plugin UI**: Plugins describe bubbles, alerts, commands, panels, assets, and pet behavior; the host validates descriptors and renders them through pet windows, Control Center IPC, or sandboxed panel windows.
 - **Localized Runtime Content**: `i18n/` and plugin locale catalogs resolve host UI text, pet reaction messages, and plugin `$t:` strings through fallback-aware message catalogs.
+- **3D Pets**: `pet-model/` draws a pet with a body (Three.js, browser only) for the pet window, the Control Center and the packaging tool; `preload/pet/pet-player-router.ts` chooses between it and the picture player; `preload/pet/pet-clockwork.ts` owns the spring of a wind-up pet and `pets/pet-clockwork.ts` keeps a stopped one in place. See `docs/3d-pets.md`.
 - **Motion Engine Abstraction**: Advanced pet movement uses a small physics/interpolation engine rather than embedding movement math in window or SDK routing code.
 
 ## Data & Control Flow

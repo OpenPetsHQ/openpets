@@ -1,3 +1,5 @@
+import type { PetAccessoryChoices } from "@open-pets/pet-format/accessories";
+
 import { buildHtmlDocument, escapeHtml } from "../shared/html-document.js";
 
 /** Shared envelope for the trusted pet document; callers own the style and body markup. */
@@ -13,6 +15,8 @@ export function createPetWindowDocument(options: {
   readonly paused: boolean;
   /** Motion clip timing multiplier; omitted for Classic documents. */
   readonly motionSpeed?: number;
+  /** The user's accessory choices for a 3D pet; omitted for every other pet. */
+  readonly accessories?: PetAccessoryChoices;
   readonly title: string;
   readonly styles: string;
   readonly bodyHtml: string;
@@ -28,6 +32,7 @@ export function createPetWindowDocument(options: {
     `data-codex-sprite-version="${options.spriteVersion}"`,
     `data-paused="${options.paused}"`,
     ...(options.motionSpeed === undefined ? [] : [`data-motion-speed="${options.motionSpeed}"`]),
+    ...(options.accessories === undefined ? [] : [`data-pet-accessories="${escapeHtml(JSON.stringify(options.accessories))}"`]),
     'data-codex-gaze-index="neutral"',
   ].join(" ");
 

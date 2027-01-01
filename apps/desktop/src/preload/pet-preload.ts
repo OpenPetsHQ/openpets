@@ -81,6 +81,7 @@ const installPetInteractiveRuntime = (): void => {
   const senses = installPetSensesAndBubbles({
     ipcRenderer,
     hitTest: hitTestController,
+    onPetClicked: bodyBridge.petClicked,
   });
 
   const carrierStateRef: { current: DefaultPetCarrierState } = { current: "collapsed" };

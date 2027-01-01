@@ -108,7 +108,8 @@ export function prepareInstalledMotionSnapshot(
     // size, mtimeNs, and ctimeNs so replacements and in-place edits produce a
     // distinct validated snapshot while identical packages reuse the cache.
     const balls = enumerateMotionBallAssets(petPackage.metadata);
-    const paths = [directory, join(directory, "pet.json"), ...Object.values(petPackage.metadata.clips).map((clip) => join(directory, clip.file)), ...balls.map((ball) => join(directory, ball.file))];
+    const { model } = petPackage.metadata;
+    const paths = [directory, join(directory, "pet.json"), ...Object.values(petPackage.metadata.clips).map((clip) => join(directory, clip.file)), ...balls.map((ball) => join(directory, ball.file)), ...(model ? [join(directory, model.file)] : [])];
     const identities = await Promise.all(paths.map(async (path) => {
       const value = await stat(path, { bigint: true });
       return `${value.dev}:${value.ino}:${value.size}:${value.mtimeNs}:${value.ctimeNs}`;
@@ -146,6 +147,7 @@ export function prepareInstalledMotionSnapshot(
         metadata: petPackage.metadata,
         urls,
         ballUrls,
+        ...(model ? { modelUrl: pathToFileURL(join(target, model.file)).toString() } : {}),
         verifiedClips: validated.verifiedClips,
       };
       const snapshot: Snapshot = { descriptor, directory: target, revision, owners: new Set() };
@@ -222,8 +224,10 @@ export async function isMotionSnapshotPath(path: string): Promise<boolean> {
 }
 
 export function isWindowMotionSnapshotUrlAuthorized(contents: WebContents, url: string): boolean {
-  for (const snapshot of snapshots.values()) {
-    if (snapshot.owners.has(contents) && (Object.values(snapshot.descriptor.urls).includes(url) || Object.values(snapshot.descriptor.ballUrls ?? {}).includes(url))) return true;
+  for (const { owners, descriptor } of snapshots.values()) {
+    if (!owners.has(contents)) continue;
+    const files = [...Object.values(descriptor.urls), ...Object.values(descriptor.ballUrls ?? {}), descriptor.modelUrl];
+    if (files.includes(url)) return true;
   }
   return false;
 }

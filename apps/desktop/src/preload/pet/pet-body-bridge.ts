@@ -1,4 +1,6 @@
 import type { IpcRenderer } from "electron";
+import type { CompanionState } from "@open-pets/plugin-sdk/companion";
+import { normalizePetAccessoryChoices } from "@open-pets/pet-format/accessories";
 import { getMotionOutfitBindings, type MotionPetMetadata } from "@open-pets/pet-format/motion";
 import { assistantDisplayName } from "../../pets/pet-chat-view-state.js";
 import {
@@ -11,6 +13,9 @@ import {
   type PetContentStageController,
   type PetContentState,
 } from "./pet-content-stage.js";
+import { createPetModelView, readPetModelFraming } from "../../pet-model/pet-model-view.js";
+import { createPetModelPlayer } from "./pet-model-player.js";
+import { createPetPlayerRouter } from "./pet-player-router.js";
 import {
   createPetMotionPlayer,
   type MotionImageDecoder,
@@ -53,6 +58,8 @@ export interface PetBodyBridge {
   getSpriteOverrideElement(): HTMLElement | null;
   setSpriteOverrideElement(element: HTMLElement | null): void;
   updateAssistantHeader(displayName?: unknown, assetName?: unknown): void;
+  /** The user clicked the pet himself, not a bubble or panel. */
+  petClicked(): void;
 }
 
 function isObjectRecord(value: unknown): value is Record<string, unknown> {
@@ -69,6 +76,16 @@ function isIncomingContentState(value: unknown): value is IncomingPetContentStat
 function isPetBodyStateSnapshot(value: unknown): value is PetBodyStateSnapshot {
   if (!isObjectRecord(value)) return false;
   return isObjectRecord(value.input) && typeof value.input.epoch === "string";
+}
+
+const moods: readonly CompanionState[] = ["idle", "listening", "processing", "speaking", "resting", "focusing"];
+
+/** The mood that decides what a 3D pet puts on by itself. */
+function moodOf(input: PetBodyStateSnapshot["input"]): CompanionState {
+  const mood = moods.find((candidate) => candidate === input.semanticState);
+  if (mood) return mood;
+  if (input.context === "idle") return "idle";
+  return input.context === "waiting" ? "listening" : "processing";
 }
 
 function runOnDocumentReady(callback: () => void): void {
@@ -99,7 +116,40 @@ export function installPetBodyBridge(options: PetBodyBridgeOptions): PetBodyBrid
     },
   );
 
-  const motionPlayer = createPetMotionPlayer<number>({
+  let cursor: { readonly x: number; readonly y: number } | null = null;
+  let isThrown = false;
+
+  const modelPlayer = createPetModelPlayer({
+    document,
+    loadBytes: (url) => ipcRenderer.invoke("openpets:pet-sprite-bytes", url),
+    createView: ({ canvas, bytes, appearance }) => {
+      const { geometry, model } = appearance.assets.metadata;
+      if (!model) throw new Error("This pet has no 3D model.");
+      return createPetModelView({
+        canvas,
+        bytes,
+        framing: readPetModelFraming(geometry, model.scale),
+        accessories: model.accessories ?? [],
+      });
+    },
+    senses: {
+      cursor: () => cursor,
+      windowPosition: () => ({ x: window.screenX, y: window.screenY }),
+      isThrown: () => isThrown,
+    },
+    now: () => performance.now(),
+    setTimeout: window.setTimeout.bind(window),
+    clearTimeout: window.clearTimeout.bind(window),
+    requestFrame: (callback) => window.requestAnimationFrame(callback),
+    cancelFrame: (frame) => window.cancelAnimationFrame(frame),
+    pixelRatio: () => window.devicePixelRatio,
+    onError: (fields) => console.warn("[openpets:3d] playback failed", JSON.stringify(fields)),
+    onWillPresent: (appearance) => petContentStage.prepareMotionPresentation(appearance),
+    onPresented: (appearance) => petContentStage.motionPresented(appearance),
+    onClockworkChanged: (state) => ipcRenderer.send("openpets:pet-clockwork", state),
+  });
+
+  const artworkPlayer = createPetMotionPlayer<number>({
     document: document as unknown as PetMotionPlayerOptions["document"],
     loadBytes: (url) => ipcRenderer.invoke("openpets:pet-sprite-bytes", url),
     createDecoder: (init) => {
@@ -116,6 +166,8 @@ export function installPetBodyBridge(options: PetBodyBridgeOptions): PetBodyBrid
     onWillPresent: (appearance) => petContentStage.prepareMotionPresentation(appearance),
     onPresented: (appearance) => petContentStage.motionPresented(appearance),
   });
+
+  const motionPlayer = createPetPlayerRouter(artworkPlayer, modelPlayer);
 
   const nativeActivityPlayer = createNativePetActivityPlayer<number>({
     document: document as unknown as NativePetActivityPlayerOptions["document"],
@@ -187,6 +239,11 @@ export function installPetBodyBridge(options: PetBodyBridgeOptions): PetBodyBrid
     motionPlayer.setSpeed(Number.isFinite(speed) && speed > 0 ? speed : 1);
   }
 
+  function applyAccessories(): void {
+    const stored = document.documentElement.dataset.petAccessories;
+    modelPlayer.setAccessories(stored ? normalizePetAccessoryChoices(JSON.parse(stored)) ?? {} : {});
+  }
+
   const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
   bodyCoordinator.setReducedMotion(reducedMotionQuery.matches);
 
@@ -207,6 +264,7 @@ export function installPetBodyBridge(options: PetBodyBridgeOptions): PetBodyBrid
   reducedMotionQuery.addEventListener("change", onMotionPreferenceChange);
 
   const acceptBodySnapshot = (snapshot: PetBodyStateSnapshot): void => {
+    modelPlayer.setMood(moodOf(snapshot.input));
     if (!bodyCoordinator.update(snapshot)) return;
     if (snapshot.input.epoch !== bodyEpoch) {
       bodyEpoch = snapshot.input.epoch;
@@ -235,8 +293,23 @@ export function installPetBodyBridge(options: PetBodyBridgeOptions): PetBodyBrid
     });
   });
 
+  ipcRenderer.on("openpets:pet-cursor", (_event, point: unknown) => {
+    cursor = isObjectRecord(point) && typeof point.x === "number" && typeof point.y === "number"
+      ? { x: point.x, y: point.y }
+      : null;
+  });
+
+  ipcRenderer.on("openpets:pet-thrown", (_event, value: unknown) => {
+    isThrown = value === true;
+  });
+
+  ipcRenderer.on("openpets:pet-clockwork-command", (_event, command: unknown) => {
+    if (command === "wind-up" || command === "wind-down") modelPlayer.commandClockwork(command);
+  });
+
   const installMotionPlayer = (): void => {
     applyMotionSpeed();
+    applyAccessories();
     petContentStage.syncCurrentStage();
     bodyCoordinator.setFlipped(document.documentElement.dataset.flipX === "true");
     bodyCoordinator.setMotionState(document.documentElement.dataset.motionState);
@@ -337,6 +410,7 @@ export function installPetBodyBridge(options: PetBodyBridgeOptions): PetBodyBrid
         }
         nativeActivityPlayer.refreshStage();
         applyMotionSpeed();
+        applyAccessories();
         bodyCoordinator.setFlipped(document.documentElement.dataset.flipX === "true");
         bodyCoordinator.refresh();
         options.onStageApplied?.();
@@ -352,5 +426,6 @@ export function installPetBodyBridge(options: PetBodyBridgeOptions): PetBodyBrid
       spriteOverrideElement = element;
     },
     updateAssistantHeader,
+    petClicked: () => modelPlayer.clicked(),
   };
 }

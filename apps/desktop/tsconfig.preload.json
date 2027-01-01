@@ -8,6 +8,7 @@
   },
   "include": [
     "src/preload/**/*.ts",
+    "src/pet-model/**/*.ts",
     "src/ipc/control-center-ipc-contract.ts"
   ]
 }

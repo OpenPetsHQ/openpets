@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 
 import { getAppStateSnapshot } from "../state/state-store.js";
 import { getCompanionSnapshot } from "../state/companions-state.js";
-import { isPetFlippedHorizontally } from "../state/preferences-state.js";
+import { getPetAccessoryChoices, isPetFlippedHorizontally } from "../state/preferences-state.js";
 import { markPetBroken } from "../state/installed-pets-state.js";
 import { resolveCompanionDisplayName } from "../assistant/pet-assistant-personality.js";
 import type { HudScaleValue, PetScaleValue } from "../state/app-state-core.js";
@@ -171,6 +171,7 @@ export async function createInstalledPetRender(
     const hudScale = preferences.hudScale as HudScaleValue;
     const voiceActive = petRole === "default" && display?.suppressReactionMessage === true;
     const flipped = isPetFlippedHorizontally(petId);
+    const accessories = motion.metadata.model ? getPetAccessoryChoices(petId) : undefined;
     const layoutInput = {
       geometry,
       requestedScale: scale,
@@ -185,8 +186,8 @@ export async function createInstalledPetRender(
     return { ...createInstalledMotionRender({
       motion, outfitId, displayName, assetName: assetDisplayName, bodyHtml, layoutInput,
       reactionState: getEffectiveReactionSpriteState(display?.reaction, badge),
-      paused, scale, hudScale, motionSpeed: preferences.motionPlaybackSpeed, gazeSpriteBottomInset: getPetWindowSpriteBottomInset(hasPinned, hudScale), flipped,
-      cacheKey: `${cachePrefix}:motion:${paused}:${scale}:${hudScale}:speed${preferences.motionPlaybackSpeed}:${bubbleCacheToken(bubbleLook)}:${petButtonsCacheToken()}:${getActiveLocale()}:${flipped}:${geometry.width}:${geometry.height}:${geometry.pixelsPerUnit}:${geometry.footAnchor.x}:${geometry.footAnchor.y}`,
+      paused, scale, hudScale, motionSpeed: preferences.motionPlaybackSpeed, accessories, gazeSpriteBottomInset: getPetWindowSpriteBottomInset(hasPinned, hudScale), flipped,
+      cacheKey: `${cachePrefix}:motion:${paused}:${scale}:${hudScale}:speed${preferences.motionPlaybackSpeed}:${bubbleCacheToken(bubbleLook)}:${petButtonsCacheToken()}:${getActiveLocale()}:${flipped}:${geometry.width}:${geometry.height}:${geometry.pixelsPerUnit}:${geometry.footAnchor.x}:${geometry.footAnchor.y}:${JSON.stringify(accessories ?? null)}`,
       language: getActiveLocaleLang(), role: petRole, dragRegion: petDragRegion,
     }), petPackage: { format: "motion", metadata: motion.metadata } };
   }

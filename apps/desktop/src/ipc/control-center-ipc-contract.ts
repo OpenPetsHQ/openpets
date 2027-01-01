@@ -40,6 +40,8 @@ import type {
   PetWardrobeSnapshot,
   PetWardrobeUpdate,
 } from "../pets/pet-wardrobe-types.js";
+import type { PetAccessoryChoice } from "@open-pets/pet-format/accessories";
+import type { PetModelSnapshot } from "../pets/pet-accessories-types.js";
 import type {
   MarketplaceDetail,
   MarketplacePage,
@@ -206,6 +208,8 @@ export type ControlCenterInstalledPet = InstalledPetState & {
     readonly gaze: boolean;
   };
   readonly motionCapabilities?: CatalogMotionCapabilities;
+  /** Drawn live from a 3D model; such a pet's page can turn it around and dress it. */
+  readonly is3d?: boolean;
   readonly spriteLayout?: CodexPetSpriteLayout;
   /** The outfit the pet is set to wear now; absent for pets without a wardrobe. */
   readonly outfitId?: string;
@@ -1861,6 +1865,20 @@ export interface ControlCenterInvokeMap {
     readonly args: readonly [petId: string];
     readonly result: PetWardrobeSnapshot | null;
   };
+  "openpets:get-pet-model-facts": {
+    readonly args: readonly [petId: string];
+    readonly result: PetModelSnapshot | null;
+  };
+  "openpets:get-pet-model": {
+    readonly args: readonly [petId: string];
+    readonly result: Uint8Array;
+  };
+  "openpets:update-pet-accessory": {
+    readonly args: readonly [
+      payload: { readonly petId: string; readonly accessoryId: string; readonly choice: PetAccessoryChoice },
+    ];
+    readonly result: PetModelSnapshot | null;
+  };
   "openpets:get-pet-animations": {
     readonly args: readonly [payload: { readonly petId: string; readonly outfitId: string }];
     readonly result: PetAnimationCatalog;
@@ -1997,6 +2015,7 @@ export interface ControlCenterEventMap {
   "openpets:studio-auth-error": readonly [message: string];
   "openpets:motion-unlocks-changed": readonly [event: ControlCenterMotionUnlocksChangeEvent];
   "openpets:pet-wardrobe-changed": readonly [petId: string];
+  "openpets:pet-accessories-changed": readonly [petId: string];
   "openpets:pet-install-progress": readonly [progress: ControlCenterPetInstallProgress | null];
   "openpets:control-center-route": readonly [target: ControlCenterRouteTarget];
   "openpets:manager-check-ins-refresh": readonly [];
@@ -2252,6 +2271,14 @@ export interface ControlCenterApi {
   readonly setDefaultPet: InvokeMethod<"openpets:set-default-pet">;
   readonly setPetPoolOrder: InvokeMethod<"openpets:set-pet-pool-order">;
   readonly getPetWardrobe: InvokeMethod<"openpets:get-pet-wardrobe">;
+  readonly getPetModelFacts: InvokeMethod<"openpets:get-pet-model-facts">;
+  readonly getPetModel: InvokeMethod<"openpets:get-pet-model">;
+  readonly updatePetAccessory: (
+    petId: string,
+    accessoryId: string,
+    choice: PetAccessoryChoice,
+  ) => Promise<ControlCenterInvokeResult<"openpets:update-pet-accessory">>;
+  readonly onPetAccessoriesChanged: EventSubscriber<"openpets:pet-accessories-changed">;
   readonly getPetAnimations: (
     petId: string,
     outfitId: string,

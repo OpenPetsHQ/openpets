@@ -1,3 +1,4 @@
+import type { PetAccessoryChoice, PetAccessoryChoices } from "@open-pets/pet-format/accessories";
 import { normalizePetWardrobePreference, type PetWardrobePreference } from "@open-pets/pet-format/wardrobe";
 
 import { mergePetAssistantPersonality } from "../assistant/pet-assistant-personality.js";
@@ -125,6 +126,20 @@ export function setDefaultPet(defaultPetId: string): OpenPetsStateV1 {
 
 export function isPetFlippedHorizontally(petId: string): boolean {
   return Boolean(getInitializedState().preferences.petHorizontalFlip?.[petId]);
+}
+
+export function getPetAccessoryChoices(petId: string): PetAccessoryChoices {
+  return getInitializedState().preferences.petAccessoryPreferences?.[petId] ?? {};
+}
+
+export function setPetAccessoryChoice(petId: string, accessoryId: string, choice: PetAccessoryChoice): void {
+  assertSafePetId(petId);
+  updatePreferences({
+    petAccessoryPreferences: {
+      ...getInitializedState().preferences.petAccessoryPreferences,
+      [petId]: { ...getPetAccessoryChoices(petId), [accessoryId]: choice },
+    },
+  });
 }
 
 export function getPetWardrobePreference(petId: string): PetWardrobePreference | undefined {
