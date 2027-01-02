@@ -1,10 +1,12 @@
-import React, { useEffect, useMemo, useRef } from "react";
+import React, { useEffect, useMemo } from "react";
 import {
   IconArrowsSort,
   IconBrush,
   IconChevronDown,
+  IconCube,
   IconExternalLink,
   IconFileZip,
+  IconFilter,
   IconFilterOff,
   IconHeart,
   IconHeartFilled,
@@ -89,21 +91,19 @@ export type GetPetsCardPet = {
 };
 
 export type GetPetsCounts = {
+  /** Classic pets; null until the catalog answers. */
   readonly total: number | null;
-  readonly motion: number;
-  readonly favorites: number;
-  readonly motionFavorites: number;
-  readonly classicFavorites: number;
-  /** Pets shared by Studio creators; null until Studio answers. */
-  readonly community: number | null;
   readonly featured: number;
+  /** Motion pets, 3D ones included. */
+  readonly motion: number;
   readonly motionFeatured: number;
-  readonly originals: number | null;
+  readonly live3d: { readonly total: number; readonly featured: number };
 };
 
 /**
  * Get pets: v5 catalog browser unifying animated Motion pets and Classic
- * pixel companions into one scannable 2-row toolbar and fluid grid.
+ * pixel companions into one scannable 2-row toolbar and fluid grid. 3D pets are Motion packages
+ * with a tab of their own.
  */
 export function GetPetsPage({
   motionPets,
@@ -185,14 +185,19 @@ export function GetPetsPage({
 }) {
   const { t } = useI18n();
   const reducedMotion = usePrefersReducedMotion();
-  const chipRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const searching = query.trim().length > 0;
   const hasActiveFilters = searching || filter !== "all";
   const allTotal = counts.total !== null ? counts.total + counts.motion : null;
+  const show3dTab = formatTab === "3d";
   const showMotionTab = formatTab === "motion";
   const showAllTab = formatTab === "all";
   const showClassicTab = formatTab === "classic";
-
+  const motionTabCounts = {
+    total: counts.motion - counts.live3d.total,
+    featured: counts.motionFeatured - counts.live3d.featured,
+  };
+  /** Only the two Motion kinds have counts of their own. */
+  const ownKindCounts = { all: null, "3d": counts.live3d, motion: motionTabCounts, classic: null }[formatTab];
   const formatTabs: ReadonlyArray<PageTab<GetPetsFormatTab>> = [
     {
       id: "all",
@@ -201,9 +206,15 @@ export function GetPetsPage({
       icon: <IconPaw />,
     },
     {
+      id: "3d",
+      label: t("cc.getPets.tab.3d"),
+      count: counts.live3d.total > 0 ? counts.live3d.total : undefined,
+      icon: <IconCube />,
+    },
+    {
       id: "motion",
       label: t("cc.getPets.tab.motion"),
-      count: counts.motion > 0 ? counts.motion : undefined,
+      count: motionTabCounts.total > 0 ? motionTabCounts.total : undefined,
       icon: <IconCirclePlay />,
     },
     {
@@ -214,50 +225,22 @@ export function GetPetsPage({
     },
   ];
 
-  const featuredCounts = { motion: counts.motionFeatured, classic: counts.featured, all: counts.featured + counts.motionFeatured };
-  const featuredCount = featuredCounts[formatTab];
-  // Nothing to filter by until the team has picked some.
-  const featuredFilters = featuredCount > 0 || filter === "featured"
-    ? [{ id: "featured" as const, label: t("pets.filter.featured"), count: featuredCount, icon: <IconStar /> }]
-    : [];
-
+  const featuredCount = ownKindCounts?.featured ?? counts.featured + (showAllTab ? counts.motionFeatured : 0);
   const filters: ReadonlyArray<{
     readonly id: GetPetsFilter;
     readonly label: string;
-    readonly count: number | null;
     readonly icon?: React.ReactNode;
-  }> = showMotionTab
-    ? [
-        { id: "all", label: t("pets.filter.all"), count: counts.motion > 0 ? counts.motion : null },
-        {
-          id: "favorites",
-          label: t("cc.getPets.filter.favorites"),
-          count: counts.motionFavorites,
-          icon: filter === "favorites" ? <IconHeartFilled /> : <IconHeart />,
-        },
-        ...featuredFilters,
-      ]
-    : [
-        {
-          id: "all",
-          label: t("pets.filter.all"),
-          count: showAllTab ? allTotal : counts.total,
-        },
-        {
-          id: "favorites",
-          label: t("cc.getPets.filter.favorites"),
-          count: showAllTab ? counts.favorites : counts.classicFavorites,
-          icon: filter === "favorites" ? <IconHeartFilled /> : <IconHeart />,
-        },
-        {
-          id: "community",
-          label: t("cc.getPets.filter.community"),
-          count: counts.community,
-          icon: <IconUsers />,
-        },
-        ...featuredFilters,
-        { id: "originals", label: t("pets.filter.originals"), count: counts.originals, icon: <IconSparkles /> },
-      ];
+  }> = [
+    { id: "all", label: t("pets.filter.all") },
+    { id: "favorites", label: t("cc.getPets.filter.favorites"), icon: <IconHeart /> },
+    // Only Classic pets come from the community so far.
+    ...(ownKindCounts ? [] : [{ id: "community" as const, label: t("cc.getPets.filter.community"), icon: <IconUsers /> }]),
+    // Nothing to filter by until the team has picked some.
+    ...(featuredCount > 0 || filter === "featured"
+      ? [{ id: "featured" as const, label: t("pets.filter.featured"), icon: <IconStar /> }]
+      : []),
+    ...(ownKindCounts ? [] : [{ id: "originals" as const, label: t("pets.filter.originals"), icon: <IconSparkles /> }]),
+  ];
 
   const activeFilter: GetPetsFilter = filters.some((item) => item.id === filter) ? filter : "all";
   const loadError = catalogError
@@ -299,37 +282,19 @@ export function GetPetsPage({
     return sortCatalogPets([...eligibleMotion, ...classicPets], sort);
   }, [showAllTab, activeFilter, motionPets, classicPets, sort, counts.motion]);
 
-  const matchingPets = showMotionTab
-    ? motionPets
-    : showAllTab
-      ? unifiedAllPets
-      : classicPets;
+  const petsByTab: Readonly<Record<GetPetsFormatTab, readonly GetPetsCardPet[]>> = {
+    all: unifiedAllPets,
+    "3d": motionPets.filter((pet) => pet.is3d),
+    motion: motionPets.filter((pet) => !pet.is3d),
+    classic: classicPets,
+  };
+  const matchingPets = petsByTab[formatTab];
   const displayedPets = matchingPets.slice(0, limit);
 
   // An empty gallery explains the failure itself.
   useErrorToast(displayedPets.length > 0 ? catalogError : null, {
     action: onRetryCatalog && { label: t("common.retry"), onClick: onRetryCatalog },
   });
-
-  const handleFilterKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
-    let nextIndex: number | null = null;
-    if (event.key === "ArrowRight") {
-      nextIndex = (index + 1) % filters.length;
-    } else if (event.key === "ArrowLeft") {
-      nextIndex = (index - 1 + filters.length) % filters.length;
-    } else if (event.key === "Home") {
-      nextIndex = 0;
-    } else if (event.key === "End") {
-      nextIndex = filters.length - 1;
-    }
-    if (nextIndex === null) return;
-    event.preventDefault();
-    const target = filters[nextIndex];
-    if (target) {
-      onFilterChange(target.id);
-      chipRefs.current[nextIndex]?.focus();
-    }
-  };
 
   return (
     <div className="cc-page">
@@ -338,71 +303,50 @@ export function GetPetsPage({
         description={t("cc.getPets.description")}
         art="getpets"
         actions={(
-          <Button variant="secondary" size="compact" icon={<IconFileZip />} disabled={busy} onClick={onImportFile}>
-            {t("cc.getPets.import.action")}
-          </Button>
+          <>
+            <Button variant="secondary" size="compact" icon={<IconFileZip />} disabled={busy} onClick={onImportFile}>
+              {t("cc.getPets.import.action")}
+            </Button>
+            <button type="button" className="cc-link-button" onClick={onOpenWebsiteGallery}>
+              {t("cc.getPets.gallery.website")}
+              <IconExternalLink aria-hidden="true" />
+            </button>
+          </>
         )}
       />
 
       <div className="cc-gallery-toolbar">
-        <div className="cc-gallery-primary-row">
-          <PageTabs
-            label={t("cc.getPets.tab.label")}
-            tabs={formatTabs}
-            value={formatTab}
-            onChange={onFormatTabChange}
+        <PageTabs
+          label={t("cc.getPets.tab.label")}
+          tabs={formatTabs}
+          value={formatTab}
+          onChange={onFormatTabChange}
+        />
+        <div className="cc-gallery-search-row">
+          <SearchInput
+            value={query}
+            onChange={onQueryChange}
+            placeholder={t("cc.getPets.search.placeholder")}
+            ariaLabel={t("cc.getPets.search.label")}
           />
-          <div className="cc-gallery-search-row">
-            <SearchInput
-              value={query}
-              onChange={onQueryChange}
-              placeholder={t("cc.getPets.search.placeholder")}
-              ariaLabel={t("cc.getPets.search.label")}
+          <div className="cc-sort-control">
+            <Select<GetPetsFilter>
+              label={t("cc.getPets.filter.label")}
+              icon={filters.find((item) => item.id === activeFilter)?.icon ?? <IconFilter />}
+              value={activeFilter}
+              options={filters.map((item) => ({ value: item.id, label: item.label }))}
+              onChange={onFilterChange}
             />
-            {sortOptions.length > 1 && (
-              <div className="cc-sort-control">
-                <Select<GetPetsSort>
-                  label={t("cc.getPets.sort.label")}
-                  icon={<IconArrowsSort />}
-                  value={sort}
-                  options={sortOptions}
-                  onChange={onSortChange}
-                />
-              </div>
-            )}
           </div>
-        </div>
-
-        <div className="cc-gallery-filter-row">
-          <div className="cc-chip-row" role="radiogroup" aria-label={t("cc.getPets.filter.label")}>
-            {filters.map((item, index) => {
-              const selected = activeFilter === item.id;
-              return (
-                <button
-                  key={item.id}
-                  ref={(node) => {
-                    chipRefs.current[index] = node;
-                  }}
-                  type="button"
-                  role="radio"
-                  aria-checked={selected}
-                  tabIndex={selected ? 0 : -1}
-                  className={`cc-chip ${selected ? "active" : ""}`}
-                  onClick={() => onFilterChange(item.id)}
-                  onKeyDown={(event) => handleFilterKeyDown(event, index)}
-                >
-                  {item.icon}
-                  {item.label}
-                  {item.count !== null && <span className="cc-chip-count">{item.count.toLocaleString()}</span>}
-                </button>
-              );
-            })}
+          <div className="cc-sort-control">
+            <Select<GetPetsSort>
+              label={t("cc.getPets.sort.label")}
+              icon={<IconArrowsSort />}
+              value={sort}
+              options={sortOptions}
+              onChange={onSortChange}
+            />
           </div>
-
-          <button type="button" className="cc-link-button" onClick={onOpenWebsiteGallery}>
-            {t("cc.getPets.gallery.website")}
-            <IconExternalLink aria-hidden="true" />
-          </button>
         </div>
       </div>
 
@@ -414,7 +358,7 @@ export function GetPetsPage({
 
       <section className="cc-group" aria-label={t(`cc.getPets.tab.${formatTab}`)}>
         {loading ? (
-          <PetCardSkeletons count={showMotionTab ? 4 : 10} className="cc-gallery-grid" label={t("cc.getPets.title")} />
+          <PetCardSkeletons count={ownKindCounts ? 4 : 10} className="cc-gallery-grid" label={t("cc.getPets.title")} />
         ) : displayedPets.length === 0 ? (
           loadError ? (
             <LoadFailed title={t("cc.getPets.error.loadFailed")} message={loadError} onRetry={onRetryCatalog} />

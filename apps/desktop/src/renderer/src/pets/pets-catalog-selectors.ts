@@ -255,9 +255,8 @@ export function buildGalleryPets(options: {
   readonly filter: GetPetsFilter;
   readonly query: string;
   readonly sort: GetPetsSort;
-  readonly favoriteIds: readonly string[];
 }) {
-  const { allPets, filter, query, sort, favoriteIds } = options;
+  const { allPets, filter, query, sort } = options;
   const q = query.trim().toLowerCase();
   const matchesSearch = (pet: PetEntry): boolean => {
     if (!q) return true;
@@ -272,11 +271,7 @@ export function buildGalleryPets(options: {
     if (!pet.installed && isExpiredUnclaimedDrop(pet.unlockState)) return false;
     return true;
   });
-  const motionPetIds = new Set(
-    allPets.filter((pet) => pet.format === "motion").map((pet) => pet.id),
-  );
-  const motionFavoritesCount = visibleMotionPets.filter((pet) => pet.favorited).length;
-  const classicFavoritesCount = favoriteIds.filter((id) => !motionPetIds.has(id)).length;
+  const visible3dPets = visibleMotionPets.filter((pet) => pet.is3d);
 
   const motionCandidates = visibleMotionPets.filter((pet) => {
     if (filter === "favorites" && !pet.favorited) return false;
@@ -297,12 +292,11 @@ export function buildGalleryPets(options: {
     motion: sortCatalogPets(motionCandidates, sort),
     classic: sortCatalogPets(classicCandidates, sort),
     totalMotionCount: visibleMotionPets.length,
+    total3dCount: visible3dPets.length,
+    featured3dCount: visible3dPets.filter((pet) => pet.featured).length,
     communityCount: allPets.filter((pet) => pet.communityId).length,
     featuredCount: allPets.filter((pet) => pet.format !== "motion" && pet.featured).length,
     motionFeaturedCount: visibleMotionPets.filter((pet) => pet.featured).length,
-    favoritesCount: motionFavoritesCount + classicFavoritesCount,
-    motionFavoritesCount,
-    classicFavoritesCount,
   };
 }
 

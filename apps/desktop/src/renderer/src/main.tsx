@@ -34,6 +34,7 @@ import { WhatsNewHost } from "./whats-new/WhatsNewDialog.js";
 import "./styles.css";
 import "./shell/control-center.css";
 import "./studio/buy-credits.css";
+import "./whats-new/whats-new.css";
 import openPetsLogoUrl from "../../../assets/openpets-logo.webp";
 
 export type { ControlCenterApi };
@@ -423,7 +424,15 @@ function ControlCenter() {
         onTokenHandoff={handleTokenHandoff}
       />
 
-      <WhatsNewHost api={api} onShown={promo.claimAutoModal} onSettled={promo.handleWhatsNewSettled} />
+      <WhatsNewHost
+        api={api}
+        onGet3dPets={() => {
+          pets.setFormatTab("3d");
+          router.navigateToRoute("get-pets");
+        }}
+        onShown={promo.claimAutoModal}
+        onSettled={promo.handleWhatsNewSettled}
+      />
       <CornerDock>
         <UpdateHost
           api={api}

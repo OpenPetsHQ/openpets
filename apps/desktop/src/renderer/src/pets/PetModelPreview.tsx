@@ -23,9 +23,10 @@ interface Turning {
 /**
  * A 3D pet alive on the page: it plays the chosen animation, follows the
  * pointer with its eyes, can be turned by dragging, and wears what it is told.
- * Its picture of that animation stands in until the model is ready.
+ * Its picture of that animation stands in until the model is drawn, unless the
+ * page has a picture there already and asks to be told with `onLiveChange`.
  */
-export function PetModelPreview({ model, preview, label, worn, speed, paused, visible, turnable = false, onTurned }: {
+export function PetModelPreview({ model, preview, label, worn, speed, paused, visible, turnable = false, onTurned, onLiveChange }: {
   readonly model: LoadedPetModel | null;
   readonly preview: Extract<Preview, { readonly format: "motion" }>;
   readonly label: string;
@@ -39,10 +40,14 @@ export function PetModelPreview({ model, preview, label, worn, speed, paused, vi
   readonly turnable?: boolean;
   /** The user has found out that the pet can be turned. */
   readonly onTurned?: () => void;
+  readonly onLiveChange?: (isLive: boolean) => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [view, setView] = useState<PetModelView | null>(null);
+  /** The view that has drawn its first frame: until then the canvas is empty. */
+  const [drawnView, setDrawnView] = useState<PetModelView | null>(null);
   const [failed, setFailed] = useState(false);
+  const isLive = view !== null && drawnView === view && !failed;
   const pointerRef = useRef<{ readonly x: number; readonly y: number } | null>(null);
   const turningRef = useRef<Turning>({ degrees: 0, perSecond: 0, heldAt: null });
   const petId = model?.facts.petId ?? null;
@@ -153,10 +158,17 @@ export function PetModelPreview({ model, preview, label, worn, speed, paused, vi
           velocity: { x: 0, y: 0 },
         },
       );
+      if (isFirst) setDrawnView(view);
     };
     frame = requestAnimationFrame(step);
     return () => cancelAnimationFrame(frame);
   }, [view, visible]);
+
+  useEffect(() => {
+    if (!isLive || !onLiveChange) return;
+    onLiveChange(true);
+    return () => onLiveChange(false);
+  }, [isLive, onLiveChange]);
 
   useEffect(() => {
     if (!view) return;
@@ -202,12 +214,12 @@ export function PetModelPreview({ model, preview, label, worn, speed, paused, vi
 
   return (
     <>
-      {(!view || failed) && (
+      {!isLive && !onLiveChange && (
         <PetAnimationPreview preview={preview} label={label} size="stage" playing={false} />
       )}
       {model && !failed && (
         <div
-          className={`pet-anim-preview pet-anim-stage cc-model-preview ${turnable ? "is-turnable" : ""} ${view ? "" : "is-waiting"}`}
+          className={`pet-anim-preview pet-anim-stage cc-model-preview ${turnable ? "is-turnable" : ""} ${isLive ? "" : "is-waiting"}`}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerEnd}
@@ -221,19 +233,29 @@ export function PetModelPreview({ model, preview, label, worn, speed, paused, vi
 }
 
 /** An installed 3D pet sitting around, dressed as on the desktop, where there is nothing to choose or turn. */
-export function LivePetModelPreview({ petId, changedAt, preview, label, speed, api }: {
+export function LivePetModelPreview({ petId, changedAt, preview, label, speed, api, onLiveChange }: {
   readonly petId: string;
   readonly changedAt: number | undefined;
   readonly preview: Extract<Preview, { readonly format: "motion" }>;
   readonly label: string;
   readonly speed: number;
   readonly api: PetModelApi;
+  readonly onLiveChange?: (isLive: boolean) => void;
 }) {
   const { model } = usePetModel(petId, changedAt, api);
   const facts = model?.facts;
   const worn = useMemo(() => (facts ? accessoriesDuring(facts, null, null) : new Set<string>()), [facts]);
   return (
-    <PetModelPreview model={model} preview={preview} label={label} worn={worn} speed={speed} paused={false} visible />
+    <PetModelPreview
+      model={model}
+      preview={preview}
+      label={label}
+      worn={worn}
+      speed={speed}
+      paused={false}
+      visible
+      onLiveChange={onLiveChange}
+    />
   );
 }
 

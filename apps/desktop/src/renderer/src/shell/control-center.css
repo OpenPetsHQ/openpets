@@ -68,6 +68,12 @@
   line-height: 1.45;
 }
 
+/* One slim scrollbar everywhere, without a track of its own. */
+:where(.cc-shell, .cc-shell *) {
+  scrollbar-width: thin;
+  scrollbar-color: var(--cc-line-strong) transparent;
+}
+
 body.theme-dark .cc-shell {
   --cc-page-bg: #0f1219;
   --cc-bg: #151a25;
@@ -1756,6 +1762,17 @@ body.theme-dark .cc-segmented button.active {
   height: 86% !important;
 }
 
+/* A 3D pet's still holds the place until his model is ready, so both use the same cell. */
+.cc-card-art > .pet-anim-preview,
+.cc-card-art > .pet-preview-image-shell,
+.cc-stage > .pet-anim-preview {
+  grid-area: 1 / 1;
+}
+
+.cc-card-art.is-live > .pet-preview-image-shell {
+  visibility: hidden;
+}
+
 /* Classic sprites crop one frame out of an atlas: size them by height only so the frame's proportions hold. */
 .cc-card-art .sprite-frame,
 .cc-outfit-art .sprite-frame {
@@ -2659,45 +2676,17 @@ button.cc-creator:hover {
 .cc-gallery-toolbar {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 16px;
 }
 
-.cc-gallery-primary-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px 14px;
+.cc-gallery-toolbar .cc-tabs {
+  width: 100%;
 }
 
 .cc-gallery-search-row {
   display: flex;
-  flex-wrap: nowrap;
   align-items: center;
-  justify-content: flex-end;
   gap: 8px;
-  flex: 1 1 320px;
-  min-width: 0;
-}
-
-.cc-gallery-search-row .cc-search {
-  flex: 1 1 160px;
-  min-width: 150px;
-  max-width: 300px;
-}
-
-@media (max-width: 680px) {
-  .cc-gallery-search-row {
-    flex-wrap: wrap;
-  }
-}
-
-.cc-gallery-filter-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 14px;
 }
 
 .cc-gallery-scope-note {
@@ -4544,6 +4533,32 @@ dialog.cc-modal {
   animation: cc-modal-in 160ms ease-out;
 }
 
+.cc-floating-scrollbar {
+  position: absolute;
+  top: 0;
+  right: 1px;
+  width: 14px;
+  cursor: default;
+  touch-action: none;
+}
+
+/* Thinner than the strip that can be grabbed. The light rim keeps it visible on any picture. */
+.cc-floating-scrollbar::before {
+  content: "";
+  position: absolute;
+  inset: 0 4px;
+  border-radius: 999px;
+  background: #5b6f9c;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.55);
+  transition: inset 120ms ease-out;
+}
+
+.cc-floating-scrollbar:hover::before,
+.cc-floating-scrollbar:active::before {
+  inset: 0 3px;
+  background: #3f5280;
+}
+
 dialog.cc-modal:not([open]) {
   display: none;
 }
@@ -4591,10 +4606,6 @@ dialog.cc-modal h2 {
 
 dialog.cc-modal.cc-dialog-wide {
   --cc-modal-width: min(640px, calc(100vw - 3rem));
-}
-
-dialog.cc-modal.whats-new-dialog {
-  --cc-modal-width: min(620px, calc(100vw - 3rem));
 }
 
 dialog.cc-modal.cc-signin-dialog {

@@ -1,0 +1,285 @@
+/* What's new. A release led by photographs, or by the built-in pet and a few lines. */
+
+dialog.cc-modal.whats-new-dialog {
+  --cc-modal-width: min(640px, calc(100vw - 3rem));
+}
+
+dialog.cc-modal.whats-new-dialog.has-cover {
+  --cc-modal-width: min(800px, calc(100vw - 3rem));
+  padding: 0 0 20px;
+  /* FloatingScrollbar lies over the photograph; this one would cut a strip off it. */
+  scrollbar-width: none;
+}
+
+.whats-new-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* The photograph runs to the edges, with the close button on it. */
+.has-cover .whats-new-head {
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  height: 0;
+  margin-bottom: -16px;
+  justify-content: flex-end;
+}
+
+.has-cover .whats-new-head .whats-new-eyebrow {
+  display: none;
+}
+
+.whats-new-eyebrow {
+  margin: 0;
+  color: var(--cc-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.whats-new-close {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--cc-control);
+  color: var(--cc-ink);
+  cursor: pointer;
+}
+
+.whats-new-close:hover {
+  background: var(--cc-control-hover);
+}
+
+.whats-new-close svg {
+  width: 18px;
+  height: 18px;
+}
+
+.has-cover .whats-new-close {
+  flex: none;
+  margin: 56px 14px 0 0;
+  background: #ffffff;
+  color: #10204a;
+}
+
+.whats-new-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.whats-new-entry-older {
+  padding-top: 20px;
+  border-top: 1px solid var(--cc-line);
+}
+
+.has-cover .whats-new-entry-older {
+  margin: 0 24px;
+}
+
+.whats-new-dialog .whats-new-entry h2 {
+  margin: 0;
+  color: var(--cc-ink);
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.whats-new-dialog h2:lang(ja) {
+  word-break: auto-phrase;
+}
+
+.whats-new-dialog h2:lang(ko) {
+  word-break: keep-all;
+}
+
+.whats-new-cover {
+  position: relative;
+  aspect-ratio: 1440 / 760;
+}
+
+.whats-new-cover > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* The photograph is the same in both themes, so its words keep their colour too. */
+.whats-new-cover-text {
+  position: absolute;
+  inset: 0 52% 0 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 12px;
+  padding: 0 0 12px 36px;
+  color: #10204a;
+}
+
+.whats-new-cover-text > * {
+  margin: 0;
+}
+
+.whats-new-cover-text .whats-new-eyebrow {
+  color: #1d356f;
+}
+
+.whats-new-dialog .whats-new-cover-text h2 {
+  color: #0b1838;
+  font-size: 38px;
+  line-height: 1.04;
+  letter-spacing: -0.03em;
+}
+
+.whats-new-cover-text p {
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.whats-new-cover-text .btn {
+  margin-top: 6px;
+}
+
+.whats-new-scenes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+  margin: 4px 0 0;
+  padding: 0 24px;
+  list-style: none;
+}
+
+.whats-new-scenes li,
+.whats-new-items li {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--cc-ink-2);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.whats-new-scenes strong,
+.whats-new-items strong {
+  color: var(--cc-ink);
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.whats-new-scenes img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  margin-bottom: 8px;
+  border-radius: 14px;
+}
+
+.whats-new-hero {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+}
+
+.whats-new-stage {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 164px;
+  height: 172px;
+  border-radius: 18px;
+  background: var(--cc-stage);
+}
+
+.whats-new-stage img {
+  width: auto;
+  height: 150px;
+  object-fit: contain;
+}
+
+.whats-new-hero-text {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.whats-new-hero-text > p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.whats-new-art {
+  display: block;
+  width: 100%;
+  max-height: 144px;
+  padding: 12px 16px 0;
+  border-radius: 18px;
+  background: var(--cc-stage);
+  object-fit: contain;
+}
+
+.whats-new-items {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 16px 20px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.whats-new-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+}
+
+.whats-new-footer {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* One line at the bottom: the notes on the left and the way out on the right. */
+.has-cover .whats-new-links,
+.has-cover .whats-new-footer {
+  padding: 0 24px;
+}
+
+.has-cover .whats-new-entry-older .whats-new-links {
+  padding: 0;
+}
+
+.has-cover .whats-new-entry:last-of-type .whats-new-links {
+  margin-bottom: -46px;
+  min-height: 30px;
+  align-items: center;
+  align-self: flex-start;
+}
+
+@media (max-width: 700px) {
+  .whats-new-cover {
+    aspect-ratio: auto;
+  }
+
+  .whats-new-cover-text {
+    position: static;
+    padding: 20px 24px 0;
+    color: var(--cc-ink-2);
+  }
+
+  .whats-new-dialog .whats-new-cover-text h2,
+  .whats-new-cover-text .whats-new-eyebrow {
+    color: var(--cc-ink);
+  }
+
+  .whats-new-scenes {
+    grid-template-columns: 1fr;
+  }
+}

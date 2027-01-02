@@ -417,8 +417,7 @@ export function usePetsCatalogStore(options: {
     filter,
     query,
     sort,
-    favoriteIds: favoritePetIds,
-  }), [allPets, filter, query, sort, favoritePetIds]);
+  }), [allPets, filter, query, sort]);
 
   const makerPets = useMemo(
     () => (makerName ? buildMakerPets(allPets, makerName) : []),

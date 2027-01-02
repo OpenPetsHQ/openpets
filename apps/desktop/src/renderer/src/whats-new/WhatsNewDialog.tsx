@@ -1,20 +1,24 @@
 import React, { useEffect, useState } from "react";
+import { IconExternalLink, IconX } from "@tabler/icons-react";
 
 import type { ControlCenterApi, ControlCenterPendingWhatsNew } from "../../../ipc/control-center-ipc-contract.js";
 import { useI18n } from "../i18n.js";
 import { AccessibleDialog } from "../components/ui/AccessibleDialog.js";
 import { Button } from "../components/ui/Button.js";
+import { FloatingScrollbar } from "../components/ui/FloatingScrollbar.js";
+import { usePrefersReducedMotion } from "../pets/use-pet-animations.js";
 import { builtInPetThumbnailUrl } from "../components/PetSprite.js";
 
 // One-time "What's new" dialog shown when Control Center opens after an update.
 // The main process owns the changelog, version selection, and the seen marker
-// (see src/whats-new.ts); this view only renders what it is given and reports
+// (see src/updates/whats-new.ts); this view only renders what it is given and reports
 // dismissal. Links are opened by id so the renderer never chooses a URL.
 
 export type PendingWhatsNew = ControlCenterPendingWhatsNew;
 export type WhatsNewEntry = PendingWhatsNew["entries"][number];
 export type WhatsNewItem = WhatsNewEntry["items"][number];
 export type WhatsNewLink = WhatsNewEntry["links"][number];
+type WhatsNewPicture = NonNullable<WhatsNewItem["picture"]>;
 
 export type WhatsNewApi = Pick<
   ControlCenterApi,
@@ -24,25 +28,18 @@ export type WhatsNewApi = Pick<
 // Let Control Center paint its first view before the dialog pops in.
 const showDelayMs = 350;
 
-// Static class list so Tailwind keeps every tone (see DESIGN.md, static purge).
-const chipToneClasses = [
-  "whats-new-chip-purple",
-  "whats-new-chip-blue",
-  "whats-new-chip-orange",
-  "whats-new-chip-red",
-  "whats-new-chip-yellow",
-] as const;
-
 function logWhatsNew(event: string, fields: Record<string, unknown>): void {
   console.info(`[ControlCenterWhatsNew] ${JSON.stringify({ event, ...fields })}`);
 }
 
 export function WhatsNewHost({
   api,
+  onGet3dPets,
   onShown,
   onSettled,
 }: {
   api: WhatsNewApi;
+  onGet3dPets: () => void;
   onShown?: () => void;
   onSettled?: () => void;
 }) {
@@ -103,6 +100,10 @@ export function WhatsNewHost({
       pending={pending}
       onClose={() => dismiss("close")}
       onOpenLink={openLink}
+      onGet3dPets={() => {
+        dismiss("get-3d-pets");
+        onGet3dPets();
+      }}
     />
   );
 }
@@ -112,11 +113,13 @@ export function WhatsNewDialog({
   pending,
   onClose,
   onOpenLink,
+  onGet3dPets,
 }: {
   isOpen: boolean;
   pending: PendingWhatsNew;
   onClose: () => void;
   onOpenLink: (version: string, linkId: string) => void;
+  onGet3dPets: () => void;
 }) {
   const { t } = useI18n();
   const newest = pending.entries[0];
@@ -127,26 +130,28 @@ export function WhatsNewDialog({
       isOpen={isOpen}
       onClose={onClose}
       titleId="whats-new-title"
-      className="whats-new-dialog"
+      className={`cc-dialog whats-new-dialog ${newest.cover ? "has-cover" : ""}`}
     >
       <div className="whats-new-head">
-        <p className="eyebrow m-0">{t("whatsNew.eyebrow")}</p>
+        <p className="whats-new-eyebrow">{t("whatsNew.eyebrow")}</p>
         <button type="button" className="whats-new-close" aria-label={t("whatsNew.closeAria")} onClick={onClose}>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M18 6 6 18" />
-            <path d="m6 6 12 12" />
-          </svg>
+          <IconX aria-hidden="true" />
         </button>
+        {newest.cover && <FloatingScrollbar />}
       </div>
 
-      {pending.entries.map((entry, index) => (
-        <WhatsNewEntrySection
-          key={entry.version}
-          entry={entry}
-          isNewest={index === 0}
-          onOpenLink={onOpenLink}
-        />
-      ))}
+      {pending.entries.map((entry, index) => {
+        const Section = entry.cover ? WhatsNewCoverSection : WhatsNewEntrySection;
+        return (
+          <Section
+            key={entry.version}
+            entry={entry}
+            isNewest={index === 0}
+            onOpenLink={onOpenLink}
+            onGet3dPets={onGet3dPets}
+          />
+        );
+      })}
 
       <div className="whats-new-footer">
         <Button variant="secondary" size="compact" onClick={onClose}>{t("whatsNew.dismiss")}</Button>
@@ -155,108 +160,106 @@ export function WhatsNewDialog({
   );
 }
 
-function WhatsNewEntrySection({
-  entry,
-  isNewest,
-  onOpenLink,
-}: {
-  entry: WhatsNewEntry;
-  isNewest: boolean;
-  onOpenLink: (version: string, linkId: string) => void;
-}) {
+interface EntrySectionProps {
+  readonly entry: WhatsNewEntry;
+  readonly isNewest: boolean;
+  readonly onOpenLink: (version: string, linkId: string) => void;
+  readonly onGet3dPets: () => void;
+}
+
+function headingIdOf({ entry, isNewest }: Pick<EntrySectionProps, "entry" | "isNewest">): string {
+  return isNewest ? "whats-new-title" : `whats-new-title-${entry.version}`;
+}
+
+/** A release led by pictures: one wide photograph with the headline on it, and one for each thing to try. */
+function WhatsNewCoverSection({ entry, isNewest, onOpenLink, onGet3dPets }: EntrySectionProps) {
   const { t } = useI18n();
-  const headline = t(entry.headlineKey);
-  const headingId = isNewest ? "whats-new-title" : `whats-new-title-${entry.version}`;
-  const art = entry.art ? `whats-new/${entry.art}` : undefined;
+  const headingId = headingIdOf({ entry, isNewest });
+
+  return (
+    <section className="whats-new-entry" aria-labelledby={headingId}>
+      <div className="whats-new-cover">
+        {entry.cover && <Picture picture={entry.cover} alt={entry.artAltKey ? t(entry.artAltKey) : ""} />}
+        <div className="whats-new-cover-text">
+          <p className="whats-new-eyebrow">{t("whatsNew.version", { version: entry.version })}</p>
+          <h2 id={headingId}>{t(entry.headlineKey)}</h2>
+          <p>{t(entry.summaryKey)}</p>
+          {entry.get3dPetsLabelKey && <Button onClick={onGet3dPets}>{t(entry.get3dPetsLabelKey)}</Button>}
+        </div>
+      </div>
+      <ul className="whats-new-scenes">
+        {entry.items.map((item) => (
+          <li key={item.titleKey}>
+            {item.picture && <Picture picture={item.picture} alt="" />}
+            <strong>{t(item.titleKey)}</strong>
+            <span>{t(item.bodyKey)}</span>
+          </li>
+        ))}
+      </ul>
+      <EntryLinks entry={entry} onOpenLink={onOpenLink} />
+    </section>
+  );
+}
+
+function Picture({ picture, alt }: { readonly picture: WhatsNewPicture; readonly alt: string }) {
+  const reducedMotion = usePrefersReducedMotion();
+  const file = reducedMotion ? picture.still : picture.film ?? picture.still;
+  return <img src={`whats-new/${file}`} alt={alt} draggable={false} />;
+}
+
+function WhatsNewEntrySection({ entry, isNewest, onOpenLink }: EntrySectionProps) {
+  const { t } = useI18n();
+  const headingId = headingIdOf({ entry, isNewest });
 
   return (
     <section className={`whats-new-entry ${isNewest ? "" : "whats-new-entry-older"}`} aria-labelledby={headingId}>
       <div className="whats-new-hero">
         {entry.showcase === "built-in-pet" && (
           <div className="whats-new-stage" aria-hidden="true">
-            <span className="whats-new-sparkle whats-new-sparkle-a" />
-            <span className="whats-new-sparkle whats-new-sparkle-b" />
-            <span className="whats-new-sparkle whats-new-sparkle-c" />
-            <img className="built-in-pet-art" src={builtInPetThumbnailUrl} alt={t("whatsNew.showcaseLabel")} draggable="false" />
+            <img className="built-in-pet-art" src={builtInPetThumbnailUrl} alt="" draggable={false} />
           </div>
         )}
         <div className="whats-new-hero-text">
-          <span className="whats-new-version">{t("whatsNew.version", { version: entry.version })}</span>
-          <h2 id={headingId}>{headline}</h2>
-          <p className="whats-new-summary">{t(entry.summaryKey)}</p>
-          {entry.chipKeys && entry.chipKeys.length > 0 && (
-            <ul className="whats-new-chips" aria-label={t("whatsNew.chipsLabel")}>
-              {entry.chipKeys.map((chipKey, chipIndex) => (
-                <li key={chipKey} className={`whats-new-chip ${chipToneClasses[chipIndex % chipToneClasses.length]}`}>
-                  {t(chipKey)}
-                </li>
-              ))}
-            </ul>
-          )}
+          <p className="whats-new-eyebrow">{t("whatsNew.version", { version: entry.version })}</p>
+          <h2 id={headingId}>{t(entry.headlineKey)}</h2>
+          <p>{t(entry.summaryKey)}</p>
         </div>
       </div>
 
-      {art && (
+      {entry.art && (
         <img
           className="whats-new-art"
-          src={art}
+          src={`whats-new/${entry.art}`}
           alt={entry.artAltKey ? t(entry.artAltKey) : ""}
-          draggable="false"
+          draggable={false}
         />
       )}
 
-      {entry.items.length > 0 && (
-        <ul className="whats-new-items">
-          {entry.items.map((item) => (
-            <WhatsNewItemRow key={item.titleKey} item={item} />
-          ))}
-        </ul>
-      )}
+      <ul className="whats-new-items">
+        {entry.items.map((item) => (
+          <li key={item.titleKey}>
+            <strong>{t(item.titleKey)}</strong>
+            <span>{t(item.bodyKey)}</span>
+          </li>
+        ))}
+      </ul>
 
-      {entry.links.length > 0 && (
-        <div className="whats-new-links">
-          {entry.links
-            .filter((link) => link.emphasis === "secondary")
-            .map((link) => (
-              <Button key={link.id} variant="secondary" size="compact" onClick={() => onOpenLink(entry.version, link.id)} icon={<ExternalIcon />} iconPosition="right">
-                {t(link.labelKey)}
-              </Button>
-            ))}
-          {entry.links
-            .filter((link) => link.emphasis === "primary")
-            .map((link) => (
-              <Button key={link.id} variant="primary" size="compact" onClick={() => onOpenLink(entry.version, link.id)} icon={<ExternalIcon />} iconPosition="right">
-                {t(link.labelKey)}
-              </Button>
-            ))}
-        </div>
-      )}
+      <EntryLinks entry={entry} onOpenLink={onOpenLink} />
     </section>
   );
 }
 
-function WhatsNewItemRow({ item }: { item: WhatsNewItem }) {
+function EntryLinks({ entry, onOpenLink }: Pick<EntrySectionProps, "entry" | "onOpenLink">) {
   const { t } = useI18n();
-  const image = item.image ? `whats-new/${item.image}` : undefined;
-
+  if (entry.links.length === 0) return null;
   return (
-    <li className="whats-new-item">
-      <span className="whats-new-item-mark" aria-hidden="true" />
-      <div className="min-w-0">
-        <strong>{t(item.titleKey)}</strong>
-        <small>{t(item.bodyKey)}</small>
-        {image && <img className="whats-new-item-image" src={image} alt="" draggable="false" />}
-      </div>
-    </li>
-  );
-}
-
-function ExternalIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M15 3h6v6" />
-      <path d="M10 14 21 3" />
-      <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-    </svg>
+    <div className="whats-new-links">
+      {entry.links.map((link) => (
+        <button key={link.id} type="button" className="cc-link-button" onClick={() => onOpenLink(entry.version, link.id)}>
+          {t(link.labelKey)}
+          <IconExternalLink aria-hidden="true" />
+        </button>
+      ))}
+    </div>
   );
 }

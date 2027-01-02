@@ -17,7 +17,6 @@ const entries: readonly WhatsNewEntry[] = [{
     id: "release-notes",
     labelKey: "whatsNew.releaseNotes",
     url: "https://github.com/OpenPetsHQ/openpets/releases/tag/v4.1.0",
-    emphasis: "secondary",
   }],
 }];
 

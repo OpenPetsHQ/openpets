@@ -434,9 +434,10 @@ export type ControlCenterPendingWhatsNew = {
     readonly items: readonly {
       readonly titleKey: string;
       readonly bodyKey: string;
-      readonly image?: string;
+      readonly picture?: { readonly still: string; readonly film?: string };
     }[];
-    readonly chipKeys?: readonly string[];
+    readonly cover?: { readonly still: string; readonly film?: string };
+    readonly get3dPetsLabelKey?: string;
     readonly showcase?: "built-in-pet";
     readonly art?: string;
     readonly artAltKey?: string;
@@ -444,7 +445,6 @@ export type ControlCenterPendingWhatsNew = {
       readonly id: string;
       readonly labelKey: string;
       readonly url: string;
-      readonly emphasis: "primary" | "secondary";
     }[];
   }[];
 };

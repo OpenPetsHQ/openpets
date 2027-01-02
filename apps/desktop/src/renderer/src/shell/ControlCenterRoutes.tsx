@@ -286,13 +286,12 @@ export function ControlCenterRoutes(options: {
         counts={{
           total: catalogTotal === null ? null : catalogTotal + pets.galleryPets.communityCount,
           motion: pets.galleryPets.totalMotionCount,
-          favorites: pets.galleryPets.favoritesCount,
-          motionFavorites: pets.galleryPets.motionFavoritesCount,
-          classicFavorites: pets.galleryPets.classicFavoritesCount,
-          community: pets.communityFailed ? null : pets.galleryPets.communityCount,
           featured: pets.galleryPets.featuredCount,
           motionFeatured: pets.galleryPets.motionFeaturedCount,
-          originals: pets.catalog?.originalsCount ?? null,
+          live3d: {
+            total: pets.galleryPets.total3dCount,
+            featured: pets.galleryPets.featured3dCount,
+          },
         }}
         formatTab={pets.formatTab}
         filter={pets.filter}
