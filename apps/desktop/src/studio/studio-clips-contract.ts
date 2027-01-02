@@ -24,6 +24,8 @@ export interface StudioClipTake {
   readonly id: number;
   /** What the user asked to change when it was made. */
   readonly note: string;
+  /** Studio's own check found something odd in it. */
+  readonly isFlagged: boolean;
   /** The whole clip, playing; null without a signed link. */
   readonly previewUrl: string | null;
   /** One telling still of it. */
@@ -45,8 +47,6 @@ export interface StudioProjectClip {
   readonly status: StudioClipStatus;
   /** On a clip that has takes, a failed redo: the earlier version was kept. */
   readonly error: string | null;
-  /** Studio's own check found something odd in the version made last. */
-  readonly isFlagged: boolean;
   /** Oldest first. */
   readonly takes: readonly StudioClipTake[];
   /** The version the pet uses; null while there is none. */
@@ -115,6 +115,7 @@ export function parseStudioClips(raw: unknown, filesUrl: string, assetQuery: str
       return [{
         id: takeId,
         note: text(take.note, STUDIO_CLIP_LIMITS.maxNote),
+        isFlagged: Array.isArray(take.warnings) && take.warnings.length > 0,
         previewUrl: pictureUrl(takeId, "preview"),
         posterUrl: pictureUrl(takeId, "poster"),
       }];
@@ -125,7 +126,6 @@ export function parseStudioClips(raw: unknown, filesUrl: string, assetQuery: str
       trick: parseTrick(item.trick),
       status: clipStatuses.has(item.status) ? (item.status as StudioClipStatus) : "queued",
       error: text(item.error, 300) || null,
-      isFlagged: Array.isArray(item.warnings) && item.warnings.length > 0,
       takes,
       takeId: takes.find((take) => take.id === item.take)?.id ?? null,
       isRemovable: item.removable === true,

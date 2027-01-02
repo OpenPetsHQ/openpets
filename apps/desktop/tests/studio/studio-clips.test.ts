@@ -83,6 +83,13 @@ test("a failed redo leaves the earlier version in the pet", () => {
   assert.deepEqual(studioAnimationProgress(busy), { done: 1, failed: 0, total: 2 });
 });
 
+test("a warning stays with the version it is about", () => {
+  const takes = [{ id: 1, warnings: [] }, { id: 2, warnings: ["the pet leaves the picture"] }];
+  const isFlagged = (take: number) => clipInUse(firstClip(project({ clips: [{ ...idle, take, takes }] })))?.isFlagged;
+  assert.equal(isFlagged(2), true);
+  assert.equal(isFlagged(1), false);
+});
+
 test("a loaded clip keeps its pictures, a new version gets its own", () => {
   const before = project();
   const redone = { ...idle, take: 3, takes: [...idle.takes, { id: 3 }] };
