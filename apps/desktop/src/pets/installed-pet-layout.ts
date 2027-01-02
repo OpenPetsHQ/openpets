@@ -5,7 +5,7 @@ import { getCodexPetSpriteLayout, type CodexPetSpriteLayout } from "@open-pets/p
 import { maxCodexPetJsonBytes, maxCodexSpritesheetBytes, type CodexPetMetadata } from "@open-pets/pet-format/metadata";
 import { validatePetPackageMetadata } from "@open-pets/pet-format/package";
 import type { CatalogMotionCapabilities } from "@open-pets/pet-format/catalog-validation";
-import { getMotionOutfitBindings, motionMaxClipBytes, type MotionPetMetadata } from "@open-pets/pet-format/motion";
+import { getMotionOutfitBindings, isPixelArt, motionMaxClipBytes, type MotionPetMetadata } from "@open-pets/pet-format/motion";
 import type { PetPackage } from "@open-pets/pet-format/package-types";
 import { decodeMotionPreviewFrame, validateCodexPetSpritesheet } from "./pet-atlas-validation.js";
 import { withAtlasFormat } from "@open-pets/pet-format/node/atlas-validation";
@@ -32,6 +32,8 @@ export type InstalledPetPresentation =
       readonly motionCapabilities: CatalogMotionCapabilities;
       /** Drawn live from a 3D model instead of from prepared frames. */
       readonly is3d: boolean;
+      /** Drawn as pixel art, looking left. */
+      readonly isPixel: boolean;
       /** When these files were put here, so an open page notices a pet that was installed again. */
       readonly changedAt: number;
     };
@@ -51,6 +53,7 @@ export async function readInstalledPetPresentation(
       capabilities: { outfits: Boolean(petPackage.metadata.wardrobe?.outfits.length), activities: Boolean(petPackage.metadata.activities?.length), gaze: false },
       motionCapabilities: describeMotionCapabilities(petPackage.metadata),
       is3d: Boolean(petPackage.metadata.model),
+      isPixel: isPixelArt(petPackage.metadata),
       changedAt: (await stat(join(getPetDir(petId, source), "pet.json"))).ctimeMs,
     };
   }

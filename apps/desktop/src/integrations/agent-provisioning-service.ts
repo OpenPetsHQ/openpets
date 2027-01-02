@@ -12,6 +12,7 @@ import {
   buildProvisioningSkill,
   formatBundledCliCommand,
   pet3dGuideUrl,
+  pixelPetGuideUrl,
   type AgentProvisioningActivityItem,
   type AiSetupCliInfo,
 } from "./agent-provisioning-core.js";
@@ -366,6 +367,7 @@ export async function buildAgentGuideData(): Promise<AgentGuideData> {
       "Always run `plugin inspect <id> --json` before `plugin config` so you use the exact configSchema keys and types.",
       "Pass `--json -` on write commands to read JSON cleanly from stdin and avoid shell escaping issues.",
       `To add accessories or animations to a pet with is3d, read ${pet3dGuideUrl}.md. Work on a copy of its folder with its own id, never in the folder itself.`,
+      `To draw a new pixel pet, read ${pixelPetGuideUrl}.md.`,
       "Use `settings set` for both desktop preferences AND quietHours / allowPluginAudio / allowPluginVoice / allowMicrophone.",
     ],
   };

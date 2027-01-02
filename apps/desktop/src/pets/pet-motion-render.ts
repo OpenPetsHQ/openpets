@@ -1,5 +1,7 @@
 import type { PetAccessoryChoices } from "@open-pets/pet-format/accessories";
 
+import { isPixelArt } from "@open-pets/pet-format/motion";
+
 import type { MotionBodyDescriptor } from "./pet-body-contract.js";
 import type { HudScaleValue, MotionPlaybackSpeedValue, PetScaleValue } from "../state/app-state-core.js";
 import type { UniversalSpriteState } from "@open-pets/pet-format/animation";
@@ -38,6 +40,7 @@ export function createInstalledMotionRender(options: {
     .pet-shell { width: var(--motion-shell-width); height: var(--motion-shell-height); left: var(--motion-shell-left); top: var(--motion-shell-top); transform-origin: var(--motion-foot-origin-x) var(--motion-foot-origin-y); }
     .pet-hitbox { width: var(--motion-hitbox-width); height: var(--motion-hitbox-height); margin-bottom: var(--motion-ground-lift); }
     .sprite[data-motion-body] { position: relative; width: var(--motion-logical-width); height: var(--motion-logical-height); transform: scale(var(--motion-fit-scale)); transform-origin: top left; }
+    ${isPixelArt(options.motion.metadata) ? ".motion-pet-canvas { image-rendering: pixelated; }" : ""}
   `;
   return {
     motion: options.motion,

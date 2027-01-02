@@ -28,6 +28,7 @@ Change or fix one I have:
 Play a pet's own animations from a plugin:
 - Run \`${cli} pet activities <pet-id> --json\` for the ids. \`ctx.pet.perform("pet:<pet-id>:<activity-id>")\` plays one. Check \`ctx.pet.capabilities()\` first, and do something else when the pet on screen doesn't have it.
 - To add a new animation or accessory to a 3D pet, read https://docs.openpets.dev/customize-3d-pets.md.
+- To draw a new pixel pet, read https://docs.openpets.dev/make-pixel-pets.md.
 
 Every time you change a plugin:
 - Cover the main behavior in test.js, then run \`${cli} plugin test <folder>\`.

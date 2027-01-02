@@ -182,6 +182,14 @@ dialog.cc-modal.whats-new-dialog.has-cover {
   border-radius: 14px;
 }
 
+.whats-new-scenes .is-wide {
+  grid-column: 1 / -1;
+}
+
+.whats-new-scenes .is-wide img {
+  aspect-ratio: auto;
+}
+
 .whats-new-hero {
   display: flex;
   align-items: center;

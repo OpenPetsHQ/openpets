@@ -189,7 +189,7 @@ function WhatsNewCoverSection({ entry, isNewest, onOpenLink, onGet3dPets }: Entr
       </div>
       <ul className="whats-new-scenes">
         {entry.items.map((item) => (
-          <li key={item.titleKey}>
+          <li key={item.titleKey} className={item.isWide ? "is-wide" : undefined}>
             {item.picture && <Picture picture={item.picture} alt="" />}
             <strong>{t(item.titleKey)}</strong>
             <span>{t(item.bodyKey)}</span>

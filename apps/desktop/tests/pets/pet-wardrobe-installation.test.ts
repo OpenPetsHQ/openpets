@@ -209,11 +209,19 @@ try {
     capabilities: { outfits: false, activities: false, gaze: false },
     motionCapabilities: { outfitsCount: 1, fetch: false, tricksCount: 0, care: false },
     is3d: false,
+    isPixel: false,
   });
   // The same pet installed again looks new to an open page.
   await installPetFromFolderWithResult(motionFolder);
   const reinstalled = await readInstalledPetPresentation("motion-pet");
   assert.ok(reinstalled.format === "motion" && reinstalled.changedAt > changedAt);
+  // Artwork drawn smaller than it is shown makes the same package a Pixel pet.
+  writeFileSync(join(motionFolder, "pet.json"), JSON.stringify({ ...motionMetadata, geometry: { ...motionMetadata.geometry, pixelsPerUnit: 1 / 12 } }));
+  await installPetFromFolderWithResult(motionFolder);
+  const pixel = await readInstalledPetPresentation("motion-pet");
+  assert.ok(pixel.format === "motion" && pixel.isPixel);
+  writeFileSync(join(motionFolder, "pet.json"), JSON.stringify(motionMetadata));
+  await installPetFromFolderWithResult(motionFolder);
   const motionPreview = await readInstalledPetPreview("motion-pet");
   assert.equal(motionPreview.mimeType, "image/png");
   const previewFacts = await sharp(motionPreview.bytes).metadata();

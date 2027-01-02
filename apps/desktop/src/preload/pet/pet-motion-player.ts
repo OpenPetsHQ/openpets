@@ -67,6 +67,7 @@ export interface MotionImageDecoder {
 export interface MotionCanvasContext {
   clearRect(x: number, y: number, w: number, h: number): void;
   drawImage(image: MotionDecodedFrame, dx: number, dy: number): void;
+  setTransform(a: number, b: number, c: number, d: number, e: number, f: number): void;
   getImageData(sx: number, sy: number, sw: number, sh: number): { readonly data: Uint8ClampedArray | readonly number[] };
 }
 
@@ -118,6 +119,8 @@ export interface PetMotionPlayerOptions<TTimer = unknown> {
   readonly onError?: (error: { readonly message: string; readonly clipId: string }) => void;
   readonly onWillPresent?: (appearance: MotionAppearance) => boolean;
   readonly onPresented?: (appearance: MotionAppearance) => void;
+  /** Asked at the start of every pass, so a looping pet can turn around between two. */
+  readonly shouldMirror?: (appearance: MotionAppearance, clipId: string) => boolean;
 }
 
 export interface PetMotionPlayer {
@@ -141,6 +144,7 @@ interface ActiveMotionPlayback<TTimer> extends MotionPlayCallbacks {
   readonly clip: MotionClipDescriptor | undefined;
   readonly verified: MotionVerifiedClipDescriptor | undefined;
   readonly url: string | undefined;
+  readonly mirrored: boolean;
   index: number;
   due: number;
   remaining?: number;
@@ -150,6 +154,17 @@ interface ActiveMotionPlayback<TTimer> extends MotionPlayCallbacks {
   started: boolean;
   ended?: boolean;
   callback?: () => void;
+}
+
+/** Draws the pixels themselves the other way round, so touching the pet still matches what is seen. */
+function drawFrame(context: MotionCanvasContext, frame: MotionDecodedFrame, width: number, mirrored: boolean): void {
+  if (!mirrored) {
+    context.drawImage(frame, 0, 0);
+    return;
+  }
+  context.setTransform(-1, 0, 0, 1, width, 0);
+  context.drawImage(frame, 0, 0);
+  context.setTransform(1, 0, 0, 1, 0, 0);
 }
 
 /** Decodes one clip at a time, keeping the last presented canvas across replacements. */
@@ -163,6 +178,7 @@ export function createPetMotionPlayer<TTimer = unknown>({
   onError,
   onWillPresent,
   onPresented,
+  shouldMirror,
 }: PetMotionPlayerOptions<TTimer>): PetMotionPlayer {
   let current: ActiveMotionPlayback<TTimer> | null = null;
   let canvas: MotionCanvasElement | null = null;
@@ -297,7 +313,7 @@ export function createPetMotionPlayer<TTimer = unknown>({
         replacement.height = geometry.height;
         const replacementContext = replacement.getContext("2d", { willReadFrequently: true });
         if (!replacementContext) throw new Error("Motion canvas is unavailable.");
-        replacementContext.drawImage(frame, 0, 0);
+        drawFrame(replacementContext, frame, geometry.width, playback.mirrored);
         if (onWillPresent && !onWillPresent(appearance)) {
           frame.close();
           fail(playback, new Error("Motion presentation is no longer current."));
@@ -319,7 +335,7 @@ export function createPetMotionPlayer<TTimer = unknown>({
         }
         if (!context) throw new Error("Motion canvas context is unavailable.");
         context.clearRect(0, 0, canvas.width, canvas.height);
-        context.drawImage(frame, 0, 0);
+        drawFrame(context, frame, geometry.width, playback.mirrored);
       }
       frame.close();
       mount();
@@ -385,6 +401,7 @@ export function createPetMotionPlayer<TTimer = unknown>({
       verified,
       ...callbacks,
       url: clipUrl,
+      mirrored: shouldMirror?.(appearance, clipId) ?? false,
       index: 0,
       due: now(),
       timer: null,

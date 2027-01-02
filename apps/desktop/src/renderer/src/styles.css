@@ -48,6 +48,7 @@ body.theme-dark .eyebrow {
   .pet-anim-preview img, .pet-anim-preview canvas { @apply h-full w-full object-contain; image-rendering: auto; pointer-events: none; user-select: none; }
   /* Classic sprites crop one frame out of an atlas: a box wider than the frame would show its neighbour. */
   .pet-anim-preview > svg { @apply h-full max-w-full; width: auto; aspect-ratio: 192 / 208; pointer-events: none; user-select: none; }
+  .pet-anim-preview .is-pixel-art, img.is-pixel-art { image-rendering: pixelated; }
   .pet-anim-missing { @apply rounded-xl bg-blue-100/40; }
 
 }
