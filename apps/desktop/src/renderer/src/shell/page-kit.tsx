@@ -272,6 +272,7 @@ export function Select<T extends string | number>({ label, options, value, disab
   const listId = useId();
   const selectedIndex = options.findIndex((option) => option.value === value);
   const current = selectedIndex >= 0 ? options[selectedIndex] : null;
+  const shownText = current?.label ?? placeholder ?? "";
 
   useAnchoredPopover({
     open,
@@ -337,13 +338,13 @@ export function Select<T extends string | number>({ label, options, value, disab
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
-        aria-label={label}
+        aria-label={shownText ? `${label}: ${shownText}` : label}
         disabled={disabled}
         onClick={() => (open ? setOpen(false) : openList())}
         onKeyDown={handleKeyDown}
       >
         {icon && <span className="cc-select-icon" aria-hidden="true">{icon}</span>}
-        <span className={current ? "cc-select-value" : "cc-select-value cc-select-placeholder"}>{current?.label ?? placeholder ?? ""}</span>
+        <span className={current ? "cc-select-value" : "cc-select-value cc-select-placeholder"}>{shownText}</span>
         <IconChevronDown aria-hidden="true" />
       </button>
       <ul
