@@ -252,6 +252,11 @@ dialog.cc-modal.whats-new-dialog.has-cover {
   padding: 0 24px;
 }
 
+/* Only as wide as its button, so it does not lie over the links. */
+.has-cover .whats-new-footer {
+  align-self: flex-end;
+}
+
 .has-cover .whats-new-entry-older .whats-new-links {
   padding: 0;
 }
