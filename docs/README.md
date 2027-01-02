@@ -41,6 +41,10 @@ Docs here are the *narrative* layer on top of those maps.
   and how to try one.
 - **[customize-3d-pets.md](customize-3d-pets.md)** - how a user's AI agent adds
   accessories and animations to a 3D pet and plays them from plugins.
+- **[pixel-pets.md](pixel-pets.md)** - Pixel pets: what makes a pet one, sharp
+  drawing, which way they look, and our own characters.
+- **[make-pixel-pets.md](make-pixel-pets.md)** - how a user's AI agent draws a new
+  tiny pixel character.
 - **[motion-pets.md](motion-pets.md)** - Motion package direction, current
   contract boundary, ownership and acceptance evidence.
 - **[motion-rarity.md](motion-rarity.md)** - Motion pet and outfit rarity tiers,

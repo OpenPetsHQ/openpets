@@ -5,6 +5,7 @@ description: Motion pet format implementation direction, ownership boundaries, a
 # Motion pets
 
 Version 3 adds a live 3D body to this format. See [3D pets](/3d-pets).
+Artwork drawn smaller than it is shown makes a [Pixel pet](/pixel-pets).
 
 ## Implementation status
 
