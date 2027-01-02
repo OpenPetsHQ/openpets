@@ -114,16 +114,21 @@ Control Center shows a one-time **What's new** dialog after the app updates to a
 version that has a changelog entry. It is optional per release: add an entry only
 for changes users should notice.
 
-- Entries live in `apps/desktop/src/whats-new.ts` (`whatsNewEntries`). Each has a
-  `version` (the release's `apps/desktop/package.json` version), headline and
-  summary i18n keys, `items` (title/body keys, optional `image`), optional
-  `chipKeys`, an optional `showcase: "built-in-pet"` animated Hoodie Cat, and
-  `links` (`primary` / `secondary`). Links open in the browser by id through the
-  shared external opener; the renderer never passes a URL.
+- Entries live in `apps/desktop/src/updates/whats-new.ts` (`whatsNewEntries`). Each
+  has a `version` (the release's `apps/desktop/package.json` version), headline and
+  summary i18n keys, `items` (title/body keys) and `links`. Links open in the
+  browser by id through the shared external opener; the renderer never passes a URL.
+- A big release leads with pictures: `cover` is a wide picture, empty on its left
+  side where the headline goes, and every item has a `picture`. Each can have a
+  `film` (animated WebP) next to its `still`, which people who prefer less motion
+  see instead. `get3dPetsLabelKey` adds a button to the 3D tab of Get pets.
+- A smaller release can use `showcase: "built-in-pet"` (Hoodie Cat beside the
+  headline) and `art` (a strip on a light panel, so it needs a transparent background).
 - Add every key to `apps/desktop/src/i18n/locales/en.ts` under `whatsNew.*` and
   translate it in each other locale. Keys are type-checked against `en.ts`.
-- Bundled art for an item goes in `apps/desktop/src/renderer/public/whats-new/`
-  and is referenced by file name (`image: "4.2.0-dock.webp"`).
+- Pictures go in `apps/desktop/src/renderer/public/whats-new/` and are referenced by
+  file name. A test fails when one is missing. `models/robot/photo.py` and `photo.mjs`
+  made the ones of 5.1.0.
 - Point release-notes links at `https://github.com/OpenPetsHQ/openpets/releases/tag/v<version>`.
 
 Who sees it: users upgrading to a version at or above an entry they have not

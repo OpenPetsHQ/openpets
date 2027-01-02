@@ -3,11 +3,12 @@
 import { readdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const desktop = new URL("../../apps/desktop/", import.meta.url);
 const sharp = createRequire(new URL("package.json", desktop))("sharp");
 const [, , frames, version] = process.argv;
-const out = new URL("src/renderer/public/whats-new/", desktop).pathname;
+const out = fileURLToPath(new URL("src/renderer/public/whats-new/", desktop));
 
 // He waves once in the wide picture, so the words beside him can be read in peace.
 const films = {
