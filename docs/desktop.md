@@ -1218,8 +1218,8 @@ filters, **Load more** and pet-file import. **Featured** pets are picked by the 
 whose Studio account is on the team get a star on every card and pet page, and one click
 saves it for everyone (official pets in Studio's own list, shared pets on the pet itself).
 They carry a gold ribbon here, on their page, in the feed and on profiles, and the filter
-appears once there is one. The catalog's own `featured` flag plays no part; a Motion tab appears only once the
-catalog publishes Motion pets (see [Catalog](/catalog)). A pet's page credits its
+appears once there is one. The catalog's own `featured` flag plays no part. The tabs are All pets, 3D, Motion
+and Classic; a 3D pet is only under 3D and All pets (see [Catalog](/catalog)). A pet's page credits its
 creator with avatar and name, leading to their profile. Codex pet
 import is not offered. The primary pet is
 the default target for plugins and chat. Showing several companions keeps several

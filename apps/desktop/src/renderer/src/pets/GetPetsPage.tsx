@@ -9,7 +9,6 @@ import {
   IconFilter,
   IconFilterOff,
   IconHeart,
-  IconHeartFilled,
   IconCirclePlay,
   IconLayoutGrid,
   IconPaw,
@@ -89,6 +88,12 @@ export type GetPetsCardPet = {
   readonly requiresOpenPetsVersion?: string;
   readonly sourceKind?: "installed" | "catalog" | "community";
 };
+
+interface GetPetsFilterOption {
+  readonly value: GetPetsFilter;
+  readonly label: string;
+  readonly icon: React.ReactNode;
+}
 
 export type GetPetsCounts = {
   /** Classic pets; null until the catalog answers. */
@@ -188,7 +193,6 @@ export function GetPetsPage({
   const searching = query.trim().length > 0;
   const hasActiveFilters = searching || filter !== "all";
   const allTotal = counts.total !== null ? counts.total + counts.motion : null;
-  const show3dTab = formatTab === "3d";
   const showMotionTab = formatTab === "motion";
   const showAllTab = formatTab === "all";
   const showClassicTab = formatTab === "classic";
@@ -225,24 +229,32 @@ export function GetPetsPage({
     },
   ];
 
-  const featuredCount = ownKindCounts?.featured ?? counts.featured + (showAllTab ? counts.motionFeatured : 0);
-  const filters: ReadonlyArray<{
-    readonly id: GetPetsFilter;
-    readonly label: string;
-    readonly icon?: React.ReactNode;
-  }> = [
-    { id: "all", label: t("pets.filter.all") },
-    { id: "favorites", label: t("cc.getPets.filter.favorites"), icon: <IconHeart /> },
-    // Only Classic pets come from the community so far.
-    ...(ownKindCounts ? [] : [{ id: "community" as const, label: t("cc.getPets.filter.community"), icon: <IconUsers /> }]),
-    // Nothing to filter by until the team has picked some.
-    ...(featuredCount > 0 || filter === "featured"
-      ? [{ id: "featured" as const, label: t("pets.filter.featured"), icon: <IconStar /> }]
-      : []),
-    ...(ownKindCounts ? [] : [{ id: "originals" as const, label: t("pets.filter.originals"), icon: <IconSparkles /> }]),
-  ];
+  let featuredCount = counts.featured;
+  if (ownKindCounts) {
+    featuredCount = ownKindCounts.featured;
+  } else if (showAllTab) {
+    featuredCount = counts.featured + counts.motionFeatured;
+  }
 
-  const activeFilter: GetPetsFilter = filters.some((item) => item.id === filter) ? filter : "all";
+  const filters: GetPetsFilterOption[] = [
+    { value: "all", label: t("pets.filter.all"), icon: <IconFilter /> },
+    { value: "favorites", label: t("cc.getPets.filter.favorites"), icon: <IconHeart /> },
+  ];
+  // Motion and 3D pets all come from the OpenPets catalog, so these two only sort Classic ones.
+  const hasClassicPets = ownKindCounts === null;
+  if (hasClassicPets) {
+    filters.push({ value: "community", label: t("cc.getPets.filter.community"), icon: <IconUsers /> });
+  }
+  // Nothing to filter by until the team has picked some.
+  if (featuredCount > 0 || filter === "featured") {
+    filters.push({ value: "featured", label: t("pets.filter.featured"), icon: <IconStar /> });
+  }
+  if (hasClassicPets) {
+    filters.push({ value: "originals", label: t("pets.filter.originals"), icon: <IconSparkles /> });
+  }
+
+  const shownFilter = filters.find((item) => item.value === filter) ?? filters[0];
+  const activeFilter = shownFilter?.value ?? "all";
   const loadError = catalogError
     ?? (activeFilter === "community" && communityFailed ? t("cc.getPets.empty.communityOffline") : null);
 
@@ -332,9 +344,9 @@ export function GetPetsPage({
           <div className="cc-sort-control">
             <Select<GetPetsFilter>
               label={t("cc.getPets.filter.label")}
-              icon={filters.find((item) => item.id === activeFilter)?.icon ?? <IconFilter />}
+              icon={shownFilter?.icon}
               value={activeFilter}
-              options={filters.map((item) => ({ value: item.id, label: item.label }))}
+              options={filters}
               onChange={onFilterChange}
             />
           </div>
