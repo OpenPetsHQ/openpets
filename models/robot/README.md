@@ -14,4 +14,5 @@ and needs Blender.
 | `clips.py` | Every animation |
 | `build.py` | Paint and wear, baking, and the GLB. Run it in Blender; `--clips` only replaces the animations |
 | `pictures.mjs` | Packs the baked pictures |
+| `photo.py`, `photo.mjs` | Photographs and films him on a paper set for the app's What's new dialog, then packs those frames |
 | `package/` | Takes the still pictures and writes the installable pet; `--previews` films what the catalog shows. `otto.mjs` holds the choices |

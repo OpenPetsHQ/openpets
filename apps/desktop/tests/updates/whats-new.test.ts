@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 
 import {
   isWhatsNewPreviewEnabled,
@@ -66,6 +68,16 @@ assert.deepEqual(pendingVersions({ entries: whatsNewEntries, currentVersion: "4.
 assert.equal(isWhatsNewPreviewEnabled({ OPENPETS_WHATS_NEW_PREVIEW: "1" }), true);
 assert.equal(isWhatsNewPreviewEnabled({ OPENPETS_WHATS_NEW_PREVIEW: "true" }), false);
 assert.equal(isWhatsNewPreviewEnabled({}), false);
+
+// A missing picture would leave a hole in the one dialog everybody sees after updating.
+const picturesDir = join(process.env.OPENPETS_DESKTOP_ROOT ?? process.cwd(), "src/renderer/public/whats-new");
+for (const entry of whatsNewEntries) {
+  const pictures = [entry.cover, ...entry.items.map((item) => item.picture)].filter((picture) => picture !== undefined);
+  for (const file of [entry.art, ...pictures.flatMap(({ still, film }) => [still, film])]) {
+    if (file) assert.ok(existsSync(join(picturesDir, file)), `${entry.version} names ${file}, which is not there`);
+  }
+  if (entry.cover) assert.ok(entry.items.every((item) => item.picture), `${entry.version} has a cover, so each item needs a picture`);
+}
 
 // Persisted state normalization: valid versions are canonicalized, anything else is dropped.
 assert.equal(normalizeLastSeenWhatsNewVersion("4.1.0"), "4.1.0");

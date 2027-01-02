@@ -225,6 +225,8 @@ function CompanionCard({ pet, primary, busy, reducedMotion = false, motionPlayba
   const [confirmingRemove, setConfirmingRemove] = useState(false);
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
+  /** The 3D model covers the picture, which stays in place underneath so it never has to load again. */
+  const [modelLive, setModelLive] = useState(false);
   const companion = pet.companion;
   const name = companion?.displayName ?? pet.artworkName;
   const visible = companion?.visible ?? false;
@@ -274,12 +276,12 @@ function CompanionCard({ pet, primary, busy, reducedMotion = false, motionPlayba
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
       >
-        <span className={`cc-card-art ${formatClass} ${pet.is3d ? "is-3d" : ""} ${scene.imageUrl ? "has-scene" : "cc-pet-backdrop"}`}>
+        <span className={`cc-card-art ${formatClass} ${pet.is3d ? "is-3d" : ""} ${modelLive ? "is-live" : ""} ${scene.imageUrl ? "has-scene" : "cc-pet-backdrop"}`}>
           {scene.imageUrl && (
             <img className="cc-card-scene" src={scene.imageUrl} alt="" draggable={false} />
           )}
           <PetFormatBadge isMotion={isMotion} is3d={pet.is3d} />
-          {animating && pet.is3d && motionPlaybackApi && idleMotionPreview?.format === "motion" ? (
+          {animating && pet.is3d && motionPlaybackApi && idleMotionPreview?.format === "motion" && (
             <LivePetModelPreview
               petId={pet.id}
               changedAt={pet.changedAt}
@@ -287,8 +289,10 @@ function CompanionCard({ pet, primary, busy, reducedMotion = false, motionPlayba
               label={name}
               speed={motionPlaybackApi.speed}
               api={motionPlaybackApi.models}
+              onLiveChange={setModelLive}
             />
-          ) : animating && isMotion && idleMotionPreview ? (
+          )}
+          {animating && isMotion && !pet.is3d && idleMotionPreview ? (
             <PetAnimationPreview
               preview={idleMotionPreview}
               label={name}
@@ -304,7 +308,7 @@ function CompanionCard({ pet, primary, busy, reducedMotion = false, motionPlayba
               previewFormat={isMotion ? "image" : pet.previewFormat}
               previewWidth={pet.previewWidth}
               previewHeight={pet.previewHeight}
-              playing={animating}
+              playing={animating && !pet.is3d}
               size="detail"
             />
           )}

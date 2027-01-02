@@ -10,21 +10,23 @@
 import { isVersionNewer, normalizeVersion } from "./update-version.js";
 import type { MessageKey } from "../i18n/catalog.js";
 
+/** Files under `src/renderer/public/whats-new/`. */
+export interface WhatsNewPicture {
+  /** Shown instead of the film to people who prefer less motion. */
+  readonly still: string;
+  readonly film?: string;
+}
+
 export interface WhatsNewItem {
   readonly titleKey: MessageKey;
   readonly bodyKey: MessageKey;
-  /**
-   * Optional art bundled with the renderer, as a file name under
-   * `src/renderer/public/whats-new/` (for example `4.2.0-dock.webp`).
-   */
-  readonly image?: string;
+  readonly picture?: WhatsNewPicture;
 }
 
 export interface WhatsNewLink {
   readonly id: string;
   readonly labelKey: MessageKey;
   readonly url: string;
-  readonly emphasis: "primary" | "secondary";
 }
 
 export interface WhatsNewEntry {
@@ -32,16 +34,21 @@ export interface WhatsNewEntry {
   readonly headlineKey: MessageKey;
   readonly summaryKey: MessageKey;
   readonly items: readonly WhatsNewItem[];
-  /** Short labels rendered as chips under the summary. */
-  readonly chipKeys?: readonly MessageKey[];
+  /**
+   * A wide picture that carries the headline on its empty left side. Every item
+   * of such an entry needs a picture too.
+   */
+  readonly cover?: WhatsNewPicture;
+  /** The one thing to do next. It opens Get pets on its 3D tab. */
+  readonly get3dPetsLabelKey?: MessageKey;
   /** Animated preview of the bundled Hoodie Cat beside the headline. */
   readonly showcase?: "built-in-pet";
   /**
    * Optional full-width art under the headline, a file name under
-   * `src/renderer/public/whats-new/` (same rules as {@link WhatsNewItem.image}).
+   * `src/renderer/public/whats-new/`.
    */
   readonly art?: string;
-  /** i18n key describing `art` for screen readers. */
+  /** i18n key describing `art` or `cover` for screen readers. */
   readonly artAltKey?: MessageKey;
   readonly links: readonly WhatsNewLink[];
 }
@@ -60,18 +67,30 @@ export const whatsNewEntries: readonly WhatsNewEntry[] = [
     headlineKey: "whatsNew.v5_1_0.headline",
     summaryKey: "whatsNew.v5_1_0.summary",
     items: [
-      { titleKey: "whatsNew.v5_1_0.spring.title", bodyKey: "whatsNew.v5_1_0.spring.body" },
-      { titleKey: "whatsNew.v5_1_0.accessories.title", bodyKey: "whatsNew.v5_1_0.accessories.body" },
-      { titleKey: "whatsNew.v5_1_0.find.title", bodyKey: "whatsNew.v5_1_0.find.body" },
+      {
+        titleKey: "whatsNew.v5_1_0.spring.title",
+        bodyKey: "whatsNew.v5_1_0.spring.body",
+        picture: { still: "5.1.0-wind.webp", film: "5.1.0-wind-film.webp" },
+      },
+      {
+        titleKey: "whatsNew.v5_1_0.accessories.title",
+        bodyKey: "whatsNew.v5_1_0.accessories.body",
+        picture: { still: "5.1.0-wear.webp", film: "5.1.0-wear-film.webp" },
+      },
+      {
+        titleKey: "whatsNew.v5_1_0.yours.title",
+        bodyKey: "whatsNew.v5_1_0.yours.body",
+        picture: { still: "5.1.0-yours.webp", film: "5.1.0-yours-film.webp" },
+      },
     ],
-    art: "5.1.0-otto.webp",
+    cover: { still: "5.1.0-cover.webp", film: "5.1.0-cover-film.webp" },
+    get3dPetsLabelKey: "whatsNew.v5_1_0.cta",
     artAltKey: "whatsNew.v5_1_0.artAlt",
     links: [
       {
         id: "release-notes",
         labelKey: "whatsNew.releaseNotes",
         url: "https://github.com/OpenPetsHQ/openpets/releases/tag/v5.1.0",
-        emphasis: "secondary",
       },
     ],
   },
@@ -93,25 +112,17 @@ export const whatsNewEntries: readonly WhatsNewEntry[] = [
         bodyKey: "whatsNew.v5_0_0.community.body",
       },
     ],
-    chipKeys: [
-      "whatsNew.v5_0_0.chip.motion",
-      "whatsNew.v5_0_0.chip.autoUpdates",
-      "whatsNew.v5_0_0.chip.community",
-      "whatsNew.v5_0_0.chip.aiSetup",
-    ],
     showcase: "built-in-pet",
     links: [
       {
         id: "explore-openpets",
         labelKey: "whatsNew.v5_0_0.cta.explore",
         url: "https://openpets.dev/",
-        emphasis: "primary",
       },
       {
         id: "release-notes",
         labelKey: "whatsNew.releaseNotes",
         url: "https://github.com/OpenPetsHQ/openpets/releases/tag/v5.0.0",
-        emphasis: "secondary",
       },
     ],
   },
@@ -129,13 +140,6 @@ export const whatsNewEntries: readonly WhatsNewEntry[] = [
         bodyKey: "whatsNew.v4_1_0.wardrobe.body",
       },
     ],
-    chipKeys: [
-      "whatsNew.v4_1_0.chip.pajamas",
-      "whatsNew.v4_1_0.chip.weekend",
-      "whatsNew.v4_1_0.chip.halloween",
-      "whatsNew.v4_1_0.chip.winterHolidays",
-      "whatsNew.v4_1_0.chip.summer",
-    ],
     showcase: "built-in-pet",
     art: "4.1.0-wardrobe.webp",
     artAltKey: "whatsNew.v4_1_0.artAlt",
@@ -144,13 +148,11 @@ export const whatsNewEntries: readonly WhatsNewEntry[] = [
         id: "hoodie-cat-wardrobe",
         labelKey: "whatsNew.v4_1_0.cta.hoodieCat",
         url: "https://openpets.dev/pets/hoodie-cat-openpets",
-        emphasis: "primary",
       },
       {
         id: "release-notes",
         labelKey: "whatsNew.releaseNotes",
         url: "https://github.com/OpenPetsHQ/openpets/releases/tag/v4.1.0",
-        emphasis: "secondary",
       },
     ],
   },

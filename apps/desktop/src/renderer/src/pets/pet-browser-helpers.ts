@@ -14,7 +14,7 @@ const openPetsAuthorName = "OpenPets";
 /** The OpenPets account on Studio; its username is reserved, unlike the name an account shows. */
 const openPetsCreatorId = "openpets";
 
-export type GetPetsFormatTab = "all" | "motion" | "classic";
+export type GetPetsFormatTab = "all" | "3d" | "motion" | "classic";
 export type GetPetsFilter = "all" | "favorites" | "community" | "featured" | "originals";
 export type GetPetsSort = "hot" | "newest" | "rated" | "downloads" | "loved" | "rarity";
 
