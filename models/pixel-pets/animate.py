@@ -6,6 +6,7 @@
 Everything is drawn looking right, where drawing is easiest, and turned to the
 left at the end, which is how OpenPets expects Pixel pets.
 """
+import hashlib
 import json
 import shutil
 import sys
@@ -27,7 +28,7 @@ CREW = {
     "fox": ("Maple", "A little fox with a green scarf and a big tail."), "frog": ("Puddle", "A frog in a yellow raincoat, hoping for rain."),
     "astronaut": ("Nova", "A tiny astronaut, a long way from home."), "wizard": ("Merle", "A wizard who is almost entirely beard."),
     "pirate": ("Salty", "A pirate who buried the treasure and forgot where."), "knight": ("Tin", "A brave little knight. The eyes glow a bit."),
-    "viking": ("Bjorn", "A viking with a soft heart and a loud beard."), "mushroom": ("Button", "A mushroom kid from the damp part of the forest."),
+    "viking": ("Bjorn", "A viking with a soft heart and a loud beard."), "mushroom": ("Morel", "A mushroom kid from the damp part of the forest."),
     "ghost": ("Boo", "A friendly ghost. Says boo, means hello."), "skeleton": ("Rattle", "A cheerful skeleton in a warm scarf. Comes apart easily."),
     "builder": ("Gus", "Fixes everything. Mostly with a hammer."), "owl": ("Hoot", "Guards the city until well past bedtime."),
     "captain": ("Captain Ember", "Saves the day before lunch."), "rocker": ("Axel", "Never takes the sunglasses off. Never."),
@@ -188,6 +189,7 @@ def stock(name, out):
         "previewClips": [{"id": c, "label": label, "url": f"{url}/{c}.webp", "group": group} for c, (label, group) in shown.items()],
         "isPixel": True, "previewWidth": metadata["geometry"]["width"], "previewHeight": metadata["geometry"]["height"],
         "zip": f"https://zip.openpets.dev/pets/{pet.name}/{pet.name}.zip", "zipBytes": archive.stat().st_size,
+        "zipSha256": hashlib.sha256(archive.read_bytes()).hexdigest(),
         # Before 5.1.0 pixels are smoothed into a blur and nobody looks into the screen.
         "minOpenPetsVersion": "5.1.0", "revision": 1, "original": True, "author": "OpenPets",
         "createdAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT00:00:00.000Z"),
