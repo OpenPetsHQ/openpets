@@ -58,7 +58,7 @@ clear tiers:
 
 | Tier | When required | Required coverage |
 | --- | --- | --- |
-| **Tier 1 — Every desktop release** | Every patch, minor, or major desktop release | Fresh install + lived-in `N-1 → N` upgrade + clean second restart + bundled CLI/IPC smoke + Control Center visual/log sanity across Windows x64, macOS, and Linux x64 |
+| **Tier 1 — Every desktop release** | Every patch, minor, or major desktop release | Fresh install + **live non-bundled Marketplace plugin full lifecycle (install/run/reinstall/restart/uninstall)** + **live non-bundled Catalog pet installs across active pet types (Motion, Pixel, 3D WebGL, Classic)** + lived-in `N-1 → N` upgrade + clean second restart + bundled CLI/IPC smoke + Control Center visual/log sanity across Windows x64, macOS, and Linux x64 |
 | **Tier 2 — Major & high-risk releases** | Major releases (e.g. `v4 → v5`) and any release changing installers, migrations, `UpdateCoordinator`, `lifecycle.ts`, modals, or packaging | All of Tier 1 **plus**: real HTTPS loopback in-place auto-update (`vN → vN+1`), post-signing `latest.yml` SHA-512 check, notification modal priority + snooze/skip + focus-steal E2E, offline cold boot, and corrupt-state self-healing |
 
 ## Snapshot lifecycle & ordering
@@ -122,8 +122,43 @@ exercised directly.
 - **Bundled CLI & IPC smoke:** Exercise `status`, `pets`, `say`, and `react`
   against the live desktop instance and confirm `appVersion` matches the
   packaged release.
-- **Clean second restart:** Quit cleanly, verify no zombie `openpets` process
-  remains, relaunch from the installed location, and re-run IPC/state checks.
+- **Live non-bundled Marketplace plugin full lifecycle:** Open Control Center →
+  **Plugins**, pick a **non-bundled** Marketplace plugin that declares at least
+  one permission (and ideally config/commands), approve the permission prompt
+  (**Allow**), and confirm it downloads, extracts, commits through
+  `plugin-install-transaction.ts`, and activates with zero errors in
+  `openpets.log` (catching OS-specific filesystem errors such as Windows
+  `EPERM`/`EBUSY` on `fsync`, atomic rename, or open file locks). Exercise the
+  live plugin (run a command/action or save a config value so its worker and
+  `plugin-storage` run), then **reinstall or update it while active** to prove
+  in-place promotion over a running plugin succeeds cleanly. Bundled plugin
+  seeding does **not** exercise this path and never substitutes for a real
+  Marketplace install.
+- **Live non-bundled Catalog pet installs (all active pet types):** Open Control
+  Center → **Get Pets** and verify one non-bundled install per active rendering
+  family:
+  - **Motion pet (WebP clips):** Download and install a non-bundled Motion pet,
+    then reinstall/update it while active to confirm file replacement and
+    immediate visual refresh.
+  - **Pixel pet (sharp-pixel Motion v2):** Download and install a Pixel pet;
+    confirm crisp pixel scaling, correct facing direction (especially on
+    Wayland / multi-monitor setups), and trick playback.
+  - **3D pet (Motion v3 / WebGL, e.g. Otto):** Open **Get Pets → 3D**, install
+    to desktop, confirm clean transparent window compositing (no black box on
+    Windows DWM or Linux compositors), click-through around the model,
+    reactions/spring motion, and accessory dressing in Control Center. On VMs
+    without hardware GPU acceleration, confirm the non-GPU fallback stays
+    responsive instead of freezing or rendering a broken black canvas.
+  - **Classic pet (spritesheet ZIP / Studio pet):** Install one Classic pet (or
+    import a pet ZIP) to verify `openpets-installed:` CSP and spritesheet
+    rendering.
+- **Clean second restart & cleanup:** Quit cleanly, verify no zombie `openpets`
+  process remains, relaunch from the installed location, re-run IPC/state
+  checks, confirm the newly installed Marketplace plugin (with saved config)
+  and installed pets (including equipped 3D accessories) persisted across
+  restart with zero errors, then **uninstall** the Marketplace plugin and
+  remove a non-bundled pet to confirm zero locked-file errors and no orphaned
+  staging or journal directories under `userData/plugins/`.
 
 ### 2. Lived-in upgrade confirmation (`v<prev>-seeded`, Tier 1)
 
@@ -144,10 +179,14 @@ Then install the new release over that profile normally:
 - **Plugin compatibility & defaults:** Confirm all bundled official plugins
   seed cleanly, the incompatible legacy plugin does not execute or crash
   startup, and its `plugin-storage/` data is preserved untouched.
-- **Auto-update defaults & second restart:** Confirm v5 auto-update preferences
-  default cleanly (`autoUpdateApp`, `autoUpdatePlugins`, `autoUpdatePets`,
-  `appUpdateChannel: "stable"`), and confirm a clean quit + second restart
-  passes all assertions.
+- **Auto-update defaults, What's New & second restart:** Confirm v5 auto-update
+  preferences default cleanly (`autoUpdateApp`, `autoUpdatePlugins`,
+  `autoUpdatePets`, `appUpdateChannel: "stable"`). When the target release ships
+  a **What's New** entry, confirm it appears once on first Control Center open
+  (never on fresh install), renders all images/animated previews with zero raw
+  `$t:` keys, and routes its primary CTA cleanly (for example, **Get 3D Pets**
+  → `Get Pets → 3D`). Confirm a clean quit + second restart passes all
+  assertions.
 
 ### 3. Real in-place auto-update (`clean-base`, Tier 2)
 
@@ -229,6 +268,16 @@ degraded conditions:
   quarantines the corrupt directory (`domain-v5.corrupt-*`), rebuilds valid
   state, and boots a working companion + IPC instead of crash-looping.
 
+## Escaped-bug regression gates
+
+Per [User-trust guarantee #6](#user-trust-guarantees), every post-release bug
+reported by users is recorded here alongside the permanent native gate that
+prevents it from shipping again:
+
+| Escaped in | Platform | Failure mode | Permanent gate |
+| --- | --- | --- | --- |
+| `v5.0.0` | Windows x64 | Installing any non-bundled Marketplace plugin failed after clicking **Allow** with `EPERM: operation not permitted, fsync` because `plugin-install-transaction.ts` opened staged/state files read-only (`"r"`) before calling `handle.sync()`. Missed because Tier 1 only verified bundled plugin seeding and unit tests ran on macOS/Linux. | Tier 1 Scenario 1 now requires a **live non-bundled Marketplace plugin install, restart persistence check, and uninstall** on native Windows x64, macOS, and Linux x64, backed by unit regression tests for writable sync handles. |
+
 ## Required evidence bundle
 
 Record each confirmation run as a timestamped evidence directory (stored
@@ -238,8 +287,13 @@ outside git) containing:
   (plus Authenticode status on Windows / codesign authority on macOS).
 - Tier, scenario (`fresh`, `upgrade`, `auto-update`, `modals-and-safety`), and
   base snapshot or profile origin.
-- Collected `openpets.log` (Pass 1, post-CLI, and Restart Pass 2).
-- Machine-readable state/migration verification report (`verify-*.json`).
+- Collected `openpets.log` (Pass 1, post-install, post-CLI, and Restart Pass 2).
+- Machine-readable state/migration verification report (`verify-*.json`),
+  including confirmation that a non-bundled Marketplace plugin installed,
+  ran, reinstalled/updated while active, persisted across restart, and
+  uninstalled cleanly, and that non-bundled catalog pets across active
+  rendering families (Motion, Pixel, 3D WebGL, Classic) installed, persisted
+  across restart, and removed cleanly.
 - Bundled CLI smoke output (`status`, `pets`, `say`, `react`).
 - Desktop and/or Control Center screenshots (including light & dark modal
   captures for Tier 2).

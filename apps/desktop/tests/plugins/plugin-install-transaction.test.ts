@@ -1,8 +1,20 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  constants as fsConstants,
+  existsSync,
+  mkdtempSync,
+  mkdirSync,
+  promises as fsPromises,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { commitPluginInstall } from "../../src/plugins/plugin-install-transaction.js";
+import { commitPluginInstall, recoverPluginInstallTransactions } from "../../src/plugins/plugin-install-transaction.js";
 import { PluginService } from "../../src/plugins/plugin-service.js";
 import { PluginStateStore, type PluginStateRecord } from "../../src/plugins/plugin-state.js";
 
@@ -438,6 +450,129 @@ for (const committed of [true, false]) {
     assert.equal(existsSync(f.target), true);
   } finally {
     await service.stop();
+    rmSync(f.userDataPath, { recursive: true, force: true });
+  }
+}
+
+// Regression: Windows FlushFileBuffers (backing FileHandle.sync / fsync) rejects
+// read-only handles with EPERM. Commit, rollback, and recovery must open staged
+// plugin files and plugin state with writable handles without truncating them.
+{
+  const isWritableOpenFlag = (flags: Parameters<typeof fsPromises.open>[1]): boolean => {
+    if (flags === undefined) {
+      return false;
+    }
+    if (typeof flags === "number") {
+      return (flags & (fsConstants.O_WRONLY | fsConstants.O_RDWR)) !== 0;
+    }
+    return flags.includes("+") || flags.includes("w") || flags.includes("a");
+  };
+
+  const withWindowsFsyncSemantics = async (
+    run: (syncedFiles: string[]) => Promise<void>,
+  ): Promise<void> => {
+    const syncedFiles: string[] = [];
+    const originalOpen = fsPromises.open;
+    fsPromises.open = (async (
+      path: Parameters<typeof fsPromises.open>[0],
+      flags?: Parameters<typeof fsPromises.open>[1],
+      mode?: Parameters<typeof fsPromises.open>[2],
+    ) => {
+      const handle = await originalOpen(path, flags, mode);
+      const originalSync = handle.sync.bind(handle);
+      const writable = isWritableOpenFlag(flags);
+      handle.sync = async () => {
+        const stat = await handle.stat();
+        if (stat.isFile()) {
+          if (!writable) {
+            const error = new Error("EPERM: operation not permitted, fsync") as NodeJS.ErrnoException;
+            error.code = "EPERM";
+            error.syscall = "fsync";
+            throw error;
+          }
+          syncedFiles.push(String(path));
+        }
+        await originalSync();
+      };
+      return handle;
+    }) as typeof fsPromises.open;
+    try {
+      await run(syncedFiles);
+    } finally {
+      fsPromises.open = originalOpen;
+    }
+  };
+
+  const f = fixture();
+  try {
+    rmSync(f.target, { recursive: true });
+    f.store.removeRecord(id);
+    const assetDir = join(f.stage, "assets");
+    mkdirSync(assetDir);
+    const assetPayload = "staged-asset-payload";
+    writeFileSync(join(assetDir, "badge.txt"), assetPayload, "utf8");
+
+    await withWindowsFsyncSemantics(async (syncedFiles) => {
+      await commitPluginInstall({
+        userDataPath: f.userDataPath,
+        id,
+        stagePath: f.stage,
+        store: f.store,
+        activate: async () => {
+          f.store.upsertRecord(f.next);
+        },
+      });
+      assert.ok(syncedFiles.includes(join(f.stage, "openpets.plugin.json")));
+      assert.ok(syncedFiles.includes(join(assetDir, "badge.txt")));
+      assert.ok(syncedFiles.includes(f.store.statePath));
+    });
+
+    assert.equal(f.store.getRecord(id)?.version, "2.0.0");
+    assert.equal(JSON.parse(readFileSync(join(f.target, "openpets.plugin.json"), "utf8")).version, "2.0.0");
+    assert.equal(readFileSync(join(f.target, "assets", "badge.txt"), "utf8"), assetPayload);
+    assert.equal(JSON.parse(readFileSync(f.store.statePath, "utf8")).plugins[id].version, "2.0.0");
+
+    // Verify rollback and startup recovery also sync plugin state with writable handles.
+    const rollbackStage = join(f.root, `.tmp-${id}-rollback`);
+    const v3: PluginStateRecord = { ...f.next, version: "3.0.0" };
+    f.writePackage(rollbackStage, v3);
+    await withWindowsFsyncSemantics(async (syncedFiles) => {
+      await assert.rejects(() => commitPluginInstall({
+        userDataPath: f.userDataPath,
+        id,
+        stagePath: rollbackStage,
+        previous: f.next,
+        store: f.store,
+        activate: async () => {
+          f.store.upsertRecord(v3);
+          throw new Error("injected activation failure");
+        },
+      }), /injected activation failure/);
+      assert.ok(syncedFiles.includes(f.store.statePath));
+    });
+    assert.equal(f.store.getRecord(id)?.version, "2.0.0");
+    assert.equal(JSON.parse(readFileSync(f.store.statePath, "utf8")).plugins[id].version, "2.0.0");
+
+    const recoverStage = join(f.root, `.tmp-${id}-${token}`);
+    f.writePackage(recoverStage, v3);
+    renameSync(f.target, f.backup);
+    renameSync(recoverStage, f.target);
+    f.store.upsertRecord(v3);
+    writeFileSync(
+      join(f.root, `.openpets-transaction-${token}.json`),
+      JSON.stringify({ version: 1, id, token, stage: `.tmp-${id}-${token}`, previous: f.next, committed: false }),
+    );
+    await withWindowsFsyncSemantics(async (syncedFiles) => {
+      await recoverPluginInstallTransactions(f.userDataPath, f.store, (_pluginId, error) => {
+        if (error) {
+          throw error;
+        }
+      });
+      assert.ok(syncedFiles.includes(f.store.statePath));
+    });
+    assert.equal(f.store.getRecord(id)?.version, "2.0.0");
+    assert.equal(JSON.parse(readFileSync(f.store.statePath, "utf8")).plugins[id].version, "2.0.0");
+  } finally {
     rmSync(f.userDataPath, { recursive: true, force: true });
   }
 }

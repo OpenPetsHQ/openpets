@@ -32,10 +32,15 @@ async function syncDirectory(path: string): Promise<void> {
 }
 
 async function syncFile(path: string): Promise<void> {
-  const handle = await fs.open(path, "r");
+  // Windows FlushFileBuffers (underlying handle.sync / fsync) requires write
+  // access on the file handle; "r+" opens an existing file for read/write
+  // without creating or truncating it.
+  const handle = await fs.open(path, "r+");
   try {
     const stat = await handle.stat();
-    if (!stat.isFile()) throw new Error("Invalid staged plugin file.");
+    if (!stat.isFile()) {
+      throw new Error("Invalid staged plugin file.");
+    }
     await handle.sync();
   } finally {
     await handle.close();
@@ -85,7 +90,9 @@ async function exists(path: string): Promise<boolean> {
 }
 
 async function syncState(store: PluginStateStore): Promise<void> {
-  const file = await fs.open(store.statePath, "r");
+  // Windows FlushFileBuffers requires write access on the file handle; "r+"
+  // opens the existing state file for read/write without truncating it.
+  const file = await fs.open(store.statePath, "r+");
   try {
     await file.sync();
   } finally {
