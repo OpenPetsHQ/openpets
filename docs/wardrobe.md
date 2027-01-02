@@ -162,7 +162,7 @@ an invisible renderer. Motion outfit cards decode the explicitly named outfit's
 neutral frame; they never fabricate a Classic atlas.
 
 Catalog-backed Motion outfits may also declare optional rarity, edition, and
-unlock metadata in `motion/catalog.v1.json` (see [Motion Rarity & Unlocks](/motion-rarity)).
+unlock metadata in `motion/library.v1.json` (see [Motion Rarity & Unlocks](/motion-rarity)).
 The `default` outfit is always unlocked. Locked outfits cannot be manually
 equipped or added to a schedule, appear disabled in the pet context menu, and
 cause matching creator schedule rules to fall back cleanly to `default` until

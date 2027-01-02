@@ -35,7 +35,8 @@ when they disagree with the generated catalog.
 | Pet catalog v3 (index)           | `https://openpets.dev/pets/catalog.v3.json`            | shared pet-format V3 client; `catalog.ts` façade |
 | Pet catalog v3 pages             | `…/pets/catalog.v3/page-NNN.json`                      | shared V3 client; desktop policy |
 | Pet catalog v3 search            | `…/pets/catalog.v3/search.json` (+ search pages)       | shared V3 client; desktop policy |
-| Motion pet catalog v1            | `https://openpets.dev/pets/motion/catalog.v1.json`     | `catalog-remote.ts`; `catalog.ts` (v5+) |
+| Motion pet library v1            | `https://openpets.dev/pets/motion/library.v1.json`     | `catalog-remote.ts`; `catalog.ts` (v5.1+) |
+| Motion pet catalog v1            | `https://openpets.dev/pets/motion/catalog.v1.json`     | OpenPets 5.0 only                       |
 | Pet public insights summary      | `https://studio-api.openpets.dev/api/insights/summary?period=all` | `pet-catalog-insights.ts` |
 | Pet catalog detail view ping     | `https://studio-api.openpets.dev/api/insights/views`   | `pet-catalog-insights.ts` |
 | Pet catalog v2 (legacy/fallback) | `https://openpets.dev/pets/catalog.v2.json`            | `catalog-remote.ts` transport/cache; `catalog.ts` fallback |
@@ -124,9 +125,19 @@ fixture/catalog validation remains strict and requires omission for V1.
 
 Motion packages cannot be placed into `catalog.v3.json` because pre-v5 desktop
 releases only validate two-file Classic archives (`pet.json` + spritesheet).
-Instead, v5+ clients fetch a dedicated Motion catalog at
-`https://openpets.dev/pets/motion/catalog.v1.json`, validated by
-`validateCatalogMotionV1` in `packages/pet-format/src/catalog-validation.ts`:
+Instead, v5+ clients fetch a dedicated Motion catalog, validated by
+`validateCatalogMotionV1` in `packages/pet-format/src/catalog-validation.ts`.
+It is published as two files in the same format:
+
+- `https://openpets.dev/pets/motion/library.v1.json` lists every Motion, Pixel
+  and 3D pet. OpenPets 5.1 and later, the website and Studio read it. The app
+  leaves out pets whose `minOpenPetsVersion` is newer than itself, so a pet can
+  be published before the release that plays it.
+- `https://openpets.dev/pets/motion/catalog.v1.json` is read by OpenPets 5.0,
+  which shows pets it is too old for as locked. It therefore only lists pets
+  that 5.0 can play; everything in it is in the library too.
+
+The format:
 
 - `version: 1`, `generatedAt` ISO timestamp, and `pets[]` (up to 500 entries).
 - Each entry requires `id`, `displayName`, `description`, `thumbnail`
@@ -147,7 +158,7 @@ Instead, v5+ clients fetch a dedicated Motion catalog at
   and `outfits[]` (per-outfit `id`, optional `rarity`, `edition`, and `unlock`;
   up to 16 named outfits plus `default`, with `unlock` forbidden on `default`).
   See [Motion Rarity & Unlocks](/motion-rarity).
-- When `motion/catalog.v1.json` is unavailable or returns 404, desktop degrades
+- When `motion/library.v1.json` is unavailable or returns 404, desktop degrades
   cleanly to an empty Motion list without blocking Classic catalog browsing.
 - `openFreshCatalogV3LookupSession()` also loads the Motion catalog so installed
   catalog Motion pets participate in SHA-256-verified background auto-updates.

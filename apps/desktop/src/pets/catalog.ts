@@ -16,7 +16,8 @@ import {
 import { isVersionNewer } from "../updates/update-version.js";
 
 export const catalogV3Url = "https://openpets.dev/pets/catalog.v3.json";
-export const catalogMotionUrl = "https://openpets.dev/pets/motion/catalog.v1.json";
+/** Every Motion, Pixel and 3D pet. OpenPets 5.0 reads `catalog.v1.json` instead, which only lists pets it can play. */
+export const catalogMotionUrl = "https://openpets.dev/pets/motion/library.v1.json";
 const fixtureRelativePath = "catalog.v2.fixture.json";
 
 /** A catalog pet as shown in Control Center; `requiresOpenPetsVersion` is set when this app is too old to install it. */
@@ -138,7 +139,9 @@ export async function getCatalogUiState(): Promise<CatalogUiState> {
  * populate the renderer when they arrive.
  */
 export async function getMotionCatalogUiState(): Promise<readonly CatalogUiPet[]> {
-  return withInstallRequirements(await tryLoadRemoteMotionCatalog());
+  const pets = await tryLoadRemoteMotionCatalog();
+  // Pets made for a newer OpenPets stay out of sight, so they can be published before the app that plays them.
+  return pets.filter((pet) => getRequiredOpenPetsVersion(pet) === undefined);
 }
 
 export async function getCatalogPageUiState(page: number): Promise<CatalogUiState> {
