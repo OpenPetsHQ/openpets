@@ -754,6 +754,60 @@ body.theme-dark .cc-visibility.is-private {
   margin-top: 14px;
 }
 
+.cc-studio-kinds {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.cc-studio-kind {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 9px 12px;
+  border: 2px solid transparent;
+  border-radius: 12px;
+  background: var(--cc-surface-2);
+  color: var(--cc-ink);
+  text-align: start;
+}
+
+.cc-studio-kind[aria-checked="true"] {
+  border-color: var(--cc-accent);
+  background: var(--cc-accent-soft);
+}
+
+.cc-studio-kind > img {
+  flex: none;
+  width: 54px;
+  height: 54px;
+  object-fit: contain;
+}
+
+/* Still to come: there to look forward to, not to press. */
+.cc-studio-kind[aria-checked="false"] > img {
+  opacity: 0.6;
+}
+
+.cc-studio-kind > span:not(.cc-studio-pick-mark) {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.cc-studio-kind strong {
+  font-size: 13.5px;
+  font-weight: 650;
+}
+
+.cc-studio-kind small {
+  color: var(--cc-muted);
+  font-size: 12px;
+}
+
 .cc-studio-styles {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1047,6 +1101,10 @@ dialog.cc-modal.cc-studio-create[open] {
 
   .cc-studio-create .cc-studio-styles {
     grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .cc-studio-kinds {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .cc-studio-create-pay {

@@ -13,6 +13,7 @@ import { useI18n } from "../i18n.js";
 import { DrawLooksFooter } from "./DrawLooksFooter.js";
 import { MakeoverPet } from "./MakeoverPet.js";
 import { describeRemix, type RemixRequest } from "./pet-makeover.js";
+import { PetKindPicker } from "./PetKindPicker.js";
 import { PhotoField } from "./PhotoField.js";
 import { StylePicker } from "./StylePicker.js";
 import { findCreatedProject } from "./studio-project-state.js";
@@ -223,6 +224,13 @@ export function CreatePetDialog({
           }}
         >
           <div className="cc-studio-create-body">
+            {!remix && (
+              <div className="cc-studio-field is-wide">
+                <span>{t("cc.studio.create.kindLabel")}</span>
+                <PetKindPicker disabled={busy} />
+              </div>
+            )}
+
             {remix && (
               <div className="cc-studio-create-column cc-makeover-stage">
                 <MakeoverPet petName={remix.petName} picture={remix.picture} />
@@ -298,7 +306,10 @@ export function CreatePetDialog({
             )}
 
             <div className="cc-studio-field is-wide">
-              <span>{t("cc.studio.create.styleLabel")}</span>
+              <span>
+                {t("cc.studio.create.styleLabel")}
+                <small>{t("cc.studio.create.styleHint")}</small>
+              </span>
               <StylePicker value={style} disabled={busy} onChange={setStyle} />
             </div>
           </div>
