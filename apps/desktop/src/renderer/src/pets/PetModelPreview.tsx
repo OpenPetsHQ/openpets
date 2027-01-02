@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 
-import type { PetModelView } from "../../../pet-model/pet-model-view.js";
 import type { PetAnimationPreview as Preview } from "../../../pets/pet-animation-catalog-types.js";
 import { logPetsEvent } from "../components/PetSprite.js";
+import { leaseLivePetModel, type LivePetModel } from "./live-pet-model.js";
 import { PetAnimationPreview } from "./PetAnimationPreview.js";
 import { accessoriesDuring, usePetModel, type LoadedPetModel, type PetModelApi } from "./use-pet-model.js";
 
@@ -42,12 +42,12 @@ export function PetModelPreview({ model, preview, label, worn, speed, paused, vi
   readonly onTurned?: () => void;
   readonly onLiveChange?: (isLive: boolean) => void;
 }) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [view, setView] = useState<PetModelView | null>(null);
-  /** The view that has drawn its first frame: until then the canvas is empty. */
-  const [drawnView, setDrawnView] = useState<PetModelView | null>(null);
+  const hostRef = useRef<HTMLDivElement>(null);
+  const [live, setLive] = useState<LivePetModel | null>(null);
+  /** The one that has drawn its first frame here: until then its canvas is empty or shows another page's picture. */
+  const [drawn, setDrawn] = useState<LivePetModel | null>(null);
   const [failed, setFailed] = useState(false);
-  const isLive = view !== null && drawnView === view && !failed;
+  const isLive = live !== null && drawn === live && !failed;
   const pointerRef = useRef<{ readonly x: number; readonly y: number } | null>(null);
   const turningRef = useRef<Turning>({ degrees: 0, perSecond: 0, heldAt: null });
   const petId = model?.facts.petId ?? null;
@@ -59,38 +59,43 @@ export function PetModelPreview({ model, preview, label, worn, speed, paused, vi
   shownRef.current = { clip, worn, paused, rate: preview.playbackRate * (preview.followsMotionSpeed ? speed : 1) };
 
   useEffect(() => {
-    const canvas = canvasRef.current;
     const loaded = modelRef.current;
     setFailed(false);
-    if (!canvas || !loaded) return;
-    let created: PetModelView | null = null;
+    if (!loaded) return;
+    const lease = leaseLivePetModel(loaded);
+    let shown: LivePetModel | null = null;
     let isCurrent = true;
     const giveUp = (reason: unknown): void => {
       if (!isCurrent) return;
+      lease.discard();
       setFailed(true);
-      setView(null);
+      setLive(null);
       logPetsEvent("pet-model-preview-failed", {
         petId: loaded.facts.petId,
         message: reason instanceof Error ? reason.message : String(reason),
       });
     };
     const onContextLost = (): void => giveUp("The graphics context was lost.");
-    canvas.addEventListener("webglcontextlost", onContextLost);
-    createView(canvas, loaded)
+    lease.view
       .then((next) => {
-        if (!isCurrent) {
-          next.dispose();
+        if (!isCurrent || !hostRef.current) return;
+        // It may have lost the graphics card while no page was showing it.
+        if (next.canvas.getContext("webgl2")?.isContextLost()) {
+          onContextLost();
           return;
         }
-        created = next;
-        setView(next);
+        shown = next;
+        next.canvas.addEventListener("webglcontextlost", onContextLost);
+        hostRef.current.replaceChildren(next.canvas);
+        setLive(next);
       })
       .catch(giveUp);
     return () => {
       isCurrent = false;
-      canvas.removeEventListener("webglcontextlost", onContextLost);
-      setView(null);
-      created?.dispose();
+      shown?.canvas.removeEventListener("webglcontextlost", onContextLost);
+      setLive(null);
+      setDrawn(null);
+      lease.release();
     };
   }, [petId, bytes]);
 
@@ -110,8 +115,8 @@ export function PetModelPreview({ model, preview, label, worn, speed, paused, vi
   }, [preview.clipId]);
 
   useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!view || !canvas || !visible) return;
+    if (!live || !visible) return;
+    const { canvas, view } = live;
     let frame = 0;
     let last: number | null = null;
     let time = 0;
@@ -158,11 +163,16 @@ export function PetModelPreview({ model, preview, label, worn, speed, paused, vi
           velocity: { x: 0, y: 0 },
         },
       );
-      if (isFirst) setDrawnView(view);
+      if (isFirst) setDrawn(live);
     };
     frame = requestAnimationFrame(step);
     return () => cancelAnimationFrame(frame);
-  }, [view, visible]);
+  }, [live, visible]);
+
+  useEffect(() => {
+    live?.canvas.setAttribute("role", "img");
+    live?.canvas.setAttribute("aria-label", label);
+  }, [live, label]);
 
   useEffect(() => {
     if (!isLive || !onLiveChange) return;
@@ -171,7 +181,7 @@ export function PetModelPreview({ model, preview, label, worn, speed, paused, vi
   }, [isLive, onLiveChange]);
 
   useEffect(() => {
-    if (!view) return;
+    if (!live) return;
     const onMove = (event: PointerEvent): void => {
       pointerRef.current = { x: event.clientX, y: event.clientY };
     };
@@ -184,7 +194,7 @@ export function PetModelPreview({ model, preview, label, worn, speed, paused, vi
       window.removeEventListener("pointermove", onMove);
       document.documentElement.removeEventListener("pointerleave", onLeave);
     };
-  }, [view]);
+  }, [live]);
 
   function onPointerDown(event: React.PointerEvent<HTMLDivElement>): void {
     if (!turnable || event.button !== 0) return;
@@ -219,14 +229,13 @@ export function PetModelPreview({ model, preview, label, worn, speed, paused, vi
       )}
       {model && !failed && (
         <div
+          ref={hostRef}
           className={`pet-anim-preview pet-anim-stage cc-model-preview ${turnable ? "is-turnable" : ""} ${isLive ? "" : "is-waiting"}`}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerEnd}
           onPointerCancel={onPointerEnd}
-        >
-          <canvas ref={canvasRef} role="img" aria-label={label} />
-        </div>
+        />
       )}
     </>
   );
@@ -257,17 +266,4 @@ export function LivePetModelPreview({ petId, changedAt, preview, label, speed, a
       onLiveChange={onLiveChange}
     />
   );
-}
-
-/** Three.js is only loaded for people who look at a 3D pet. */
-async function createView(canvas: HTMLCanvasElement, model: LoadedPetModel): Promise<PetModelView> {
-  const { createPetModelView, readPetModelFraming } = await import("../../../pet-model/pet-model-view.js");
-  const { facts, bytes } = model;
-  return createPetModelView({
-    drawing: "live",
-    canvas,
-    bytes: bytes.slice().buffer,
-    framing: readPetModelFraming(facts.geometry, facts.scale),
-    accessories: facts.accessories,
-  });
 }

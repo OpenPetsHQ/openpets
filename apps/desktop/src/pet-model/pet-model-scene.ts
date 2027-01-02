@@ -22,6 +22,7 @@ import {
   type Material,
   type Object3D,
   type SkinnedMesh,
+  type Texture,
 } from "three";
 import { GLTFLoader, type GLTF } from "three/addons/loaders/GLTFLoader.js";
 
@@ -35,6 +36,7 @@ export interface PetModel {
   readonly bones: ReadonlyMap<string, Object3D>;
   readonly clips: ReadonlyMap<string, AnimationClip>;
   readonly mixer: AnimationMixer;
+  readonly pictures: readonly Texture[];
   setPartVisible(name: string, visible: boolean): void;
   /** Draws the lids where their two joints say. Call it once the pose is final. */
   placeLids(): void;
@@ -68,6 +70,8 @@ export interface PetModelStage {
   readonly scene: Scene;
   readonly shadow: Mesh<PlaneGeometry, MeshBasicMaterial>;
   resize(width: number, height: number, pixelRatio: number): void;
+  /** Gets the graphics card ready for everything in the scene, in small steps, so the window never stands still. */
+  prepare(pictures: readonly Texture[]): Promise<void>;
   render(): void;
   /** Draws the same picture small and without its shadow, and reads it back. */
   readPixels(width: number, height: number): Uint8ClampedArray;
@@ -76,6 +80,9 @@ export interface PetModelStage {
 
 /** "live" draws all day and needs a graphics card. "picture" draws once, so the processor may do it. */
 export type PetModelDrawing = "live" | "picture";
+
+/** Lets the window draw and answer before the next heavy step. */
+const pause = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
 export function createPetModelStage(canvas: HTMLCanvasElement, drawing: PetModelDrawing): PetModelStage {
   const context = canvas.getContext("webgl2", {
@@ -130,6 +137,15 @@ export function createPetModelStage(canvas: HTMLCanvasElement, drawing: PetModel
       renderer.setSize(width, height, false);
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
+    },
+    async prepare(pictures) {
+      for (const picture of pictures) {
+        await pause();
+        renderer.initTexture(picture);
+      }
+      await pause();
+      await renderer.compileAsync(scene, camera);
+      await pause();
     },
     render() {
       renderer.render(scene, camera);
@@ -240,6 +256,7 @@ export async function loadPetModel(bytes: ArrayBuffer): Promise<PetModel> {
     bones,
     clips: new Map(gltf.animations.map((clip) => [clip.name, clip])),
     mixer: new AnimationMixer(gltf.scene),
+    pictures: Object.values(pictures) as Texture[],
     setPartVisible(name, visible) {
       for (const part of parts.get(name) ?? []) part.visible = visible;
     },
