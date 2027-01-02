@@ -7,7 +7,7 @@ import type { PetAccessorySnapshot } from "../../../pets/pet-accessories-types.j
 import { logPetsEvent } from "../components/PetSprite.js";
 import { TileSkeletons } from "../components/ui/Loading.js";
 import { Segmented, type ChoiceOption } from "../shell/page-kit.js";
-import { takeAccessoryPictures } from "./pet-accessory-pictures.js";
+import { readAccessoryPictures } from "./pet-accessory-pictures.js";
 import type { PetDetailTranslate } from "./pet-detail-types.js";
 import type { LoadedPetModel, PetModelState } from "./use-pet-model.js";
 
@@ -77,7 +77,7 @@ function useAccessoryPictures(model: LoadedPetModel | null): ReadonlyMap<string,
     setPictures(new Map());
     if (!model) return;
     let isCurrent = true;
-    takeAccessoryPictures(model)
+    readAccessoryPictures(model)
       .then((next) => {
         if (isCurrent) setPictures(next);
       })

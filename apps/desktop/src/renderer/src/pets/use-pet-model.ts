@@ -26,6 +26,20 @@ export interface PetModelState {
   readonly choose: (accessoryId: string, choice: PetAccessoryChoice) => void;
 }
 
+/** The last model file read, so going from page to page does not read its megabytes again. */
+let lastFile: { readonly petId: string; readonly changedAt: number; readonly bytes: Promise<Uint8Array> } | null = null;
+
+function readModelFile(petId: string, changedAt: number | undefined, api: PetModelApi): Promise<Uint8Array> {
+  if (changedAt === undefined) return api.getPetModel(petId);
+  if (lastFile?.petId === petId && lastFile.changedAt === changedAt) return lastFile.bytes;
+  const file = { petId, changedAt, bytes: api.getPetModel(petId) };
+  lastFile = file;
+  file.bytes.catch(() => {
+    if (lastFile === file) lastFile = null;
+  });
+  return file.bytes;
+}
+
 /**
  * One installed 3D pet's model and what it may wear. Pass null for any other pet.
  * A new `changedAt` means he was installed again, so everything is read again.
@@ -48,7 +62,7 @@ export function usePetModel(petId: string | null, changedAt: number | undefined,
     setError("");
     if (!petId) return;
     let isCurrent = true;
-    Promise.all([apiRef.current.getPetModelFacts(petId), apiRef.current.getPetModel(petId)])
+    Promise.all([apiRef.current.getPetModelFacts(petId), readModelFile(petId, changedAt, apiRef.current)])
       .then(([next, bytes]) => {
         if (isCurrent && next) setModel({ facts: next, bytes });
       })

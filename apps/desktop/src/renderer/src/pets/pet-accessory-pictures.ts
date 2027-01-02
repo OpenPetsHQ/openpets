@@ -6,8 +6,19 @@ const closeUp = 1.34;
 /** A little to the side shows the shape of a hat or a pair of glasses best. */
 const yaw = -24;
 
-/** Photographs the pet in each of his accessories, by accessory id. */
-export async function takeAccessoryPictures(model: LoadedPetModel): Promise<ReadonlyMap<string, string>> {
+const taken = new WeakMap<Uint8Array, Promise<ReadonlyMap<string, string>>>();
+
+/** The pet in each of his accessories, by accessory id. They are photographed once per model file. */
+export function readAccessoryPictures(model: LoadedPetModel): Promise<ReadonlyMap<string, string>> {
+  const known = taken.get(model.bytes);
+  if (known) return known;
+  const pictures = takeAccessoryPictures(model);
+  taken.set(model.bytes, pictures);
+  pictures.catch(() => taken.delete(model.bytes));
+  return pictures;
+}
+
+async function takeAccessoryPictures(model: LoadedPetModel): Promise<ReadonlyMap<string, string>> {
   const { createPetModelView } = await import("../../../pet-model/pet-model-view.js");
   const { facts, bytes } = model;
   const { animation } = facts.clips.idle;
@@ -34,6 +45,8 @@ export async function takeAccessoryPictures(model: LoadedPetModel): Promise<Read
       view.wear(new Set([id]), true);
       view.render(pose, 0, { cursor: null, velocity: { x: 0, y: 0 } });
       pictures.set(id, canvas.toDataURL("image/webp", 0.92));
+      // The page stays smooth between two pictures.
+      await new Promise((resolve) => setTimeout(resolve, 0));
     }
     return pictures;
   } finally {

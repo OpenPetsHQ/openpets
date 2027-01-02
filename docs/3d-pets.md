@@ -88,6 +88,18 @@ there instead. Single pictures, such as accessory tiles, are still drawn.
 
 Windows and Linux computers with a graphics card are not measured yet.
 
+Building him is the slow part, so the Control Center does it once. The view that
+My pets, the pet page or Assistant lets go of stays ready for a minute, and the
+next page takes it over with its canvas (`pet-model-pool.ts` and
+`live-pet-model.ts` in `src/renderer/src/pets/`). The model file is not read
+again either, and accessory tiles are photographed once per model file. The first
+build hands pictures and shaders to the graphics card in small steps
+(`prepare` in `pet-model-scene.ts`), so the window keeps drawing meanwhile.
+
+On the same M4, going from My pets to Otto's page took 0.2 to 0.6 seconds with
+freezes of about 0.1 second; it now takes under 0.1 second without a freeze. The
+first time after starting the app takes about 0.4 seconds.
+
 ## Accessories
 
 The user picks Never, Always or, for accessories with moods, automatic. Choices

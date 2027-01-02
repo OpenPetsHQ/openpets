@@ -147,6 +147,11 @@ export async function createPetModelView(options: {
     throw error;
   });
   stage.scene.add(model.root);
+  await stage.prepare(model.pictures).catch((error: unknown) => {
+    model.dispose();
+    stage.dispose();
+    throw error;
+  });
   const life = createPetModelLife(model);
   const poser = createPetModelPoser(model);
 

@@ -34,6 +34,7 @@ function createRobot() {
   const model: PetModel = {
     root, bones, clips,
     mixer: new AnimationMixer(root),
+    pictures: [],
     setPartVisible() {},
     placeLids() {},
     dispose() {},
