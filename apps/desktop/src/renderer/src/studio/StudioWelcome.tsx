@@ -44,6 +44,7 @@ export function StudioWelcome({ signedIn, costs, onCreate, onSignIn, onBrowsePet
         <div className="cc-studio-intro-copy">
           <h1>{signedIn ? t("cc.studio.empty.title") : t("cc.studio.signedOut.title")}</h1>
           <p>{t("cc.studio.empty.body")}</p>
+          <p>{t("cc.studio.kindsSoon")}</p>
           <div className="cc-actions">
             {signedIn ? (
               <Button icon={<IconSparkles size={16} />} onClick={onCreate}>{t("cc.studio.createCta")}</Button>

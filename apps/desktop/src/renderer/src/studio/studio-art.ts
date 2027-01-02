@@ -25,6 +25,13 @@ export function studioArtUrl(file: StudioArtFile): string {
   return `studio/${file}`;
 }
 
+export type StudioPetKind = "classic" | "motion" | "pixel" | "3d";
+
+/** A pet of each kind. */
+export function studioKindArtUrl(kind: StudioPetKind): string {
+  return `studio/kind-${kind}.webp`;
+}
+
 /**
  * The bundled orange-cat sample of a style. Auto has none: Studio picks the style.
  */
