@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { MotionBindings } from "@open-pets/pet-format/motion";
-import { shouldMirrorClip } from "../../src/preload/pet/pet-facing.js";
+import { readPetPlace, shouldMirrorClip } from "../../src/preload/pet/pet-facing.js";
 import type { MotionPetBodyMetadata } from "../../src/preload/pet/pet-motion-player.js";
 
 const bindings: MotionBindings = { idle: [{ animation: "idle" }], movement: { left: "walk-left", right: "walk-right" } };
@@ -35,4 +35,12 @@ test("other Motion and 3D pets keep facing the way they were drawn", () => {
   const model = { ...metadata, model: { file: "model.glb", scale: 100 } };
   assert.equal(shouldMirrorClip({ ...onTheLeft, metadata: smooth, clipId: "idle" }), false);
   assert.equal(shouldMirrorClip({ ...onTheLeft, metadata: model, clipId: "idle" }), false);
+});
+
+test("the place told by the main process wins on a second screen, and a broken one is ignored", () => {
+  const place = readPetPlace({ x: 2000, y: 40, screenCenterX: 2880 });
+  assert.ok(place);
+  assert.equal(shouldMirrorClip({ ...onTheLeft, clipId: "idle", petCenterX: place.x + 130, screenCenterX: place.screenCenterX }), true);
+  assert.equal(readPetPlace({ x: 2000, y: 40 }), null);
+  assert.equal(readPetPlace(null), null);
 });
