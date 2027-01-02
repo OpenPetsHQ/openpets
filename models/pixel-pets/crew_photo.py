@@ -1,6 +1,8 @@
 """The whole crew in one picture, everybody doing their own trick in turn.
 
-    crew_photo.py <out folder>     writes crew.webp and crew-film.webp
+    crew_photo.py <out folder>
+
+It writes crew.webp and crew-film.webp. Their copies in the app are `whats-new/5.1.0-pixel.webp` and `5.1.0-pixel-film.webp`.
 """
 import sys
 from pathlib import Path

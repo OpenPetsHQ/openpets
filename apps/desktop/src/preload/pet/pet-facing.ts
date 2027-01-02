@@ -2,6 +2,20 @@ import { isPixelArt, type MotionBindings } from "@open-pets/pet-format/motion";
 
 import type { MotionPetBodyMetadata } from "./pet-motion-player.js";
 
+/** Where the main process says a pet stands, when the page's own window is hidden and can't tell. */
+export interface PetPlace {
+  readonly x: number;
+  readonly y: number;
+  readonly screenCenterX: number;
+}
+
+export function readPetPlace(message: unknown): PetPlace | null {
+  if (typeof message !== "object" || message === null) return null;
+  const { x, y, screenCenterX } = message as Record<string, unknown>;
+  if (typeof x !== "number" || typeof y !== "number" || typeof screenCenterX !== "number") return null;
+  return { x, y, screenCenterX };
+}
+
 /**
  * Pixel pets are drawn looking left, into the screen from its right side, where
  * pets start out. On the left half they turn around, so they never stare off the
