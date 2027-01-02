@@ -437,6 +437,7 @@ export type ControlCenterPendingWhatsNew = {
       readonly titleKey: string;
       readonly bodyKey: string;
       readonly picture?: { readonly still: string; readonly film?: string };
+      readonly isWide?: boolean;
     }[];
     readonly cover?: { readonly still: string; readonly film?: string };
     readonly get3dPetsLabelKey?: string;

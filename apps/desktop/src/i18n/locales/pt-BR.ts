@@ -697,6 +697,7 @@ export const ptBR: Messages = {
   "cc.getPets.cap.outfits": "{count} roupas",
   "cc.getPets.cap.fetch": "Buscar",
   "cc.getPets.cap.tricks": "{count} truques",
+  "cc.getPets.cap.oneTrick": "1 truque",
   "cc.getPets.cap.care": "Cuidados",
   "cc.getPets.stats.downloads": "{count} downloads",
   "cc.getPets.install.downloading": "Baixando…",

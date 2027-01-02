@@ -95,7 +95,8 @@ const shut = still.map((p) => p.letter === eye && p.y < neck && still.some((q) =
 const step = (isLeftDown) => [...lift(1), ...still.filter((p) => p.y === floor && p.x < middle === isLeftDown)];
 const dangle = (by) => move(still, (p) => ({ x: p.x + (p.y >= neck ? by : 0), y: p.y - 1 }));
 const low = nod(still);
-const hop = [low, lift(2), lift(4), lift(5), lift(4), lift(2), low, still];
+const jump = (by) => lift(Math.min(by, top)); // a tall pet jumps lower, or the picture cuts its hat off
+const hop = [low, jump(2), jump(4), jump(5), jump(4), jump(2), low, still];
 const sitting = move(shut.filter((p) => p.y < floor), (p) => ({ y: p.y + 1 }));
 const sleep = Array.from({ length: 12 }, (_, i) => i < 6 ? sitting : nod(sitting, neck + 1));
 const walk = [still, step(true), still, step(false)];

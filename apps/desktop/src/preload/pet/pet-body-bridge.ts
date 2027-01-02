@@ -126,7 +126,7 @@ export function installPetBodyBridge(options: PetBodyBridgeOptions): PetBodyBrid
 
   let cursor: { readonly x: number; readonly y: number } | null = null;
   /** Only told when this page's own window is not the one on screen. */
-  let place: { readonly x: number; readonly y: number } | null = null;
+  let place: { readonly x: number; readonly y: number; readonly screenCenterX: number | null } | null = null;
   let isThrown = false;
 
   const windowPosition = () => place ?? { x: window.screenX, y: window.screenY };
@@ -185,7 +185,7 @@ export function installPetBodyBridge(options: PetBodyBridgeOptions): PetBodyBrid
       bindings: bindingsFor(metadata, outfitId),
       clipId,
       petCenterX: windowPosition().x + window.innerWidth / 2,
-      screenCenterX: readScreenCenterX(),
+      screenCenterX: place?.screenCenterX ?? readScreenCenterX(),
     }),
   });
 
@@ -323,7 +323,9 @@ export function installPetBodyBridge(options: PetBodyBridgeOptions): PetBodyBrid
   });
 
   ipcRenderer.on("openpets:pet-place", (_event, point: unknown) => {
-    place = readPoint(point);
+    const position = readPoint(point);
+    const screenCenterX = isObjectRecord(point) && typeof point.screenCenterX === "number" ? point.screenCenterX : null;
+    place = position && { ...position, screenCenterX };
   });
 
   ipcRenderer.on("openpets:pet-thrown", (_event, value: unknown) => {
