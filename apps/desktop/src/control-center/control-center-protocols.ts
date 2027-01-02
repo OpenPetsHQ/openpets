@@ -98,14 +98,14 @@ export function installInternalUiProtocol(): void {
           headers: { "Content-Type": clip.mimeType, "Cache-Control": "private, max-age=60" },
         });
       }
-      if (url.search) return new Response(null, { status: 404 });
-      if (url.hostname === "scene") {
+      if (url.hostname === "scene" && !url.search) {
         const scene = await readCustomScene(customScenesDirectory(getV5DomainRootPath()), url.pathname.slice(1));
         return new Response(scene, {
           headers: { "Content-Type": "image/webp", "Cache-Control": "private, max-age=3600" },
         });
       }
-      if (url.hostname !== "spritesheet") return new Response(null, { status: 404 });
+      // `changed` only makes the address new after the pet was installed again.
+      if (url.hostname !== "spritesheet" || (url.search && !/^\?changed=\d+$/.test(url.search))) return new Response(null, { status: 404 });
       // `/{petId}` serves the base atlas; `/{petId}/{outfitId}` one wardrobe outfit.
       const [petId = "", outfitId, ...rest] = url.pathname.replace(/^\//, "").split("/").map((part) => decodeURIComponent(part));
       if (rest.length > 0 || (outfitId !== undefined && !isSafeOutfitId(outfitId))) return new Response(null, { status: 404 });

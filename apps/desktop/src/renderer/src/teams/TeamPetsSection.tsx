@@ -36,7 +36,7 @@ export function TeamPetsSection({ pets, petVisuals, onOpenPet }: TeamPetsSection
           const visual = petVisuals.get(pet.id);
           const previewSrc = visual?.previewFormat === "image"
             ? visual.preview
-            : visual?.spritesheet ?? (visual?.spriteLayout ? installedPetSpritesheetUrl(pet.id) : undefined);
+            : visual?.spritesheet ?? (visual?.spriteLayout ? installedPetSpritesheetUrl(pet) : undefined);
 
           const cardInner = (
             <>

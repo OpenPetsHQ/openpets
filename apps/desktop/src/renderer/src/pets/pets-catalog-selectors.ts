@@ -46,6 +46,7 @@ export type PetEntry = Omit<ControlCenterCatalogUiPet, "description" | "zip"> & 
   thumbnail?: string;
   capabilities?: { outfits: boolean; activities: boolean; gaze: boolean };
   is3d?: boolean;
+  isPixel?: boolean;
   changedAt?: number;
   unlockState?: MotionUnlockState;
   spriteLayout?: PetSpriteLayout;
@@ -129,7 +130,7 @@ export function buildAllPetsList(options: {
     // A Studio pet can share its id with the official pet it was imported from.
     const catalogPet = communityId ? undefined : catalogMap.get(p.id);
     const opinionId = petOpinionId({ id: p.id, communityId });
-    const localSpritesheet = p.id && !catalogPet ? installedPetSpritesheetUrl(p.id) : undefined;
+    const localSpritesheet = p.id && !catalogPet ? installedPetSpritesheetUrl(p) : undefined;
     const spritesheet = safePetImage(catalogPet?.spritesheet) || safePetImage(localSpritesheet);
     const preview = safePetImage(catalogPet?.preview)
       || safePetImage(catalogPet?.thumbnail)
@@ -271,7 +272,7 @@ export function buildGalleryPets(options: {
     if (!pet.installed && isExpiredUnclaimedDrop(pet.unlockState)) return false;
     return true;
   });
-  const visible3dPets = visibleMotionPets.filter((pet) => pet.is3d);
+  const countKind = (pets: readonly PetEntry[]) => ({ total: pets.length, featured: pets.filter((pet) => pet.featured).length });
 
   const motionCandidates = visibleMotionPets.filter((pet) => {
     if (filter === "favorites" && !pet.favorited) return false;
@@ -292,8 +293,8 @@ export function buildGalleryPets(options: {
     motion: sortCatalogPets(motionCandidates, sort),
     classic: sortCatalogPets(classicCandidates, sort),
     totalMotionCount: visibleMotionPets.length,
-    total3dCount: visible3dPets.length,
-    featured3dCount: visible3dPets.filter((pet) => pet.featured).length,
+    live3d: countKind(visibleMotionPets.filter((pet) => pet.is3d)),
+    pixel: countKind(visibleMotionPets.filter((pet) => pet.isPixel)),
     communityCount: allPets.filter((pet) => pet.communityId).length,
     featuredCount: allPets.filter((pet) => pet.format !== "motion" && pet.featured).length,
     motionFeaturedCount: visibleMotionPets.filter((pet) => pet.featured).length,
@@ -350,6 +351,7 @@ export function buildMyPetsList(options: {
       spriteLayout: entry?.spriteLayout,
       format: entry?.format ?? installed.format,
       is3d: installed.is3d,
+      isPixel: installed.isPixel,
       changedAt: installed.changedAt,
       rarity: entry?.rarity ?? installed.rarity,
       edition: entry?.edition ?? installed.edition,
@@ -386,7 +388,7 @@ export function buildComposerPetOptions(options: {
     return knownCatalogPetIds.has(pet.id);
   };
   const pictureOf = (pet: InstalledPet): ComposerPetOption["picture"] => ({
-    src: installedPetSpritesheetUrl(pet.id, pet.outfitId),
+    src: installedPetSpritesheetUrl(pet, pet.outfitId),
     spriteLayout: pet.spriteLayout,
     previewFormat: pet.format === "motion" ? "image" : pet.previewFormat,
     previewWidth: pet.previewWidth,
