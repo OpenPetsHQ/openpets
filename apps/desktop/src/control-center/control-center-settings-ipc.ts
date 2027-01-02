@@ -1,5 +1,6 @@
 import type {
   ControlCenterFullscreenStatus,
+  ControlCenterIpcSenderEvent,
   ControlCenterI18nSnapshot,
   ControlCenterLanStatusSnapshot,
   ControlCenterLaunchAtLoginState,
@@ -7,6 +8,7 @@ import type {
   ControlCenterTestSpeechBubbleResult,
   TypedControlCenterRegisterHandle,
 } from "../ipc/control-center-ipc-contract.js";
+import { resolveOpenPetsSocialUrl } from "../shared/social-links.js";
 import type { OpenPetsStateV1 } from "../state/app-state-types.js";
 
 export function isLaunchAtLoginSupported(): boolean {
@@ -26,6 +28,7 @@ export function installControlCenterSettingsIpcHandlers(options: {
   readonly isDefaultPetAwayForLan: () => boolean;
   readonly hasTransientPluginBubble: () => boolean;
   readonly showTestSpeechBubble: () => ControlCenterTestSpeechBubbleResult;
+  readonly openExternal: (url: string) => Promise<void>;
   readonly logDebug: (message: string, fields: Record<string, unknown>) => void;
 }): void {
   options.registerHandle("openpets:get-settings-state", () => options.getSettingsStateSnapshot());
@@ -60,5 +63,14 @@ export function installControlCenterSettingsIpcHandlers(options: {
     const result = options.showTestSpeechBubble();
     options.logDebug("test speech bubble requested", { shown: result.shown, reason: result.reason });
     return result;
+  });
+
+  options.registerHandle("openpets:open-social-link", async (_event: ControlCenterIpcSenderEvent, id: unknown) => {
+    const url = resolveOpenPetsSocialUrl(id);
+    if (!url) {
+      throw new Error("Unknown social link.");
+    }
+    options.logDebug("social link opened", { id });
+    await options.openExternal(url);
   });
 }

@@ -400,6 +400,7 @@ function ControlCenter() {
       updateAvailableVersion={promo.updateStatus?.state === "available" ? promo.updateStatus.latestVersion ?? null : null}
       onOpenUpdate={promo.handleOpenUpdateModal}
       account={accountFooter}
+      onOpenSocialLink={(id) => void api.openSocialLink(id)}
       notificationCount={communityAttention.unreadNotifications + communityAttention.unseenEventCount + support.unread}
       mainRef={mainRef}
       onNavigate={router.navigateToRoute}

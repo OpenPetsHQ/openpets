@@ -42,6 +42,7 @@ import type {
 } from "../pets/pet-wardrobe-types.js";
 import type { PetAccessoryChoice } from "@open-pets/pet-format/accessories";
 import type { PetModelSnapshot } from "../pets/pet-accessories-types.js";
+import type { OpenPetsSocialId } from "../shared/social-links.js";
 import type {
   MarketplaceDetail,
   MarketplacePage,
@@ -1964,6 +1965,10 @@ export interface ControlCenterInvokeMap {
     readonly args: readonly [];
     readonly result: void;
   };
+  "openpets:open-social-link": {
+    readonly args: readonly [id: OpenPetsSocialId];
+    readonly result: void;
+  };
   "openpets:remove-pet": {
     readonly args: readonly [petId: string];
     readonly result: ControlCenterPetsStateSnapshot;
@@ -2342,6 +2347,7 @@ export interface ControlCenterApi {
   readonly requestTeamAccess: InvokeMethod<"openpets:teams-request-access">;
   readonly sendCreatorRequest: InvokeMethod<"openpets:creators-send-request">;
   readonly openOrganizationsPage: InvokeMethod<"openpets:open-organizations-page">;
+  readonly openSocialLink: InvokeMethod<"openpets:open-social-link">;
   readonly removePet: InvokeMethod<"openpets:remove-pet">;
   readonly onRouteChange: EventSubscriber<"openpets:control-center-route">;
   readonly onManagerCheckInsRefresh: EventSubscriber<"openpets:manager-check-ins-refresh">;

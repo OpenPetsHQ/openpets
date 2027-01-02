@@ -24,9 +24,11 @@ import {
 } from "@tabler/icons-react";
 
 import { safeStudioMediaUrl } from "../components/PetSprite.js";
+import { SocialBrandIcon } from "../components/SocialBrandIcon.js";
 import { useAnchoredPopover } from "../hooks/useAnchoredPopover.js";
 import { useI18n } from "../i18n.js";
 import { studioArtUrl } from "../studio/studio-art.js";
+import { OPENPETS_SOCIAL_LINKS, type OpenPetsSocialId } from "../../../shared/social-links.js";
 
 /** Page routes. "get-pets", "notifications", "creators", "support" and "credits" are renderer-only, and the last three have no sidebar item; "ai-setup" redirects into Agents > AI Setup. */
 export type ShellRoute = "pets" | "feed" | "get-pets" | "studio" | "plugins" | "assistant" | "integrations" | "teams" | "feedback" | "settings" | "notifications" | "creators" | "support" | "credits";
@@ -91,6 +93,7 @@ export function AppShell({
   updateAvailableVersion,
   onOpenUpdate,
   account,
+  onOpenSocialLink,
   notificationCount = 0,
   mainRef,
   onNavigate,
@@ -107,6 +110,7 @@ export function AppShell({
   readonly updateAvailableVersion?: string | null;
   readonly onOpenUpdate?: () => void;
   readonly account?: ShellAccountFooterState;
+  readonly onOpenSocialLink?: (id: OpenPetsSocialId) => void;
   /** Unread notifications plus votes and challenges not seen yet. */
   readonly notificationCount?: number;
   readonly mainRef?: RefObject<HTMLElement | null>;
@@ -195,6 +199,23 @@ export function AppShell({
           )}
 
           {account && <SidebarAccountFooter account={account} />}
+
+          {onOpenSocialLink && (
+            <div className="cc-sidebar-socials" role="group" aria-label={t("cc.socials.label")}>
+              {OPENPETS_SOCIAL_LINKS.map((link) => (
+                <button
+                  key={link.id}
+                  type="button"
+                  className="cc-sidebar-social-btn"
+                  title={`${link.label} (${link.handle})`}
+                  aria-label={t("cc.socials.open", { platform: link.label, handle: link.handle })}
+                  onClick={() => onOpenSocialLink(link.id)}
+                >
+                  <SocialBrandIcon id={link.id} size={15} />
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </aside>
       <main ref={mainRef} className="cc-main">{children}</main>

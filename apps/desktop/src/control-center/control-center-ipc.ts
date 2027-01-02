@@ -558,6 +558,7 @@ export function installInternalUiHandlers(): void {
     isDefaultPetAwayForLan,
     hasTransientPluginBubble: () => Boolean(getDefaultPetPluginBubbles()?.transient),
     showTestSpeechBubble: () => applyExternalPetSay(t("settings.general.bubbleTest.message"), "waving"),
+    openExternal: openExternalUrl,
     logDebug: (message, fields) => debug("ui", message, fields),
   });
 

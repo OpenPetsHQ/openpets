@@ -52,6 +52,7 @@ test("extracted Control Center IPC routes enforce sender authorization and bound
   });
 
   let away = false;
+  const openedUrls: string[] = [];
   installControlCenterSettingsIpcHandlers({
     registerHandle,
     getSettingsStateSnapshot: () => ({}) as never,
@@ -65,6 +66,9 @@ test("extracted Control Center IPC routes enforce sender authorization and bound
     isDefaultPetAwayForLan: () => away,
     hasTransientPluginBubble: () => false,
     showTestSpeechBubble: () => ({ shown: true }),
+    openExternal: async (url) => {
+      openedUrls.push(url);
+    },
     logDebug: () => {},
   });
 
@@ -94,6 +98,7 @@ test("extracted Control Center IPC routes enforce sender authorization and bound
     "openpets:get-conversation-history",
     "openpets:voice-devices-save-preferences",
     "openpets:set-launch-at-login",
+    "openpets:open-social-link",
     "openpets:teams-enroll",
   ]) {
     const fn = handlers.get(channel)!;
@@ -137,4 +142,17 @@ test("extracted Control Center IPC routes enforce sender authorization and bound
 
   handlers.get("openpets:ai-setup-clear-activity")!({ sender: { id: 7 } });
   assert.equal(clearedActivity, true);
+
+  await assert.rejects(
+    async () => handlers.get("openpets:open-social-link")!({ sender: { id: 7 } }, "https://evil.example"),
+    /Unknown social link/,
+  );
+  assert.deepEqual(openedUrls, []);
+
+  await handlers.get("openpets:open-social-link")!({ sender: { id: 7 } }, "x");
+  await handlers.get("openpets:open-social-link")!({ sender: { id: 7 } }, "github");
+  assert.deepEqual(openedUrls, [
+    "https://x.com/openpetsdev",
+    "https://github.com/OpenPetsHQ/openpets",
+  ]);
 });

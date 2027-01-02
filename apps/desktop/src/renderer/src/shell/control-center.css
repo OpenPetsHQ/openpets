@@ -4919,6 +4919,33 @@ dialog.cc-modal.cc-confirm-dialog {
   border-top: 1px solid var(--cc-line);
 }
 
+.cc-sidebar-socials {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding-top: 2px;
+}
+
+.cc-sidebar-social-btn {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--cc-radius-sm);
+  background: transparent;
+  color: var(--cc-muted);
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.cc-sidebar-social-btn:hover {
+  background: var(--cc-control);
+  color: var(--cc-ink);
+}
+
 .cc-account-skeleton {
   display: flex;
   align-items: center;

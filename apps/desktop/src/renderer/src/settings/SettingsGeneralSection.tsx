@@ -1,6 +1,9 @@
 import React from "react";
+import { IconArrowUpRight } from "@tabler/icons-react";
 
 import type { ControlCenterApi } from "../../../ipc/control-center-ipc-contract.js";
+import { OPENPETS_SOCIAL_LINKS } from "../../../shared/social-links.js";
+import { SocialBrandIcon } from "../components/SocialBrandIcon.js";
 import { useI18n } from "../i18n.js";
 import { Segmented, Select, SettingRow, SettingsGroup, Switch, type ChoiceOption } from "../shell/page-kit.js";
 import { AppLaunchersSection } from "./general/index.js";
@@ -133,6 +136,29 @@ export function SettingsGeneralSection({
         run={runUpdates}
         patchPreferences={patchUpdatePreferences}
       />
+
+      <SettingsGroup title={t("cc.settings.group.community")}>
+        <div className="cc-social-grid" role="group" aria-label={t("cc.socials.label")}>
+          {OPENPETS_SOCIAL_LINKS.map((link) => (
+            <button
+              key={link.id}
+              type="button"
+              className="cc-social-card"
+              aria-label={t("cc.socials.open", { platform: link.label, handle: link.handle })}
+              onClick={() => void api.openSocialLink(link.id)}
+            >
+              <span className="cc-social-card-icon">
+                <SocialBrandIcon id={link.id} size={17} />
+              </span>
+              <span className="cc-social-card-meta">
+                <strong>{link.label}</strong>
+                <span>{link.handle}</span>
+              </span>
+              <IconArrowUpRight size={14} className="cc-social-card-arrow" aria-hidden="true" />
+            </button>
+          ))}
+        </div>
+      </SettingsGroup>
     </>
   );
 }

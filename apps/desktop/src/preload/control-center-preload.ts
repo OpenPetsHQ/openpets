@@ -266,6 +266,7 @@ const api: ControlCenterApi = {
   requestTeamAccess: (request) => invoke("openpets:teams-request-access", request),
   sendCreatorRequest: (request) => invoke("openpets:creators-send-request", request),
   openOrganizationsPage: () => invoke("openpets:open-organizations-page"),
+  openSocialLink: (id) => invoke("openpets:open-social-link", id),
   removePet: (petId) => invoke("openpets:remove-pet", petId),
   onRouteChange: (callback) => subscribe("openpets:control-center-route", callback),
   onManagerCheckInsRefresh: (callback) => subscribe("openpets:manager-check-ins-refresh", callback),

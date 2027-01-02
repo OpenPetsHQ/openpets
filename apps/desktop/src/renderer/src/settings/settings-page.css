@@ -148,11 +148,89 @@
   gap: 8px;
 }
 
+/* Official social accounts grid (General settings) */
+
+.cc-social-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding: 12px 14px;
+}
+
+.cc-social-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--cc-line);
+  border-radius: var(--cc-radius-sm);
+  background: var(--cc-surface);
+  color: var(--cc-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.cc-social-card:hover {
+  background: var(--cc-surface-2);
+  border-color: var(--cc-line-strong);
+}
+
+.cc-social-card-icon {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border-radius: 8px;
+  background: var(--cc-surface-2);
+  color: var(--cc-ink);
+}
+
+.cc-social-card-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+  line-height: 1.25;
+}
+
+.cc-social-card-meta strong {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--cc-ink);
+}
+
+.cc-social-card-meta span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--cc-muted);
+}
+
+.cc-social-card-arrow {
+  flex: none;
+  color: var(--cc-muted);
+  transition: color 120ms ease, transform 120ms ease;
+}
+
+.cc-social-card:hover .cc-social-card-arrow {
+  color: var(--cc-ink);
+  transform: translate(1px, -1px);
+}
+
 @media (max-width: 720px) {
   .cc-settings-page .cc-select-trigger,
   .cc-range input[type="range"],
   .cc-range-micro {
     min-width: 160px;
     width: 160px;
+  }
+
+  .cc-social-grid {
+    grid-template-columns: 1fr;
   }
 }
