@@ -134,7 +134,8 @@ Instead, v5+ clients fetch a dedicated Motion catalog at
   and `zipBytes` (positive archive size in bytes so the UI can warn users before
   downloading large Motion packages).
 - Optional fields: `is3d` (the pet is drawn live from a 3D model; older
-  apps ignore it and show the version it needs), `previewClip` (lightweight animated idle WebP served from
+  apps ignore it and show the version it needs), `isPixel` (drawn as pixel art;
+  older apps ignore it and list the pet under Motion), `previewClip` (lightweight animated idle WebP served from
   `openpets.dev/pets/...` for hover/detail previews before install),
   `previewClips` (up to 24 labeled preview clips for interactive animation
   switching on the uninstalled detail page), `previewWidth`, `previewHeight`,
