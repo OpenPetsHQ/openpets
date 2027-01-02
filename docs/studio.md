@@ -127,10 +127,10 @@ Studio makes Classic, Motion and Pixel pets. `studio/studio-clips-contract.ts` n
 | Made of | Rows of a spritesheet | Filmed clips | Clips drawn in true pixels |
 | A whole pet with one look | 12 credits | 41 credits | 11 credits |
 | A redo, or one more animation | 1 credit | 5 credits | 1 credit |
-| Styles | All | All but Pixel | None; it is always pixel art |
+| Styles | All | All but Pixel | Always pixel art: Big pixels (the normal one) or More detail |
 | Extras | Activities (website), outfits, sharing | Ready-made extras and tricks in the owner's words | Tricks in the owner's words |
 
-- **Prices** come from Studio (`kinds` in `/api/auth/me`, kept as `kindCosts`); the numbers above are today's. A kind Studio leaves out cannot be picked.
+- **Prices** come from Studio (`kinds` in `/api/auth/me`, kept as `kindCosts`); the numbers above are today's. A kind Studio leaves out is shown as coming soon and cannot be picked. Studio decides this for each person: until Motion and Pixel are out, only the OpenPets team gets them, so they can be tried and tuned on the live Studio. Opening them to everyone is a Studio setting and needs no app release.
 - **The list of pets** is asked for with `?kinds=classic,motion,pixel`. Without it Studio answers with Classic pets only, so apps from before there were kinds never get a pet they cannot show.
 - **A clip** has takes, like a Classic animation has versions. Each take has a moving preview and a still (`ClipPicture.tsx` shows the still, and the moving one when picked or pointed at, so a page of clips stays light).
 - **The workspace** (`ClipWorkspace.tsx`) has the same shape as a Classic pet's: the clips on one side, the picked one beside them (`ClipPanel.tsx`) with its versions and a redo. Under the clips is what else the pet can learn: a trick described in the owner's own words (`NewTrickDialog.tsx`), and ready-made animations. Those can be taken out again; the ones every pet comes with cannot.

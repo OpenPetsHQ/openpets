@@ -306,7 +306,7 @@ export function StudioPage({
       {!showsWelcome && (
         <PageHeader
           title={t("cc.studio.title")}
-          description={t("cc.studio.subtitle")}
+          description={t(kindCosts.motion || kindCosts.pixel ? "cc.studio.subtitle" : "cc.studio.subtitleSoon")}
           art="studio"
           actions={signedIn && (
             <>

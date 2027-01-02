@@ -118,7 +118,10 @@ export const STUDIO_STYLE_IDS = [
   "painterly",
 ] as const;
 
-export type StudioStyleId = (typeof STUDIO_STYLE_IDS)[number];
+/** How a Pixel pet can be drawn. It is always pixel art, so it has none of the styles above. */
+export const STUDIO_PIXEL_STYLE_IDS = ["big-pixels", "more-detail"] as const;
+
+export type StudioStyleId = (typeof STUDIO_STYLE_IDS)[number] | (typeof STUDIO_PIXEL_STYLE_IDS)[number];
 
 export type StudioProjectStatus =
   | "creating"
@@ -280,7 +283,7 @@ export const STUDIO_PROJECT_LIMITS = {
   maxOutfitDescription: 300,
 } as const;
 
-const validStyleSet: ReadonlySet<string> = new Set(STUDIO_STYLE_IDS);
+const validStyleSet: ReadonlySet<string> = new Set([...STUDIO_STYLE_IDS, ...STUDIO_PIXEL_STYLE_IDS]);
 const validProjectStatuses: ReadonlySet<string> = new Set<StudioProjectStatus>([
   "creating",
   "awaiting_approval",

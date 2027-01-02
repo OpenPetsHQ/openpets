@@ -1,13 +1,13 @@
 import React, { useRef } from "react";
 import { IconCheck, IconSparkles } from "@tabler/icons-react";
 
-import { STUDIO_STYLE_IDS, type StudioStyleId } from "../../../studio/studio-billing-contract.js";
+import { STUDIO_PIXEL_STYLE_IDS, STUDIO_STYLE_IDS, type StudioStyleId } from "../../../studio/studio-billing-contract.js";
 import type { StudioPetKind } from "../../../studio/studio-clips-contract.js";
 import { useI18n } from "../i18n.js";
 import { studioStyleArtUrl } from "./studio-art.js";
 import { studioStyleLabelKeys } from "./studio-labels.js";
 
-/** A Pixel pet is pixel art and nothing else, so it has no styles to pick from. */
+/** The styles of each kind, its normal one first. A Pixel pet is always pixel art, with bigger or smaller pixels. */
 export function stylesFor(kind: StudioPetKind): readonly StudioStyleId[] {
   switch (kind) {
     case "classic":
@@ -15,7 +15,7 @@ export function stylesFor(kind: StudioPetKind): readonly StudioStyleId[] {
     case "motion":
       return STUDIO_STYLE_IDS.filter((styleId) => styleId !== "pixel");
     case "pixel":
-      return [];
+      return STUDIO_PIXEL_STYLE_IDS;
   }
 }
 
@@ -44,7 +44,7 @@ function nextStyleIndex(key: string, index: number, columns: number, count: numb
   }
 }
 
-/** The art styles, each shown on the same cat. Auto is no style of its own, so it has an icon instead. */
+/** The art styles of a kind, each shown on the same pet. Auto is no style of its own, so it has an icon instead. */
 export function StylePicker({ styles, value, disabled, onChange }: {
   readonly styles: readonly StudioStyleId[];
   readonly value: StudioStyleId;

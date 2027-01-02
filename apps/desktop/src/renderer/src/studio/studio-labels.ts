@@ -31,6 +31,8 @@ export const studioStyleLabelKeys: Readonly<Record<StudioStyleId, string>> = {
   "flat-vector": "cc.studio.style.flat-vector",
   "3d-toy": "cc.studio.style.3d-toy",
   painterly: "cc.studio.style.painterly",
+  "big-pixels": "cc.studio.style.big-pixels",
+  "more-detail": "cc.studio.style.more-detail",
 };
 
 export const studioVersionLabelKeys: Readonly<Record<AnimationVersion["kind"], string>> = {
