@@ -124,7 +124,7 @@ export function ControlCenterRoutes(options: {
     const { outfitTarget, remixSource } = makeover;
     const petName = pets.selectedCompanion?.displayName ?? pet.displayName;
     const picture = {
-      src: pet.installed ? installedPetSpritesheetUrl(pet.id) : pet.spritesheet,
+      src: pet.installed ? installedPetSpritesheetUrl(pet) : pet.spritesheet,
       spriteLayout: pet.spriteLayout,
       tone: petTone(pet),
     };
@@ -288,10 +288,8 @@ export function ControlCenterRoutes(options: {
           motion: pets.galleryPets.totalMotionCount,
           featured: pets.galleryPets.featuredCount,
           motionFeatured: pets.galleryPets.motionFeaturedCount,
-          live3d: {
-            total: pets.galleryPets.total3dCount,
-            featured: pets.galleryPets.featured3dCount,
-          },
+          live3d: pets.galleryPets.live3d,
+          pixel: pets.galleryPets.pixel,
         }}
         formatTab={pets.formatTab}
         filter={pets.filter}

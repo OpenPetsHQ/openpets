@@ -149,6 +149,11 @@ for (const outfitId of [undefined, "raincoat"]) {
     `the card picture stays the same with outfit ${outfitId ?? "unset"}`,
   );
 }
+assert.notEqual(
+  installedPetArtwork({ id: "sir-bones", changedAt: 1 }, undefined).spritesheet,
+  installedPetArtwork({ id: "sir-bones", changedAt: 2 }, undefined).spritesheet,
+  "a pet that was installed again shows its new picture",
+);
 assert.equal(
   installedPetArtwork({ id: "hoodie-cat", broken: true }, catalogArtwork).spritesheet,
   catalogArtwork.spritesheet,

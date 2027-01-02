@@ -16,7 +16,7 @@ export function OutfitPicture({ pet, wardrobe, outfitId, label }: {
   return (
     <span className="cc-outfit-art">
       <PetPreviewCard
-        src={installedPetSpritesheetUrl(pet.id, outfitId)}
+        src={installedPetSpritesheetUrl(pet, outfitId)}
         label={label}
         spriteLayout={pet.spriteLayout}
         previewFormat={wardrobe?.previewFormat ?? petFormat}

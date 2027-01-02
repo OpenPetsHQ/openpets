@@ -346,8 +346,8 @@ export function PetDetailPage({
   useEscapeBack(onBack, { disabled: scheduleOpen });
 
   // Classic outfits are whole atlases, so previews follow the outfit worn.
-  const spritesheet = usable && !isMotion ? installedPetSpritesheetUrl(pet.id, outfitId) : pet.spritesheet;
-  const stillSrc = usable ? installedPetSpritesheetUrl(pet.id, outfitId) : undefined;
+  const spritesheet = usable && !isMotion ? installedPetSpritesheetUrl(pet, outfitId) : pet.spritesheet;
+  const stillSrc = usable ? installedPetSpritesheetUrl(pet, outfitId) : undefined;
   // Installed pets already know whether they have outfits, so the tab does not wait for the wardrobe.
   const hasOutfits = Boolean(
     pet.capabilities?.outfits

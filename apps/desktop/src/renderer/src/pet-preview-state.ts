@@ -51,9 +51,14 @@ export function isSafePetImageUrl(value: string | undefined, allowDevLoopback = 
   }
 }
 
-export function installedPetSpritesheetUrl(petId: string, outfitId?: string): string {
-  const base = `openpets-installed://spritesheet/${encodeURIComponent(petId)}`;
-  return outfitId && outfitId !== defaultOutfitId ? `${base}/${encodeURIComponent(outfitId)}` : base;
+/** A pet that is installed again gets a new address, or its old picture would stay on screen. */
+export function installedPetSpritesheetUrl(
+  pet: { readonly id: string; readonly changedAt?: number },
+  outfitId?: string,
+): string {
+  const outfitPath = outfitId && outfitId !== defaultOutfitId ? `/${encodeURIComponent(outfitId)}` : "";
+  const version = pet.changedAt === undefined ? "" : `?changed=${Math.round(pet.changedAt)}`;
+  return `openpets-installed://spritesheet/${encodeURIComponent(pet.id)}${outfitPath}${version}`;
 }
 
 interface PetArtwork {
@@ -68,7 +73,7 @@ interface PetArtwork {
  * arrives. A broken pet has none; the catalog may still know what it looked like.
  */
 export function installedPetArtwork(
-  pet: { readonly id: string; readonly outfitId?: string; readonly broken?: boolean },
+  pet: { readonly id: string; readonly changedAt?: number; readonly outfitId?: string; readonly broken?: boolean },
   catalogArtwork: PetArtwork | undefined,
 ): PetArtwork {
   if (pet.broken) {
@@ -76,7 +81,7 @@ export function installedPetArtwork(
   }
   const wearsDefaultOutfit = (pet.outfitId ?? defaultOutfitId) === defaultOutfitId;
   return {
-    spritesheet: installedPetSpritesheetUrl(pet.id, pet.outfitId),
+    spritesheet: installedPetSpritesheetUrl(pet, pet.outfitId),
     // The catalog's clip only shows the default outfit.
     previewClip: wearsDefaultOutfit ? catalogArtwork?.previewClip : undefined,
   };

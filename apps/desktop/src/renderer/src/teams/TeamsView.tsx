@@ -389,7 +389,7 @@ async function loadPetVisuals(api: TeamsApi): Promise<ReadonlyMap<string, TeamPe
         const sourcePreview = pet.source && "preview" in pet.source
           ? (pet.source as { readonly preview?: string }).preview
           : undefined;
-        const localUrl = installedPetSpritesheetUrl(pet.id);
+        const localUrl = installedPetSpritesheetUrl(pet);
         return [
           pet.id,
           {
