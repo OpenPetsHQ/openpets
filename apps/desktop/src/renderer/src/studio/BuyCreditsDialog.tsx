@@ -2,7 +2,7 @@ import React, { useId } from "react";
 import { IconX } from "@tabler/icons-react";
 
 import type { ControlCenterApi } from "../../../ipc/control-center-ipc-contract.js";
-import type { StudioActionCosts, StudioBillingLinkEvent } from "../../../studio/studio-billing-contract.js";
+import type { StudioKindCosts, StudioBillingLinkEvent } from "../../../studio/studio-billing-contract.js";
 import { AccessibleDialog } from "../components/ui/AccessibleDialog.js";
 import { Button } from "../components/ui/Button.js";
 import { useI18n } from "../i18n.js";
@@ -18,7 +18,7 @@ import type { OpenBuyCreditsOptions } from "./use-studio-credits.js";
 export function BuyCreditsDialog({
   api,
   balance,
-  costs,
+  kindCosts,
   options,
   lastBillingEvent,
   checkoutPending,
@@ -29,7 +29,7 @@ export function BuyCreditsDialog({
 }: {
   readonly api: ControlCenterApi;
   readonly balance: number;
-  readonly costs: StudioActionCosts;
+  readonly kindCosts: StudioKindCosts;
   /** Null when closed. */
   readonly options: OpenBuyCreditsOptions | null;
   readonly lastBillingEvent: StudioBillingLinkEvent | null;
@@ -92,7 +92,7 @@ export function BuyCreditsDialog({
             balance={balance}
             onRefresh={onRefreshCredits}
           />
-          <CreditPackPicker state={packs} balance={balance} need={need} costs={costs} />
+          <CreditPackPicker state={packs} balance={balance} need={need} kindCosts={kindCosts} />
           <div className="cc-credits-terms">
             <span>{t("cc.credits.buy.terms")}</span>
             <button type="button" className="cc-link-button" onClick={onGetHelp}>

@@ -1,7 +1,7 @@
 import React from "react";
 import { IconLogin, IconSparkles } from "@tabler/icons-react";
 
-import { STUDIO_STYLE_IDS, type StudioActionCosts } from "../../../studio/studio-billing-contract.js";
+import { STUDIO_STYLE_IDS, studioPetPrice, type StudioKindCosts } from "../../../studio/studio-billing-contract.js";
 import { Button } from "../components/ui/Button.js";
 import { LinkTile, LinkTiles } from "../components/ui/LinkTile.js";
 import { useI18n } from "../i18n.js";
@@ -28,9 +28,9 @@ const steps: readonly { readonly art: StudioArtFile; readonly titleKey: string; 
 ];
 
 /** Studio before the first pet: what it makes, how, and what it costs. */
-export function StudioWelcome({ signedIn, costs, onCreate, onSignIn, onBrowsePets, onOpenCreators }: {
+export function StudioWelcome({ signedIn, kindCosts, onCreate, onSignIn, onBrowsePets, onOpenCreators }: {
   readonly signedIn: boolean;
-  readonly costs: StudioActionCosts;
+  readonly kindCosts: StudioKindCosts;
   readonly onCreate: () => void;
   readonly onSignIn: () => void;
   readonly onBrowsePets: () => void;
@@ -44,7 +44,7 @@ export function StudioWelcome({ signedIn, costs, onCreate, onSignIn, onBrowsePet
         <div className="cc-studio-intro-copy">
           <h1>{signedIn ? t("cc.studio.empty.title") : t("cc.studio.signedOut.title")}</h1>
           <p>{t("cc.studio.empty.body")}</p>
-          <p>{t("cc.studio.kindsSoon")}</p>
+          <p>{t("cc.studio.kinds")}</p>
           <div className="cc-actions">
             {signedIn ? (
               <Button icon={<IconSparkles size={16} />} onClick={onCreate}>{t("cc.studio.createCta")}</Button>
@@ -54,8 +54,14 @@ export function StudioWelcome({ signedIn, costs, onCreate, onSignIn, onBrowsePet
             <Button variant="secondary" onClick={onBrowsePets}>{t("cc.studio.empty.browseFree")}</Button>
           </div>
           <ul className="cc-studio-prices">
-            <li>{t("cc.studio.price.look")}<CreditCost amount={costs.look} /></li>
-            <li>{t("cc.studio.price.animate")}<CreditCost amount={costs.animate} /></li>
+            <li>{t("cc.studio.price.look")}<CreditCost amount={kindCosts.classic.look} /></li>
+            <li>{t("cc.credits.uses.pet")}<CreditCost amount={studioPetPrice(kindCosts.classic)} /></li>
+            {kindCosts.pixel && (
+              <li>{t("cc.credits.uses.pixelPet")}<CreditCost amount={studioPetPrice(kindCosts.pixel)} /></li>
+            )}
+            {kindCosts.motion && (
+              <li>{t("cc.credits.uses.motionPet")}<CreditCost amount={studioPetPrice(kindCosts.motion)} /></li>
+            )}
             <li>{t("cc.studio.price.refund")}</li>
           </ul>
         </div>

@@ -9,6 +9,7 @@ import {
   type ExploreAnimationGroup,
 } from "../pets/pet-browser-helpers.js";
 import type { AnimationVersion } from "./animation-versions.js";
+import type { StudioAddableClip, StudioPetKind, StudioProjectClip } from "../../../studio/studio-clips-contract.js";
 import { eyesJobId } from "./studio-project-state.js";
 
 export const studioStatusLabelKeys: Readonly<Record<StudioProjectStatus, string>> = {
@@ -68,4 +69,44 @@ const looking: StudioAnimationInfo = {
 export function studioAnimationInfo(jobId: string): StudioAnimationInfo | null {
   if (jobId === eyesJobId) return looking;
   return catalogClassicExploreAnimations.find((animation) => animation.state === stateByJob[jobId]) ?? null;
+}
+
+type Translate = (key: string, vars?: Record<string, string | number>) => string;
+
+/** What `PetFormatBadge` needs to show a Studio pet's kind. */
+export const studioKindFormats: Readonly<Record<StudioPetKind, { readonly isMotion: boolean; readonly isPixel: boolean }>> = {
+  classic: { isMotion: false, isPixel: false },
+  motion: { isMotion: true, isPixel: false },
+  pixel: { isMotion: true, isPixel: true },
+};
+
+/** Studio's clips in the words every other pet page uses. */
+const clipLabelKeys: Readonly<Record<string, { readonly name: string; readonly when: string }>> = {
+  idle: { name: "pets.anim.name.state.idle", when: "pets.anim.when.state.idle" },
+  walk: { name: "cc.studio.clip.walk", when: "pets.anim.when.movement.right" },
+  sleep: { name: "cc.studio.clip.sleep", when: "pets.anim.when.state.resting" },
+  work: { name: "cc.studio.clip.work", when: "cc.studio.clip.workWhen" },
+  greet: { name: "pets.anim.name.action.greet", when: "pets.anim.when.action.greet" },
+  celebrate: { name: "pets.anim.name.action.celebrate", when: "pets.anim.when.action.celebrate" },
+  petted: { name: "pets.anim.name.action.petted", when: "pets.anim.when.action.petted" },
+  held: { name: "pets.anim.name.held", when: "pets.anim.when.held" },
+  eat: { name: "pets.anim.name.action.eat", when: "pets.anim.when.action.eat" },
+  oops: { name: "pets.anim.name.action.error", when: "pets.anim.when.action.error" },
+};
+
+function clipLabels(clip: StudioProjectClip | StudioAddableClip) {
+  return clipLabelKeys[clip.id.replace(/^clip-/, "")];
+}
+
+/** A clip newer than this app goes by Studio's own name for it. */
+export function clipName(clip: StudioProjectClip | StudioAddableClip, t: Translate): string {
+  if ("trick" in clip && clip.trick) return clip.trick.name;
+  const labels = clipLabels(clip);
+  return labels ? t(labels.name) : clip.label;
+}
+
+/** When the pet shows this animation, in plain words. */
+export function clipWhen(clip: StudioProjectClip | StudioAddableClip, t: Translate): string {
+  const labels = clipLabels(clip);
+  return t(labels ? labels.when : "pets.anim.when.trick");
 }

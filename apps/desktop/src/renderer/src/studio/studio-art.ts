@@ -1,4 +1,5 @@
 import type { StudioStyleId } from "../../../studio/studio-billing-contract.js";
+import type { StudioPetKind } from "../../../studio/studio-clips-contract.js";
 
 export type StudioArtFile =
   | "coin.webp"
@@ -25,10 +26,8 @@ export function studioArtUrl(file: StudioArtFile): string {
   return `studio/${file}`;
 }
 
-export type StudioPetKind = "classic" | "motion" | "pixel" | "3d";
-
-/** A pet of each kind. */
-export function studioKindArtUrl(kind: StudioPetKind): string {
+/** A pet of each kind, the one still to come included. */
+export function studioKindArtUrl(kind: StudioPetKind | "3d"): string {
   return `studio/kind-${kind}.webp`;
 }
 

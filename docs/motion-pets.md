@@ -282,7 +282,7 @@ dependencies. Direct manipulation must not wait for decorative transitions.
 Existing plugin sprite overrides retain explicit ownership and cleanup.
 
 New SDK operations, personality simulations, needs meters, pet-to-pet behavior,
-Studio generation and public distribution are outside this implementation.
+Studio makes Motion pets too; see [Kinds of pets](studio.md#kinds-of-pets). Sharing them publicly is not possible yet.
 
 ## Delivery and acceptance
 

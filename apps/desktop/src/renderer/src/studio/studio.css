@@ -786,8 +786,22 @@ body.theme-dark .cc-visibility.is-private {
   object-fit: contain;
 }
 
+.cc-studio-kind:not(:disabled):hover {
+  border-color: var(--cc-accent-line);
+}
+
+.cc-studio-kind[aria-checked="true"]:not(:disabled):hover {
+  border-color: var(--cc-accent);
+}
+
+.cc-studio-kind-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 /* Still to come: there to look forward to, not to press. */
-.cc-studio-kind[aria-checked="false"] > img {
+.cc-studio-kind:disabled > img {
   opacity: 0.6;
 }
 

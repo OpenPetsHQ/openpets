@@ -2,8 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { ControlCenterApi } from "../../../ipc/control-center-ipc-contract.js";
 import {
-  defaultStudioActionCosts,
-  type StudioActionCosts,
+  defaultStudioKindCosts,
+  type StudioKindCosts,
   type StudioBillingLinkEvent,
 } from "../../../studio/studio-billing-contract.js";
 
@@ -32,7 +32,7 @@ export function useStudioCredits(api: ControlCenterApi) {
   const [signedIn, setSignedIn] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [balance, setBalance] = useState(0);
-  const [costs, setCosts] = useState<StudioActionCosts>(defaultStudioActionCosts);
+  const [kindCosts, setKindCosts] = useState<StudioKindCosts>(defaultStudioKindCosts);
   const [creditsError, setCreditsError] = useState<string | null>(null);
   const [buyOptions, setBuyOptions] = useState<OpenBuyCreditsOptions | null>(null);
   const [lastBillingEvent, setLastBillingEvent] = useState<StudioBillingLinkEvent | null>(null);
@@ -128,7 +128,7 @@ export function useStudioCredits(api: ControlCenterApi) {
       if (pending && nextBalance > pending.baselineBalance) {
         void confirmPendingPurchase(pending);
       }
-      setCosts(result.data.costs);
+      setKindCosts(result.data.kindCosts);
       setCreditsErrorSynced(null);
       setLoaded(true);
       return nextBalance;
@@ -241,7 +241,7 @@ export function useStudioCredits(api: ControlCenterApi) {
     signedIn,
     loaded,
     balance,
-    costs,
+    kindCosts,
     creditsError,
     buyOptions,
     lastBillingEvent,

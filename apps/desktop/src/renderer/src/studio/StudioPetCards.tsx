@@ -10,10 +10,17 @@ import { catalogV2SpriteLayout } from "../pet-preview-state.js";
 import { PetFormatBadge } from "../pets/PetFormatBadge.js";
 import { petTone } from "../pets/pet-tone.js";
 import { usePrefersReducedMotion } from "../pets/use-pet-animations.js";
+import { ClipPicture } from "./ClipPicture.js";
 import { studioVisibilityLabelKeys, VisibilityLabel } from "./StudioPetVisibility.js";
 import { studioArtUrl } from "./studio-art.js";
-import { studioStatusLabelKeys, studioStyleLabelKeys } from "./studio-labels.js";
-import { isStudioProjectWorking, listStudioAnimations, studioPetVisibility } from "./studio-project-state.js";
+import { studioKindFormats, studioStatusLabelKeys, studioStyleLabelKeys } from "./studio-labels.js";
+import {
+  canShareStudioPet,
+  isStudioProjectWorking,
+  studioAnimationProgress,
+  studioPetClip,
+  studioPetVisibility,
+} from "./studio-project-state.js";
 
 function bestLookUrl(project: StudioProjectSummary): string | null {
   const approved = project.candidates.find((look) => look.index === project.approvedCandidate);
@@ -36,8 +43,8 @@ function StudioCard({ project, byline, picture, footer, onOpen }: {
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const playing = (hovered || focused) && !reducedMotion;
-  // Nobody else can see an unfinished pet, so only finished ones say who can.
-  const visibility = project.status === "ready" ? studioPetVisibility(project) : null;
+  // Nobody else can see an unfinished pet, nor one of a kind that cannot be shared, so those do not say who can.
+  const visibility = project.status === "ready" && canShareStudioPet(project) ? studioPetVisibility(project) : null;
   const description = visibility ? `${t(studioVisibilityLabelKeys[visibility])}, ${byline}` : byline;
   const hearts = visibility === "public" ? project.sharing.hearts : 0;
 
@@ -58,7 +65,7 @@ function StudioCard({ project, byline, picture, footer, onOpen }: {
         onBlur={() => setFocused(false)}
       >
         <span className="cc-card-art cc-pet-backdrop is-classic">
-          <PetFormatBadge isMotion={false} />
+          <PetFormatBadge {...studioKindFormats[project.kind]} />
           {picture(playing)}
           {visibility && <VisibilityLabel visibility={visibility} />}
         </span>
@@ -132,9 +139,8 @@ export function UnfinishedPetCard({ project, busy, onOpen, onDelete }: {
   const isUsersTurn = !isWorking || project.status === "awaiting_approval";
   const statusLabel = t(studioStatusLabelKeys[project.status]);
   const look = bestLookUrl(project);
-  const animations = listStudioAnimations(project.rows);
-  const done = animations.filter((animation) => animation.status === "done").length;
-  const isAnimating = animations.length > 0;
+  const { done, total } = studioAnimationProgress(project);
+  const isAnimating = total > 0;
 
   return (
     <StudioCard
@@ -156,9 +162,9 @@ export function UnfinishedPetCard({ project, busy, onOpen, onDelete }: {
       ) : (
         <ProgressFooter
           label={isAnimating
-            ? t("cc.studio.detail.animatingTitle", { done, total: animations.length })
+            ? t("cc.studio.detail.animatingTitle", { done, total })
             : statusLabel}
-          percent={isAnimating ? (done / animations.length) * 100 : null}
+          percent={isAnimating ? (done / total) * 100 : null}
         />
       )}
       onOpen={onOpen}
@@ -181,36 +187,44 @@ export function FinishedPetCard({ project, installed, outdated, installing, busy
 }) {
   const { t } = useI18n();
   const styleAndAge = useStyleAndAge(project);
+  const clip = studioPetClip(project);
+
+  const picture = (playing: boolean) => {
+    if (clip) return <ClipPicture take={clip} label={project.name} playing={playing} />;
+    return project.atlasUrl && (
+      <SpriteFrame
+        src={project.atlasUrl}
+        deferSheet
+        label={project.name}
+        spriteLayout={catalogV2SpriteLayout}
+        size="thumb"
+        playing={playing}
+      />
+    );
+  };
 
   return (
     <StudioCard
       project={project}
       byline={styleAndAge}
-      picture={(playing) => project.atlasUrl && (
-        <SpriteFrame
-          src={project.atlasUrl}
-          deferSheet
-          label={project.name}
-          spriteLayout={catalogV2SpriteLayout}
-          size="thumb"
-          playing={playing}
-        />
-      )}
+      picture={picture}
       footer={installing ? (
         <ProgressFooter label={t("cc.studio.detail.installing")} percent={null} />
       ) : (
         <div className="cc-card-foot">
           <DeleteButton busy={busy} onDelete={onDelete} />
-          <button
-            type="button"
-            className="cc-card-share-btn"
-            aria-label={t("cc.studio.share.title", { name: project.name })}
-            title={t("cc.studio.share.button")}
-            disabled={busy}
-            onClick={onShare}
-          >
-            <IconShare aria-hidden="true" />
-          </button>
+          {canShareStudioPet(project) && (
+            <button
+              type="button"
+              className="cc-card-share-btn"
+              aria-label={t("cc.studio.share.title", { name: project.name })}
+              title={t("cc.studio.share.button")}
+              disabled={busy}
+              onClick={onShare}
+            >
+              <IconShare aria-hidden="true" />
+            </button>
+          )}
           <span className="cc-spacer" />
           {installed && !outdated ? (
             <span className="cc-foot-note">

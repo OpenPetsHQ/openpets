@@ -3,12 +3,12 @@ import { IconAlertTriangle } from "@tabler/icons-react";
 
 import type { ControlCenterApi } from "../../../ipc/control-center-ipc-contract.js";
 import type { StudioProjectSummary } from "../../../studio/studio-billing-contract.js";
-import { PawMark } from "../components/ui/Loading.js";
 import { useI18n } from "../i18n.js";
 import { catalogV2SpriteLayout } from "../pet-preview-state.js";
 import { ClassicAnimationGrid, type ClassicAnimationTile } from "../pets/PetAnimationsTab.js";
 import { PageNotice } from "../shell/page-kit.js";
 import { AnimationPanel } from "./AnimationPanel.js";
+import { AnimationTilePlaceholder, AnimationsWorkingHead } from "./AnimationProgress.js";
 import { hasPicks, picksForVersion, type AnimationVersion } from "./animation-versions.js";
 import { FixFrameDialog } from "./FixFrameDialog.js";
 import { RedoAnimationDialog } from "./RedoAnimationDialog.js";
@@ -17,6 +17,7 @@ import {
   eyesJobId,
   isStudioProjectWorking,
   listStudioAnimations,
+  studioAnimationProgress,
   type StudioAnimation,
 } from "./studio-project-state.js";
 import type { StudioProjectAction } from "./use-project-actions.js";
@@ -52,6 +53,7 @@ export function AnimationWorkspace({ api, project, busyId, underTab = false, onR
     ?? null;
 
   const isWorking = isStudioProjectWorking(project);
+  const progress = studioAnimationProgress(project);
   const showsHead = isWorking || !underTab;
 
   const redoCostOf = (animation: StudioAnimation | null) => (
@@ -108,7 +110,7 @@ export function AnimationWorkspace({ api, project, busyId, underTab = false, onR
       state: info?.state ?? "idle",
       label: nameOf(animation.jobId),
       hint: note ?? (info ? t(info.whenKey) : undefined),
-      placeholder: isPlayable ? undefined : <TilePlaceholder failed={animation.status === "failed"} note={note} />,
+      placeholder: isPlayable ? undefined : <AnimationTilePlaceholder failed={animation.status === "failed"} note={note} />,
       badge: isPlayable && note && (
         <span className="cc-anim-badge cc-studio-warn"><IconAlertTriangle aria-hidden="true" /></span>
       ),
@@ -131,7 +133,7 @@ export function AnimationWorkspace({ api, project, busyId, underTab = false, onR
           aria-labelledby={showsHead ? titleId : undefined}
           aria-label={showsHead ? undefined : t("cc.studio.detail.animations")}
         >
-          {isWorking && <WorkingHead titleId={titleId} animations={animations} />}
+          {isWorking && <AnimationsWorkingHead titleId={titleId} done={progress.done} total={progress.total} />}
           {!isWorking && !underTab && (
             <div className="cc-group-head">
               <h2 className="cc-group-title" id={titleId}>
@@ -192,34 +194,5 @@ export function AnimationWorkspace({ api, project, busyId, underTab = false, onR
         />
       )}
     </>
-  );
-}
-
-function TilePlaceholder({ failed, note }: { readonly failed: boolean; readonly note: string | null }) {
-  if (!failed) {
-    return <span className="cc-studio-tile-wait"><PawMark /></span>;
-  }
-  return (
-    <span className="cc-studio-tile-failed">
-      <IconAlertTriangle size={20} aria-hidden="true" />
-      <small>{note}</small>
-    </span>
-  );
-}
-
-/** While animations are drawn, the heading of the list says how far they are. */
-function WorkingHead({ titleId, animations }: {
-  readonly titleId: string;
-  readonly animations: readonly StudioAnimation[];
-}) {
-  const { t } = useI18n();
-  const total = animations.length;
-  const done = animations.filter((animation) => animation.status === "done").length;
-  return (
-    <div className="cc-group-head cc-studio-working">
-      <h2 className="cc-group-title" id={titleId}>{t("cc.studio.detail.animatingTitle", { done, total })}</h2>
-      <progress className="cc-studio-progress" value={done} max={total} aria-labelledby={titleId} />
-      <span className="cc-muted cc-group-subtitle">{t("cc.studio.detail.leave")}</span>
-    </div>
   );
 }

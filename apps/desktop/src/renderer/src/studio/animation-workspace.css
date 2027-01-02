@@ -60,6 +60,37 @@ body.theme-dark :is(.cc-studio-detail, .cc-fix-frame) {
   grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 
+/* The animations of a Motion or Pixel pet, and under them what else it can learn. */
+.cc-clip-side {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  min-width: 0;
+}
+
+.cc-clip-picture {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.cc-clip-picture > img {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+}
+
+.cc-clip-picture > img[hidden] {
+  display: none;
+}
+
+.cc-fix-panel > .cc-stage > .cc-clip-picture {
+  height: 180px;
+}
+
 .cc-studio-working {
   align-items: center;
 }

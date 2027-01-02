@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 
 import type { ControlCenterApi } from "../../../ipc/control-center-ipc-contract.js";
-import type {
-  StudioActionCosts,
-  StudioBillingLinkEvent,
-  StudioCreditPurchase,
-  StudioProjectSummary,
+import {
+  studioPetPrice,
+  type StudioBillingLinkEvent,
+  type StudioCreditPurchase,
+  type StudioKindCosts,
+  type StudioProjectSummary,
 } from "../../../studio/studio-billing-contract.js";
 import { Button } from "../components/ui/Button.js";
 import { LinkTile, LinkTiles } from "../components/ui/LinkTile.js";
@@ -28,7 +29,7 @@ export function CreditsPage({
   signedIn,
   balance,
   balanceError,
-  costs,
+  kindCosts,
   lastBillingEvent,
   checkoutPending,
   projects,
@@ -49,7 +50,7 @@ export function CreditsPage({
   /** Null while unknown. */
   readonly balance: number | null;
   readonly balanceError: string | null;
-  readonly costs: StudioActionCosts;
+  readonly kindCosts: StudioKindCosts;
   readonly lastBillingEvent: StudioBillingLinkEvent | null;
   readonly checkoutPending: boolean;
   /** The user's own Studio pets. */
@@ -101,7 +102,7 @@ export function CreditsPage({
           {balanceError}
         </PageNotice>
       )}
-      <Balance balance={balance} costs={costs} />
+      <Balance balance={balance} kindCosts={kindCosts} />
 
       <section className="cc-credits-section">
         <div className="cc-credits-section-head">
@@ -114,11 +115,11 @@ export function CreditsPage({
           balance={balance}
           onRefresh={onRefreshCredits}
         />
-        <CreditPackPicker state={packs} balance={balance} need={null} costs={costs} />
+        <CreditPackPicker state={packs} balance={balance} need={null} kindCosts={kindCosts} />
         <FriendInvite state={earn} />
       </section>
 
-      <CreditUses costs={costs} />
+      <CreditUses kindCosts={kindCosts} />
 
       <EarnCredits
         api={api}
@@ -154,9 +155,9 @@ export function CreditsPage({
   );
 }
 
-function Balance({ balance, costs }: { readonly balance: number | null; readonly costs: StudioActionCosts }) {
+function Balance({ balance, kindCosts }: { readonly balance: number | null; readonly kindCosts: StudioKindCosts }) {
   const { t } = useI18n();
-  const petCost = costs.look + costs.animate;
+  const petCost = studioPetPrice(kindCosts.classic);
   const pets = balance === null ? 0 : Math.floor(balance / petCost);
 
   return (

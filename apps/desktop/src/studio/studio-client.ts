@@ -31,6 +31,7 @@ import {
   type StudioStyleId,
   type StudioTakeRef,
 } from "./studio-billing-contract.js";
+import { STUDIO_PET_KINDS, type StudioNewClip, type StudioPetKind } from "./studio-clips-contract.js";
 import {
   parseChallengeDetail,
   parseChallengeEntry,
@@ -110,6 +111,7 @@ export interface StudioMomentCreateInput {
 }
 
 export interface StudioProjectCreateInput {
+  readonly kind: StudioPetKind;
   readonly name: string;
   readonly concept: string;
   readonly style: StudioStyleId;
@@ -290,6 +292,24 @@ export interface StudioClient {
     jobId: string,
     note: string,
   ): Promise<StudioResult<StudioProjectSummary>>;
+  /** Adds an animation to a Motion or Pixel pet. */
+  addClip(token: string, projectId: string, clip: StudioNewClip): Promise<StudioResult<StudioProjectSummary>>;
+  /** Makes one clip again; its earlier versions stay. */
+  redoClip(
+    token: string,
+    projectId: string,
+    clipId: string,
+    note: string,
+  ): Promise<StudioResult<StudioProjectSummary>>;
+  /** Puts another version of a clip in the pet. Free. */
+  useClipTake(
+    token: string,
+    projectId: string,
+    clipId: string,
+    takeId: number,
+  ): Promise<StudioResult<StudioProjectSummary>>;
+  /** Only clips the pet did not come with can go. */
+  removeClip(token: string, projectId: string, clipId: string): Promise<StudioResult<StudioProjectSummary>>;
   /** The frames of one version of an animation, side by side as a PNG. */
   getAnimationTake(token: string, projectId: string, take: StudioTakeRef): Promise<StudioResult<Uint8Array>>;
   /** Chooses which version each frame comes from. Free. */
@@ -1045,7 +1065,7 @@ export function createStudioClient(options: {
     listProjects(token) {
       return executeRequest({
         method: "GET",
-        path: "/api/projects",
+        path: `/api/projects?kinds=${STUDIO_PET_KINDS.join(",")}`,
         token,
         parse: (raw, origin) => parseStudioProjectList(raw, origin),
       });
@@ -1062,6 +1082,7 @@ export function createStudioClient(options: {
 
     createProject(token, input) {
       const formData = new FormData();
+      formData.append("kind", input.kind);
       formData.append("name", input.name);
       formData.append("concept", input.concept);
       formData.append("style", input.style);
@@ -1164,6 +1185,48 @@ export function createStudioClient(options: {
         token,
         jsonBody: { note },
         timeoutMs: studioWorkTimeoutMs,
+        parse: (raw, origin) => parseStudioProjectSummary(raw, origin),
+      });
+    },
+
+    addClip(token, projectId, clip) {
+      return executeRequest({
+        method: "POST",
+        path: `/api/projects/${encodeURIComponent(projectId)}/clips`,
+        token,
+        jsonBody: "clipId" in clip ? { clip: clip.clipId } : { name: clip.name, description: clip.description },
+        timeoutMs: studioWorkTimeoutMs,
+        parse: (raw, origin) => parseStudioProjectSummary(raw, origin),
+      });
+    },
+
+    redoClip(token, projectId, clipId, note) {
+      return executeRequest({
+        method: "POST",
+        path: `/api/projects/${encodeURIComponent(projectId)}/clips/${encodeURIComponent(clipId)}/redo`,
+        token,
+        jsonBody: { note },
+        timeoutMs: studioWorkTimeoutMs,
+        parse: (raw, origin) => parseStudioProjectSummary(raw, origin),
+      });
+    },
+
+    useClipTake(token, projectId, clipId, takeId) {
+      return executeRequest({
+        method: "PUT",
+        path: `/api/projects/${encodeURIComponent(projectId)}/clips/${encodeURIComponent(clipId)}/take`,
+        token,
+        jsonBody: { take: takeId },
+        timeoutMs: studioWorkTimeoutMs,
+        parse: (raw, origin) => parseStudioProjectSummary(raw, origin),
+      });
+    },
+
+    removeClip(token, projectId, clipId) {
+      return executeRequest({
+        method: "DELETE",
+        path: `/api/projects/${encodeURIComponent(projectId)}/clips/${encodeURIComponent(clipId)}`,
+        token,
         parse: (raw, origin) => parseStudioProjectSummary(raw, origin),
       });
     },

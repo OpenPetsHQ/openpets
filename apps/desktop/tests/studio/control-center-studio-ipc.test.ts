@@ -156,7 +156,7 @@ async function main(): Promise<void> {
         const finished = { id: "pajamas", displayName: "Pajamas", projectId: "proj_outfit", status: "ready", atlasVersion: 2 };
         return Response.json({ ...copiedFox, wardrobe: { outfits: [finished] } });
       }
-      if (url.endsWith("/api/projects") && (init?.method ?? "GET") === "GET") {
+      if (url.endsWith("/api/projects?kinds=classic,motion,pixel") && (init?.method ?? "GET") === "GET") {
         return Response.json(copiedFox ? [copiedFox] : []);
       }
       if (url.includes("/api/billing/checkout/") && url.endsWith("/confirm")) {

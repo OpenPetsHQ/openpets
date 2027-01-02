@@ -536,7 +536,7 @@ export function ControlCenterRoutes(options: {
           signedIn={globalSession.signedIn}
           balance={knownBalance}
           balanceError={credits.creditsError}
-          costs={credits.costs}
+          kindCosts={credits.kindCosts}
           lastBillingEvent={credits.lastBillingEvent}
           checkoutPending={credits.checkoutPending}
           projects={studioProjects.projects}
@@ -565,7 +565,7 @@ export function ControlCenterRoutes(options: {
           signedIn={globalSession.signedIn}
           sessionLoaded={globalSession.sessionLoaded}
           balance={knownBalance}
-          costs={credits.costs}
+          kindCosts={credits.kindCosts}
           creditsError={credits.creditsError}
           lastBillingEvent={credits.lastBillingEvent}
           projects={studioProjects.projects}
@@ -701,7 +701,7 @@ export function ControlCenterRoutes(options: {
           request={makeoverRequests.request}
           api={api}
           balance={knownBalance}
-          costs={credits.costs}
+          kindCosts={credits.kindCosts}
           projects={studioProjects.projects}
           onClose={makeoverRequests.close}
           onOpenBuyCredits={onOpenBuyCredits}

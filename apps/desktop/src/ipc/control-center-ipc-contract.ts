@@ -136,6 +136,7 @@ import type {
   StudioStyleId,
   StudioTakeRef,
 } from "../studio/studio-billing-contract.js";
+import type { StudioNewClip, StudioPetKind } from "../studio/studio-clips-contract.js";
 import type { EarnSnapshot } from "../studio/earn-contract.js";
 import type {
   ManagerCheckInSchedule,
@@ -1746,6 +1747,7 @@ export interface ControlCenterInvokeMap {
   };
   "openpets:studio-project-create": {
     readonly args: readonly [input: {
+      readonly kind: StudioPetKind;
       readonly name: string;
       readonly concept: string;
       readonly style: StudioStyleId;
@@ -1796,6 +1798,22 @@ export interface ControlCenterInvokeMap {
   };
   "openpets:studio-project-redo": {
     readonly args: readonly [projectId: string, jobId: string, note: string];
+    readonly result: StudioResult<StudioProjectSummary>;
+  };
+  "openpets:studio-clip-add": {
+    readonly args: readonly [projectId: string, clip: StudioNewClip];
+    readonly result: StudioResult<StudioProjectSummary>;
+  };
+  "openpets:studio-clip-redo": {
+    readonly args: readonly [projectId: string, clipId: string, note: string];
+    readonly result: StudioResult<StudioProjectSummary>;
+  };
+  "openpets:studio-clip-use-take": {
+    readonly args: readonly [projectId: string, clipId: string, takeId: number];
+    readonly result: StudioResult<StudioProjectSummary>;
+  };
+  "openpets:studio-clip-remove": {
+    readonly args: readonly [projectId: string, clipId: string];
     readonly result: StudioResult<StudioProjectSummary>;
   };
   "openpets:studio-animation-frames": {
@@ -2251,6 +2269,10 @@ export interface ControlCenterApi {
   readonly deleteStudioProject: InvokeMethod<"openpets:studio-project-delete">;
   readonly installStudioProject: InvokeMethod<"openpets:studio-project-install">;
   readonly redoStudioProjectAnimation: InvokeMethod<"openpets:studio-project-redo">;
+  readonly addStudioClip: InvokeMethod<"openpets:studio-clip-add">;
+  readonly redoStudioClip: InvokeMethod<"openpets:studio-clip-redo">;
+  readonly useStudioClipTake: InvokeMethod<"openpets:studio-clip-use-take">;
+  readonly removeStudioClip: InvokeMethod<"openpets:studio-clip-remove">;
   readonly getStudioAnimationFrames: InvokeMethod<"openpets:studio-animation-frames">;
   readonly pickStudioAnimationFrames: InvokeMethod<"openpets:studio-animation-pick">;
   readonly saveStudioAnimationFrames: InvokeMethod<"openpets:studio-animation-save-frames">;

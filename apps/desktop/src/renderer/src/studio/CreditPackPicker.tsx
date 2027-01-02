@@ -1,15 +1,15 @@
 import React, { useId, useState } from "react";
 import { IconCheck, IconExternalLink, IconLock, IconRefresh } from "@tabler/icons-react";
 
-import type {
-  StudioActionCosts,
-  StudioBillingLinkEvent,
-  StudioCreditPack,
+import {
+  studioPetPrice,
+  type StudioBillingLinkEvent,
+  type StudioCreditPack,
+  type StudioKindCosts,
 } from "../../../studio/studio-billing-contract.js";
 import { Button } from "../components/ui/Button.js";
 import { TileSkeletons } from "../components/ui/Loading.js";
 import { useI18n } from "../i18n.js";
-import { PetFormatBadge } from "../pets/PetFormatBadge.js";
 import { LoadFailed, PageNotice } from "../shell/page-kit.js";
 import {
   estimatePetsForPack,
@@ -26,13 +26,13 @@ import type { CreditPacksState } from "./use-credit-packs.js";
 const packTones = ["mint", "sky", "lilac"] as const;
 
 /** Pick a pack, then pay for it. The pack that fits what the user needs is picked at first. */
-export function CreditPackPicker({ state, balance, need, costs }: {
+export function CreditPackPicker({ state, balance, need, kindCosts }: {
   readonly state: CreditPacksState;
   /** Null while unknown. */
   readonly balance: number | null;
   /** What the user is trying to pay for; null when just topping up. */
   readonly need: number | null;
-  readonly costs: StudioActionCosts;
+  readonly kindCosts: StudioKindCosts;
 }) {
   const { t, locale } = useI18n();
   const groupName = useId();
@@ -53,7 +53,7 @@ export function CreditPackPicker({ state, balance, need, costs }: {
   }
 
   const bestValueId = findBestValuePackId(packs);
-  const petCost = costs.look + costs.animate;
+  const petCost = studioPetPrice(kindCosts.classic);
   const opening = state.openingId !== null;
   return (
     <>
@@ -85,10 +85,14 @@ export function CreditPackPicker({ state, balance, need, costs }: {
         </Button>
       </div>
       {state.checkoutError && <PageNotice tone="error">{state.checkoutError}</PageNotice>}
-      <p className="cc-credits-format">
-        <PetFormatBadge isMotion={false} />
-        {t("cc.credits.buy.classicOnly")}
-      </p>
+      {kindCosts.motion && kindCosts.pixel && (
+        <p className="cc-credits-format">
+          {t("cc.credits.buy.otherKinds", {
+            motion: studioPetPrice(kindCosts.motion),
+            pixel: studioPetPrice(kindCosts.pixel),
+          })}
+        </p>
+      )}
     </>
   );
 }
