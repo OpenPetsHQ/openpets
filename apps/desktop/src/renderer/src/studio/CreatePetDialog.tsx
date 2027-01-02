@@ -116,7 +116,8 @@ export function CreatePetDialog({
 
   const pickKind = (next: StudioPetKind) => {
     setKind(next);
-    if (!stylesFor(next).includes(style)) setStyle("auto");
+    const nextStyles = stylesFor(next);
+    if (!nextStyles.includes(style)) setStyle(nextStyles[0] ?? "auto");
   };
 
   const suggestName = () => {

@@ -16,6 +16,7 @@ import {
 import {
   parseStudioAccountOverviewFromMe,
   parseStudioProjectSummary,
+  STUDIO_PIXEL_STYLE_IDS,
   studioPetPrice,
 } from "../../src/studio/studio-billing-contract.js";
 import { createStudioClient } from "../../src/studio/studio-client.js";
@@ -116,6 +117,11 @@ test("the account says what each kind costs, and only offers the kinds Studio na
   assert.ok(kindCosts.pixel);
   assert.equal(studioPetPrice(kindCosts.pixel), 11);
   assert.equal(kindCosts.motion, undefined);
+});
+
+test("a Pixel pet keeps the style it was drawn in", () => {
+  for (const style of STUDIO_PIXEL_STYLE_IDS) assert.equal(project({ style }).style, style);
+  assert.equal(project({ style: "hologram" }).style, "auto");
 });
 
 test("the app asks for clips well formed, and never sends a malformed request", async () => {
