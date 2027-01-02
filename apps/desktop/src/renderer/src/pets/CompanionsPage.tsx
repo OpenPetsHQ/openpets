@@ -47,6 +47,7 @@ export type CompanionCardPet = {
   readonly spriteLayout?: PetSpriteLayout;
   readonly format?: "classic" | "motion";
   readonly is3d?: boolean;
+  readonly isPixel?: boolean;
   readonly changedAt?: number;
   readonly rarity?: CatalogPetRarity;
   readonly edition?: string;
@@ -280,7 +281,7 @@ function CompanionCard({ pet, primary, busy, reducedMotion = false, motionPlayba
           {scene.imageUrl && (
             <img className="cc-card-scene" src={scene.imageUrl} alt="" draggable={false} />
           )}
-          <PetFormatBadge isMotion={isMotion} is3d={pet.is3d} />
+          <PetFormatBadge isMotion={isMotion} is3d={pet.is3d} isPixel={pet.isPixel} />
           {animating && pet.is3d && motionPlaybackApi && idleMotionPreview?.format === "motion" && (
             <LivePetModelPreview
               petId={pet.id}

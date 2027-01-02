@@ -21,6 +21,8 @@ export interface WhatsNewItem {
   readonly titleKey: MessageKey;
   readonly bodyKey: MessageKey;
   readonly picture?: WhatsNewPicture;
+  /** Gives the picture the full width of the dialog, in a row of its own. */
+  readonly isWide?: boolean;
 }
 
 export interface WhatsNewLink {
@@ -81,6 +83,12 @@ export const whatsNewEntries: readonly WhatsNewEntry[] = [
         titleKey: "whatsNew.v5_1_0.yours.title",
         bodyKey: "whatsNew.v5_1_0.yours.body",
         picture: { still: "5.1.0-yours.webp", film: "5.1.0-yours-film.webp" },
+      },
+      {
+        titleKey: "whatsNew.v5_1_0.pixel.title",
+        bodyKey: "whatsNew.v5_1_0.pixel.body",
+        picture: { still: "5.1.0-pixel.webp", film: "5.1.0-pixel-film.webp" },
+        isWide: true,
       },
     ],
     cover: { still: "5.1.0-cover.webp", film: "5.1.0-cover-film.webp" },

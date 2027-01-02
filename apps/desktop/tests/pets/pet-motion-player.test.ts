@@ -22,6 +22,7 @@ const createPetMotionPlayer = <TTimer = unknown>(options: {
   readonly onError?: PetMotionPlayerOptions<TTimer>["onError"];
   readonly onWillPresent?: PetMotionPlayerOptions<TTimer>["onWillPresent"];
   readonly onPresented?: PetMotionPlayerOptions<TTimer>["onPresented"];
+  readonly shouldMirror?: PetMotionPlayerOptions<TTimer>["shouldMirror"];
 }) => createMotionPlayer(options as unknown as PetMotionPlayerOptions<TTimer>);
 
 const createPetBodyCoordinator = (options: {
@@ -323,6 +324,32 @@ test("replacement retains old canvas until the new frame is presented", async ()
   resolveLoad(new TextEncoder().encode("two-idle")); await pending; [...timers.values()][0]!(); timers.clear();
   assert.deepEqual(started, ["one", "two"]); assert.deepEqual(shown, ["one-idle", "two-idle"]);
   player.dispose(); assert.ok(frames.every((frame) => frame.closed));
+});
+test("a mirrored pass draws turned around and leaves the canvas as it was", async () => {
+  const calls: string[] = [];
+  const timers: Array<() => void> = [];
+  const base = { style: {}, appendChild(canvas: { parentNode: unknown }) { canvas.parentNode = base; } };
+  let isMirrored = true;
+  const context = { clearRect() {}, drawImage() { calls.push("draw"); }, setTransform(...values: number[]) { calls.push(values.join(" ")); } };
+  const player = createPetMotionPlayer({
+    document: { documentElement: { dataset: {} }, querySelector: () => base, createElement: () => ({ style: {}, parentNode: null, remove() {}, getContext: () => context }) },
+    loadBytes: async () => new Uint8Array([1]),
+    createDecoder: () => ({ tracks: { ready: Promise.resolve(), selectedTrack: { frameCount: 1 } }, decode: async () => ({ image: { displayWidth: 10, displayHeight: 10, close() {} } }), close() {} }),
+    now: () => 0, setTimeout: (run: () => void) => timers.push(run), clearTimeout() {},
+    onError: () => assert.fail("unexpected failure"),
+    shouldMirror: () => isMirrored,
+  });
+  const pet = appearance();
+  const play = async () => {
+    await player.play(pet, "idle", { onStarted() {}, onEnd() {}, onFailed: () => assert.fail("unexpected failure") });
+    timers.at(-1)?.();
+  };
+  await play();
+  assert.deepEqual(calls.splice(0), ["-1 0 0 1 10 0", "draw", "1 0 0 1 0 0"]);
+  isMirrored = false;
+  await play();
+  assert.deepEqual(calls, ["draw"]);
+  player.dispose();
 });
 test("a context transition waits at most the remaining budget and direct input cuts immediately", () => {
   const calls: string[] = [];

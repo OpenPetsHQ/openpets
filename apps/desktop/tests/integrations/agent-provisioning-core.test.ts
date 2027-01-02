@@ -54,9 +54,10 @@ test("buildProvisioningPrompt includes resolved command and bootstrap calls", ()
   assert.ok(prompt.includes(sampleCli.command));
 });
 
-test("both the prompt and the skill send agents to the 3D pet guide", () => {
+test("both the prompt and the skill send agents to the 3D and pixel pet guides", () => {
   for (const text of [buildProvisioningPrompt(sampleCli), buildProvisioningSkill(sampleCli)]) {
     assert.ok(text.includes("https://docs.openpets.dev/customize-3d-pets.md"));
+    assert.ok(text.includes("https://docs.openpets.dev/make-pixel-pets.md"));
   }
 });
 

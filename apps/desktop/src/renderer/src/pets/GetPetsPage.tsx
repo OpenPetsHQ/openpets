@@ -8,6 +8,7 @@ import {
   IconFileZip,
   IconFilter,
   IconFilterOff,
+  IconGhost2,
   IconHeart,
   IconCirclePlay,
   IconLayoutGrid,
@@ -65,6 +66,7 @@ export type GetPetsCardPet = {
   readonly format?: "classic" | "motion";
   readonly previewFormat?: "image" | "atlas";
   readonly is3d?: boolean;
+  readonly isPixel?: boolean;
   readonly previewWidth?: number;
   readonly previewHeight?: number;
   readonly zipBytes?: number;
@@ -103,6 +105,7 @@ export type GetPetsCounts = {
   readonly motion: number;
   readonly motionFeatured: number;
   readonly live3d: { readonly total: number; readonly featured: number };
+  readonly pixel: { readonly total: number; readonly featured: number };
 };
 
 /**
@@ -197,11 +200,11 @@ export function GetPetsPage({
   const showAllTab = formatTab === "all";
   const showClassicTab = formatTab === "classic";
   const motionTabCounts = {
-    total: counts.motion - counts.live3d.total,
-    featured: counts.motionFeatured - counts.live3d.featured,
+    total: counts.motion - counts.live3d.total - counts.pixel.total,
+    featured: counts.motionFeatured - counts.live3d.featured - counts.pixel.featured,
   };
-  /** Only the two Motion kinds have counts of their own. */
-  const ownKindCounts = { all: null, "3d": counts.live3d, motion: motionTabCounts, classic: null }[formatTab];
+  /** Only the moving kinds have counts of their own. */
+  const ownKindCounts = { all: null, "3d": counts.live3d, pixel: counts.pixel, motion: motionTabCounts, classic: null }[formatTab];
   const formatTabs: ReadonlyArray<PageTab<GetPetsFormatTab>> = [
     {
       id: "all",
@@ -214,6 +217,12 @@ export function GetPetsPage({
       label: t("cc.getPets.tab.3d"),
       count: counts.live3d.total > 0 ? counts.live3d.total : undefined,
       icon: <IconCube />,
+    },
+    {
+      id: "pixel",
+      label: t("cc.getPets.tab.pixel"),
+      count: counts.pixel.total > 0 ? counts.pixel.total : undefined,
+      icon: <IconGhost2 />,
     },
     {
       id: "motion",
@@ -240,7 +249,7 @@ export function GetPetsPage({
     { value: "all", label: t("pets.filter.all"), icon: <IconFilter /> },
     { value: "favorites", label: t("cc.getPets.filter.favorites"), icon: <IconHeart /> },
   ];
-  // Motion and 3D pets all come from the OpenPets catalog, so these two only sort Classic ones.
+  // Motion, 3D and Pixel pets all come from the OpenPets catalog, so these two only sort Classic ones.
   const hasClassicPets = ownKindCounts === null;
   if (hasClassicPets) {
     filters.push({ value: "community", label: t("cc.getPets.filter.community"), icon: <IconUsers /> });
@@ -297,7 +306,8 @@ export function GetPetsPage({
   const petsByTab: Readonly<Record<GetPetsFormatTab, readonly GetPetsCardPet[]>> = {
     all: unifiedAllPets,
     "3d": motionPets.filter((pet) => pet.is3d),
-    motion: motionPets.filter((pet) => !pet.is3d),
+    pixel: motionPets.filter((pet) => pet.isPixel),
+    motion: motionPets.filter((pet) => !pet.is3d && !pet.isPixel),
     classic: classicPets,
   };
   const matchingPets = petsByTab[formatTab];

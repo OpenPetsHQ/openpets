@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { keepPixelsSharp } from "./pixel-art.js";
 import defaultThumbUrl from "../../../../assets/built-in-pet/thumbnail.webp";
 import {
   buildPetSpritePreviewModel,
@@ -313,10 +314,12 @@ function StaticOrAnimatedPetImage({
           minWidth: 0,
           minHeight: 0,
           objectFit: "contain",
-          imageRendering: "auto",
           opacity: shouldPlayAnimated && animatedReady ? 0 : undefined,
         }}
-        onLoad={picture.markReady}
+        onLoad={(event) => {
+          keepPixelsSharp(event.currentTarget, event.currentTarget.naturalWidth);
+          picture.markReady();
+        }}
         onError={() => {
           picture.markFailed();
           logPetsError("preview-image-failed", { label, size, src: imageDebug(safeSrc) });
@@ -339,10 +342,12 @@ function StaticOrAnimatedPetImage({
             minWidth: 0,
             minHeight: 0,
             objectFit: "contain",
-            imageRendering: "auto",
             opacity: animatedReady ? 1 : 0,
           }}
-          onLoad={() => setAnimatedReady(true)}
+          onLoad={(event) => {
+            keepPixelsSharp(event.currentTarget, event.currentTarget.naturalWidth);
+            setAnimatedReady(true);
+          }}
           onError={() => {
             setAnimatedReady(false);
             logPetsError("preview-clip-failed", { label, size, src: imageDebug(safeAnimatedSrc) });

@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from "react";
 
 import { SpriteFrame, imageDebug, logPetsEvent, safePetImage } from "../components/PetSprite.js";
+import { keepPixelsSharp } from "../components/pixel-art.js";
 import type { PetSpriteLayout } from "../pet-preview-state.js";
 import type { PetAnimationPreview as Preview } from "../../../pets/pet-animation-catalog-types.js";
 
@@ -78,6 +79,7 @@ export function PetAnimationPreview({
             src={posterSrc}
             alt={label}
             draggable={false}
+            onLoad={(event) => keepPixelsSharp(event.currentTarget, event.currentTarget.naturalWidth)}
             onError={() => {
               if (!shouldPlayCanvas) {
                 setFailed(true);
@@ -246,6 +248,7 @@ function drawFrame(canvas: HTMLCanvasElement | null, image: VideoFrame): void {
   if (canvas.width !== image.displayWidth || canvas.height !== image.displayHeight) {
     canvas.width = image.displayWidth;
     canvas.height = image.displayHeight;
+    keepPixelsSharp(canvas, image.displayWidth);
   }
   const context = canvas.getContext("2d");
   if (!context) return;

@@ -301,6 +301,31 @@ body.theme-dark [data-pet-tone="rose"] {
   transform: skewY(-45deg);
 }
 
+/* A solid tag that comes apart into squares at its end. */
+.cc-format-badge.is-pixel {
+  padding-right: 11px;
+  color: #ffffff;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.cc-format-badge.is-pixel > span {
+  padding: 0 7px;
+  background: #14733a;
+}
+
+.cc-format-badge.is-pixel::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 7px;
+  width: 4px;
+  height: 4px;
+  background: #14733a;
+  box-shadow: 0 8px #14733a, 4px 4px #14733a, 0 12px #14733a, 7px 12px #14733a;
+}
+
 .cc-format-badge.is-classic {
   color: var(--cc-ink-2);
   font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;

@@ -30,6 +30,7 @@ export interface PetDetailPet {
   readonly format?: "classic" | "motion";
   /** An installed pet drawn live from a 3D model. */
   readonly is3d?: boolean;
+  readonly isPixel?: boolean;
   readonly changedAt?: number;
   readonly previewFormat?: "image" | "atlas";
   readonly previewWidth?: number;

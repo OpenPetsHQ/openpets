@@ -48,6 +48,8 @@ export function formatBundledCliCommand(options: {
 
 /** How an agent adds accessories and animations to a 3D pet. */
 export const pet3dGuideUrl = "https://docs.openpets.dev/customize-3d-pets";
+/** How an agent draws a new pixel pet; the address must exist in the docs site. */
+export const pixelPetGuideUrl = "https://docs.openpets.dev/make-pixel-pets";
 
 export function buildProvisioningPrompt(cli: AiSetupCliInfo): string {
   const cmd = cli.command;
@@ -65,6 +67,7 @@ export function buildProvisioningPrompt(cli: AiSetupCliInfo): string {
     "3. Double-check with me before removing installed pets, uninstalling plugins, or resetting plugin data.",
     "4. After applying changes, verify the final state and optionally send a short greeting with `say` so I see my pet respond.",
     `5. My 3D pets (\`is3d\` in \`context --json\`) can get new accessories and animations, and plugins can play those. When I ask for that, first read ${pet3dGuideUrl}.md and work on a copy of the pet, never in its installed folder.`,
+    `6. You can draw me a new pixel pet, such as a tiny version of me or my dog. When I ask for one, first read ${pixelPetGuideUrl}.md.`,
   ];
 
   return lines.join("\n");
@@ -102,6 +105,7 @@ export function buildProvisioningSkill(cli: AiSetupCliInfo): string {
     "- **Assistant Providers:** `provider list --json`, `provider save ...` (prefer `--api-key-env ENV_VAR`), `provider select --role text|stt|tts <id>`, `provider test <id>`.",
     "- **Custom Plugins / Automations:** `plugin new <name>`, `plugin copy <id>` (editable copy of an installed plugin; `--name` makes it a separate one), `plugin validate <dir>`, `plugin test <dir>`, `plugin load <dir>` (returns once it runs; OpenPets then reloads on every save), `plugin reload <id>`, `plugin logs <id>`.",
     `- **3D pets:** pets with \`is3d\` in \`context --json\` can get new accessories and animations. Read ${pet3dGuideUrl}.md first. Copy the pet's \`folder\`, give the copy its own id, change it there, then \`pet install --from-folder <dir> --show\` and \`pet play <id> <activity>\`.`,
+    `- **Pixel pets:** to draw the user a new tiny character, read ${pixelPetGuideUrl}.md first, then \`pet install --from-folder <dir> --show\`.`,
     "- **Diagnostics:** `diagnostics --json`, `doctor --json`.",
     "",
     "## Safety & Verification",

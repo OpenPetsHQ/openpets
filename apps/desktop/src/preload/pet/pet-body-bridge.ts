@@ -15,10 +15,12 @@ import {
 } from "./pet-content-stage.js";
 import { createPetModelView, readPetModelFraming } from "../../pet-model/pet-model-view.js";
 import { createPetModelPlayer } from "./pet-model-player.js";
+import { shouldMirrorClip } from "./pet-facing.js";
 import { createPetPlayerRouter } from "./pet-player-router.js";
 import {
   createPetMotionPlayer,
   type MotionImageDecoder,
+  type MotionPetBodyMetadata,
   type PetMotionPlayerOptions,
 } from "./pet-motion-player.js";
 import {
@@ -44,6 +46,12 @@ type IncomingPetContentState = PetContentState & {
   readonly assetName?: string;
   readonly displayName?: string;
 };
+
+/** The middle of the screen the pet is on, which is not the first one when there are several. */
+function readScreenCenterX(): number {
+  const { availLeft = 0, availWidth } = window.screen as Screen & { readonly availLeft?: number };
+  return availLeft + availWidth / 2;
+}
 
 export interface PetBodyBridgeOptions {
   readonly ipcRenderer: IpcRenderer;
@@ -121,6 +129,10 @@ export function installPetBodyBridge(options: PetBodyBridgeOptions): PetBodyBrid
   let place: { readonly x: number; readonly y: number } | null = null;
   let isThrown = false;
 
+  const windowPosition = () => place ?? { x: window.screenX, y: window.screenY };
+  const bindingsFor = (metadata: MotionPetBodyMetadata, outfitId: string) =>
+    getMotionOutfitBindings(metadata as unknown as MotionPetMetadata, outfitId);
+
   const modelPlayer = createPetModelPlayer({
     document,
     loadBytes: (url) => ipcRenderer.invoke("openpets:pet-sprite-bytes", url),
@@ -137,7 +149,7 @@ export function installPetBodyBridge(options: PetBodyBridgeOptions): PetBodyBrid
     },
     senses: {
       cursor: () => cursor,
-      windowPosition: () => place ?? { x: window.screenX, y: window.screenY },
+      windowPosition,
       isThrown: () => isThrown,
     },
     now: () => performance.now(),
@@ -168,6 +180,13 @@ export function installPetBodyBridge(options: PetBodyBridgeOptions): PetBodyBrid
     onError: (fields) => console.warn("[openpets:motion] playback failed", JSON.stringify(fields)),
     onWillPresent: (appearance) => petContentStage.prepareMotionPresentation(appearance),
     onPresented: (appearance) => petContentStage.motionPresented(appearance),
+    shouldMirror: ({ assets: { metadata }, outfitId }, clipId) => shouldMirrorClip({
+      metadata,
+      bindings: bindingsFor(metadata, outfitId),
+      clipId,
+      petCenterX: windowPosition().x + window.innerWidth / 2,
+      screenCenterX: readScreenCenterX(),
+    }),
   });
 
   const motionPlayer = createPetPlayerRouter(artworkPlayer, modelPlayer);
@@ -182,7 +201,7 @@ export function installPetBodyBridge(options: PetBodyBridgeOptions): PetBodyBrid
 
   const bodyCoordinator = createPetBodyCoordinator({
     player: motionPlayer,
-    getBindings: (metadata, outfitId) => getMotionOutfitBindings(metadata as unknown as MotionPetMetadata, outfitId),
+    getBindings: bindingsFor,
     now: () => performance.now(),
     random: Math.random,
     onResult: (result) => ipcRenderer.send("openpets:pet-body-result", result),
