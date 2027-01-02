@@ -1,5 +1,6 @@
 import React from "react";
 import {
+  IconBrandDiscord,
   IconBrandGithub,
   IconBrandInstagram,
   IconBrandTiktok,
@@ -13,6 +14,8 @@ export function SocialBrandIcon({ id, size = 16 }: {
   readonly size?: number;
 }): React.ReactElement {
   switch (id) {
+    case "discord":
+      return <IconBrandDiscord size={size} aria-hidden="true" />;
     case "x":
       return <IconBrandX size={size} aria-hidden="true" />;
     case "instagram":

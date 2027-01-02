@@ -4923,7 +4923,7 @@ dialog.cc-modal.cc-confirm-dialog {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 4px;
   padding-top: 2px;
 }
 

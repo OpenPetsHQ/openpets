@@ -149,9 +149,11 @@ test("extracted Control Center IPC routes enforce sender authorization and bound
   );
   assert.deepEqual(openedUrls, []);
 
+  await handlers.get("openpets:open-social-link")!({ sender: { id: 7 } }, "discord");
   await handlers.get("openpets:open-social-link")!({ sender: { id: 7 } }, "x");
   await handlers.get("openpets:open-social-link")!({ sender: { id: 7 } }, "github");
   assert.deepEqual(openedUrls, [
+    "https://discord.gg/W5chFQCCFX",
     "https://x.com/openpetsdev",
     "https://github.com/OpenPetsHQ/openpets",
   ]);

@@ -1,4 +1,4 @@
-export type OpenPetsSocialId = "x" | "instagram" | "tiktok" | "github";
+export type OpenPetsSocialId = "discord" | "x" | "instagram" | "tiktok" | "github";
 
 export interface OpenPetsSocialLink {
   readonly id: OpenPetsSocialId;
@@ -12,6 +12,12 @@ export interface OpenPetsSocialLink {
  * Keep planned or unverified channels out until they are publicly live.
  */
 export const OPENPETS_SOCIAL_LINKS: readonly OpenPetsSocialLink[] = [
+  {
+    id: "discord",
+    label: "Discord",
+    handle: "discord.gg/W5chFQCCFX",
+    href: "https://discord.gg/W5chFQCCFX",
+  },
   {
     id: "x",
     label: "X",
