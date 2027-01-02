@@ -10,6 +10,15 @@ import {
   parseStudioMotionUnlocksSnapshot,
   STUDIO_PROJECT_ID_PATTERN,
 } from "./studio-contract.js";
+import {
+  parseStudioAddableClips,
+  parseStudioClips,
+  parseStudioPetKind,
+  STUDIO_PET_KINDS,
+  type StudioAddableClip,
+  type StudioPetKind,
+  type StudioProjectClip,
+} from "./studio-clips-contract.js";
 import type {
   StudioAccountSummary,
   StudioMotionUnlocksSnapshot,
@@ -27,12 +36,19 @@ export interface StudioActionCosts {
   readonly regenerate: number;
   readonly eyes: number;
   readonly activity: number;
+  /** One more clip, for the kinds of pets made of clips; 0 for a Classic pet. */
+  readonly clip: number;
 }
+
+/** What each kind of pet costs. A kind Studio does not make right now is missing. */
+export type StudioKindCosts = Readonly<Partial<Record<StudioPetKind, StudioActionCosts>>> & {
+  readonly classic: StudioActionCosts;
+};
 
 export interface StudioAccountOverview {
   readonly user: StudioAccountSummary;
   readonly credits: StudioCreditsSummary;
-  readonly costs: StudioActionCosts;
+  readonly kindCosts: StudioKindCosts;
 }
 
 export interface StudioCreditPack {
@@ -88,7 +104,7 @@ export type StudioCreditsSnapshot =
   | {
       readonly signedIn: true;
       readonly credits: StudioCreditsSummary;
-      readonly costs: StudioActionCosts;
+      readonly kindCosts: StudioKindCosts;
     };
 
 export const STUDIO_STYLE_IDS = [
@@ -222,6 +238,8 @@ export interface StudioNewOutfit {
 
 export interface StudioProjectSummary {
   readonly id: string;
+  /** Classic pets have `rows` and an atlas; Motion and Pixel pets have `clips`. */
+  readonly kind: StudioPetKind;
   readonly name: string;
   readonly petId: string;
   readonly concept: string;
@@ -237,6 +255,8 @@ export interface StudioProjectSummary {
   readonly assetQuery: string;
   readonly candidates: readonly StudioProjectCandidate[];
   readonly rows: readonly StudioProjectRow[];
+  readonly clips: readonly StudioProjectClip[];
+  readonly addableClips: readonly StudioAddableClip[];
   readonly sharing: StudioProjectSharing;
   readonly costs: StudioActionCosts;
   /** The official pet this project is the user's own copy of. */
@@ -285,6 +305,31 @@ export const defaultStudioActionCosts: StudioActionCosts = {
   regenerate: 1,
   eyes: 3,
   activity: 1,
+  clip: 0,
+};
+
+/** A whole new pet: one look, and all animations it comes with. */
+export function studioPetPrice(costs: StudioActionCosts): number {
+  return costs.look + costs.animate;
+}
+
+/** The costs of a Motion or Pixel pet: every clip it comes with, each at the same price. */
+function clipPetCosts(clip: number, includedClips: number): StudioActionCosts {
+  return {
+    ...defaultStudioActionCosts,
+    animate: clip * includedClips,
+    regenerate: clip,
+    eyes: 0,
+    activity: 0,
+    clip,
+  };
+}
+
+/** Shown until Studio has answered. */
+export const defaultStudioKindCosts: Readonly<Record<StudioPetKind, StudioActionCosts>> = {
+  classic: defaultStudioActionCosts,
+  motion: clipPetCosts(5, 8),
+  pixel: clipPetCosts(1, 10),
 };
 
 function asRecord(value: unknown, label: string): Record<string, unknown> {
@@ -369,20 +414,32 @@ export function parseStudioCreditsSummary(raw: unknown): StudioCreditsSummary {
   return { balance: asInt(obj.balance, 0) };
 }
 
-export function parseStudioActionCosts(raw: unknown): StudioActionCosts {
+export function parseStudioActionCosts(raw: unknown, kind: StudioPetKind = "classic"): StudioActionCosts {
+  const defaults = defaultStudioKindCosts[kind];
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
-    return defaultStudioActionCosts;
+    return defaults;
   }
   const obj = raw as Record<string, unknown>;
   return {
-    look: Math.max(0, asInt(obj.look, defaultStudioActionCosts.look)),
-    maxLooks: Math.max(1, asInt(obj.maxLooks, defaultStudioActionCosts.maxLooks)),
-    retryLook: Math.max(0, asInt(obj.retryLook, defaultStudioActionCosts.retryLook)),
-    animate: Math.max(0, asInt(obj.animate, defaultStudioActionCosts.animate)),
-    regenerate: Math.max(0, asInt(obj.regenerate, defaultStudioActionCosts.regenerate)),
-    eyes: Math.max(0, asInt(obj.eyes, defaultStudioActionCosts.eyes)),
-    activity: Math.max(0, asInt(obj.activity, defaultStudioActionCosts.activity)),
+    look: Math.max(0, asInt(obj.look, defaults.look)),
+    maxLooks: Math.max(1, asInt(obj.maxLooks, defaults.maxLooks)),
+    retryLook: Math.max(0, asInt(obj.retryLook, defaults.retryLook)),
+    animate: Math.max(0, asInt(obj.animate, defaults.animate)),
+    regenerate: Math.max(0, asInt(obj.regenerate, defaults.regenerate)),
+    eyes: Math.max(0, asInt(obj.eyes, defaults.eyes)),
+    activity: Math.max(0, asInt(obj.activity, defaults.activity)),
+    clip: Math.max(0, asInt(obj.clip, defaults.clip)),
   };
+}
+
+/** Studio from before there were kinds lists none, and only makes Classic pets. */
+function parseStudioKindCosts(raw: unknown, classic: StudioActionCosts): StudioKindCosts {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return { classic };
+  }
+  const offered = raw as Record<string, unknown>;
+  const costsOf = (kind: StudioPetKind) => (kind in offered ? { [kind]: parseStudioActionCosts(offered[kind], kind) } : {});
+  return { classic, ...costsOf("motion"), ...costsOf("pixel") };
 }
 
 export function parseStudioAccountOverviewFromMe(raw: unknown, origin: string): StudioAccountOverview {
@@ -390,7 +447,7 @@ export function parseStudioAccountOverviewFromMe(raw: unknown, origin: string): 
   return {
     user: parseStudioAccountFromMe(root, origin),
     credits: parseStudioCreditsSummary(root.credits),
-    costs: parseStudioActionCosts(root.costs),
+    kindCosts: parseStudioKindCosts(root.kinds, parseStudioActionCosts(root.costs)),
   };
 }
 
@@ -646,10 +703,13 @@ export function parseStudioProjectSummary(raw: unknown, origin: string): StudioP
     ? (obj.sharing as Record<string, unknown>)
     : {};
 
-  const atlasUrl = atlasUrlOf(baseOrigin, id, atlasVersion, assetQuery);
+  const kind = parseStudioPetKind(obj.kind);
+  // The version of a pet made of clips counts up the same way, but there is no atlas behind it.
+  const atlasUrl = kind === "classic" ? atlasUrlOf(baseOrigin, id, atlasVersion, assetQuery) : null;
 
   return {
     id,
+    kind,
     name,
     petId,
     concept,
@@ -667,12 +727,14 @@ export function parseStudioProjectSummary(raw: unknown, origin: string): StudioP
     assetQuery,
     candidates,
     rows,
+    clips: parseStudioClips(obj.clips, `${baseOrigin}/api/projects/${encodedId}/files`, assetQuery),
+    addableClips: parseStudioAddableClips(obj.addableClips),
     sharing: {
       public: asBool(sharingRaw.public, false),
       hidden: asBool(sharingRaw.hidden, false),
       hearts: Math.max(0, asInt(sharingRaw.hearts, 0)),
     },
-    costs: parseStudioActionCosts(obj.costs),
+    costs: parseStudioActionCosts(obj.costs, kind),
     galleryPetId: parseGalleryPetId(obj.importedFrom),
     outfits: parseOutfits(obj.wardrobe, baseOrigin),
     outfitOf: parseOutfitOwner(obj.outfitOf),

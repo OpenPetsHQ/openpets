@@ -460,7 +460,7 @@ function ControlCenter() {
       <BuyCreditsDialog
         api={api}
         balance={credits.balance}
-        costs={credits.costs}
+        kindCosts={credits.kindCosts}
         options={credits.buyOptions}
         lastBillingEvent={credits.lastBillingEvent}
         checkoutPending={credits.checkoutPending}

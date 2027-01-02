@@ -112,11 +112,32 @@ flowchart LR
 `apps/desktop/src/renderer/src/studio/`, styled by `studio.css`.
 
 - **Home** (`StudioPage.tsx`): pets still being made, then finished pets, all on the card and grid Get pets uses. A pet waiting for the user has a Continue button, one being drawn has a progress bar. The header shows the balance, which opens Credits. Without any pets, or signed out, `StudioWelcome` explains what Studio does and costs.
-- **Create** (`CreatePetDialog.tsx`): one form that starts with the kind of pet (`PetKindPicker.tsx`: Classic is picked; Motion, Pixel and 3D are shown as coming soon, because Studio cannot make them yet), then name and description beside the photos, the styles in one row below, and the number of looks next to the price it changes (`DrawLooksFooter.tsx`, shared with the outfit form). A photo is marked optional; once there is one, the description is. Auto shows an icon instead of a cat, because it is not a style of its own. Short on credits, it opens Buy credits and returns to the filled-in form; it never sends the order by itself.
-- **One pet** (`StudioProjectDetailView.tsx`): the pet page's header with progress steps until the pet is ready. Choosing and drawing looks happens on the shared `pets/PetStage.tsx` (`LookStage`). After that the page is a workspace (`AnimationWorkspace`): every animation on one side and the picked one beside them, with what can be done about it ([below](#putting-an-animation-right)). It is deliberately not the page an installed pet has, which is for enjoying a pet, but the tiles and animation names are the same (`ClassicAnimationGrid`). While a pet is worked on it stands on transparent squares; its own backdrop color is for finished pets, on cards and when shared. The left run is a free mirror of the right run, so when both failed only the right one is redone. Both looking directions are one animation, `eyes`.
+- **Create** (`CreatePetDialog.tsx`): one form that starts with the kind of pet (`PetKindPicker.tsx`: each [kind](#kinds-of-pets) with the price of a whole pet, and a line on what it can and cannot do; 3D is shown as coming soon, and so is a kind Studio does not offer), then name and description beside the photos, the styles in one row below, and the number of looks next to the price it changes (`DrawLooksFooter.tsx`, shared with the outfit form). A photo is marked optional; once there is one, the description is. Auto shows an icon instead of a cat, because it is not a style of its own. Short on credits, it opens Buy credits and returns to the filled-in form; it never sends the order by itself.
+- **One pet** (`StudioProjectDetailView.tsx`): the pet page's header with progress steps until the pet is ready. Choosing and drawing looks happens on the shared `pets/PetStage.tsx` (`LookStage`). After that the page is a workspace (`AnimationWorkspace`): every animation on one side and the picked one beside them, with what can be done about it ([below](#putting-an-animation-right)). It is deliberately not the page an installed pet has, which is for enjoying a pet, but the tiles and animation names are the same (`ClassicAnimationGrid`). A Motion or Pixel pet has a workspace of its own ([Kinds of pets](#kinds-of-pets)). While a pet is worked on it stands on transparent squares; its own backdrop color is for finished pets, on cards and when shared. The left run is a free mirror of the right run, so when both failed only the right one is redone. Both looking directions are one animation, `eyes`.
 - **State** (`use-studio-projects.ts`, `studio-project-state.ts`): polls while anything is being drawn, extra looks included. Studio signs its picture links anew in every answer, so an unchanged picture keeps its old link until shortly before that expires; otherwise it would reload on every poll.
 - **Paid actions** (`use-project-actions.ts`): Studio refuses to approve, retry or redo work that is already running. Creating a pet has no such guard, so after an unclear answer the app looks for the new pet instead of ordering again.
 - **Balance**: unknown (`null`) is not zero. A failed balance request never sends anyone to Buy credits.
+
+### Kinds of pets
+
+Studio makes Classic, Motion and Pixel pets. `studio/studio-clips-contract.ts` names the kinds and reads what Motion and Pixel pets are made of.
+
+| | Classic | Motion | Pixel |
+|---|---|---|---|
+| Made of | Rows of a spritesheet | Filmed clips | Clips drawn in true pixels |
+| A whole pet with one look | 12 credits | 41 credits | 11 credits |
+| A redo, or one more animation | 1 credit | 5 credits | 1 credit |
+| Styles | All | All but Pixel | None; it is always pixel art |
+| Extras | Activities (website), outfits, sharing | Ready-made extras and tricks in the owner's words | Tricks in the owner's words |
+
+- **Prices** come from Studio (`kinds` in `/api/auth/me`, kept as `kindCosts`); the numbers above are today's. A kind Studio leaves out cannot be picked.
+- **The list of pets** is asked for with `?kinds=classic,motion,pixel`. Without it Studio answers with Classic pets only, so apps from before there were kinds never get a pet they cannot show.
+- **A clip** has takes, like a Classic animation has versions. Each take has a moving preview and a still (`ClipPicture.tsx` shows the still, and the moving one when picked or pointed at, so a page of clips stays light).
+- **The workspace** (`ClipWorkspace.tsx`) has the same shape as a Classic pet's: the clips on one side, the picked one beside them (`ClipPanel.tsx`) with its versions and a redo. Under the clips is what else the pet can learn: a trick described in the owner's own words (`NewTrickDialog.tsx`), and ready-made animations. Those can be taken out again; the ones every pet comes with cannot.
+- **A failed clip** is refunded and does not hold up the rest. A pet can be added to the desktop once it can stand and walk.
+- **Not yet:** outfits, remixes and sharing for Motion and Pixel pets, and 3D pets. The website shows Classic pets only.
+
+How Studio makes them is in `web/studio/README.md`.
 
 ### Outfits and remixes
 
@@ -170,7 +191,7 @@ Buying credits has two places, because it is two different jobs. Both use `Credi
 - **Credits page** (`CreditsPage.tsx`, from the profile menu and the balance in Studio's header): the balance and what it is enough for, the packs, what credits pay for (`CreditUses.tsx`), [free credits](#free-credits), help, and past purchases.
 - **Top-up dialog** (`BuyCreditsDialog.tsx`): opens only when someone is short of credits in the middle of something, so that work is still there afterwards. It holds the packs and nothing else, and after paying it offers the one button that goes on with what they were doing.
 
-A pack shows as many pets as it is good for (`PetGang.tsx`), what one pet comes to, and how much is saved against the dearest pack. Credits only make Classic pets for now, and the picker says so. Every pack has its own buy button with the price. Only one pack stands out: the smallest that covers what is missing, else the best value. Checkout opens in the browser.
+A pack shows as many pets as it is good for (`PetGang.tsx`), what one pet comes to, and how much is saved against the dearest pack. Packs count in Classic pets; a line under them says what a Motion and a Pixel pet take. Every pack has its own buy button with the price. Only one pack stands out: the smallest that covers what is missing, else the best value. Checkout opens in the browser.
 
 ### Free credits
 

@@ -13,7 +13,7 @@ import { useI18n } from "../i18n.js";
 import { PetStage } from "../pets/PetStage.js";
 import { CreditCost } from "./CreditCost.js";
 import { LookCountPicker } from "./LookCountPicker.js";
-import { StylePicker } from "./StylePicker.js";
+import { StylePicker, stylesFor } from "./StylePicker.js";
 import { studioArtUrl } from "./studio-art.js";
 import { isJobRunning } from "./studio-project-state.js";
 import type { StudioProjectAction } from "./use-project-actions.js";
@@ -195,6 +195,11 @@ function LookTile({ look, petName, retryCost, selected, busy, onPick, onRetry }:
   );
 }
 
+function moreLooksHint(project: StudioProjectSummary): string {
+  if (project.outfitOf !== null) return "cc.outfits.view.moreLooks";
+  return stylesFor(project.kind).length > 0 ? "cc.studio.detail.changeBody" : "cc.studio.detail.changeWords";
+}
+
 /** Another round of looks, from the same description and style or changed ones. */
 function MoreLooks({ api, project, busyId, startsOpen, isDrawing, onRun }: LookStageProps & {
   readonly startsOpen: boolean;
@@ -217,6 +222,7 @@ function MoreLooks({ api, project, busyId, startsOpen, isDrawing, onRun }: LookS
   const isMissingIdea = !concept.trim() && project.photoCount === 0;
   // What an outfit is, and the pet wearing it, are settled; there is only another try.
   const isOutfit = project.outfitOf !== null;
+  const styles = stylesFor(project.kind);
 
   const drawMore = () => {
     const before = project.candidates.length;
@@ -244,7 +250,7 @@ function MoreLooks({ api, project, busyId, startsOpen, isDrawing, onRun }: LookS
       >
         <span>
           <strong>{t("cc.studio.detail.changeTitle")}</strong>
-          <small>{t(isOutfit ? "cc.outfits.view.moreLooks" : "cc.studio.detail.changeBody")}</small>
+          <small>{t(moreLooksHint(project))}</small>
         </span>
         <IconChevronDown size={17} aria-hidden="true" />
       </button>
@@ -264,7 +270,9 @@ function MoreLooks({ api, project, busyId, startsOpen, isDrawing, onRun }: LookS
                   onChange={(event) => setConcept(event.target.value)}
                 />
               </div>
-              <StylePicker value={style} disabled={locked} onChange={setStyle} />
+              {styles.length > 0 && (
+                <StylePicker styles={styles} value={style} disabled={locked} onChange={setStyle} />
+              )}
             </>
           )}
           <div className="cc-studio-more-foot">

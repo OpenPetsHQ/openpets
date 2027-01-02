@@ -2,9 +2,22 @@ import React, { useRef } from "react";
 import { IconCheck, IconSparkles } from "@tabler/icons-react";
 
 import { STUDIO_STYLE_IDS, type StudioStyleId } from "../../../studio/studio-billing-contract.js";
+import type { StudioPetKind } from "../../../studio/studio-clips-contract.js";
 import { useI18n } from "../i18n.js";
 import { studioStyleArtUrl } from "./studio-art.js";
 import { studioStyleLabelKeys } from "./studio-labels.js";
+
+/** A Pixel pet is pixel art and nothing else, so it has no styles to pick from. */
+export function stylesFor(kind: StudioPetKind): readonly StudioStyleId[] {
+  switch (kind) {
+    case "classic":
+      return STUDIO_STYLE_IDS;
+    case "motion":
+      return STUDIO_STYLE_IDS.filter((styleId) => styleId !== "pixel");
+    case "pixel":
+      return [];
+  }
+}
 
 /** The styles fill one row or two, depending on the space there is. */
 function countColumns(buttons: ReadonlyArray<HTMLButtonElement | null>): number {
@@ -12,8 +25,7 @@ function countColumns(buttons: ReadonlyArray<HTMLButtonElement | null>): number 
   return Math.max(1, buttons.filter((button) => button?.offsetTop === firstRowTop).length);
 }
 
-function nextStyleIndex(key: string, index: number, columns: number): number | null {
-  const count = STUDIO_STYLE_IDS.length;
+function nextStyleIndex(key: string, index: number, columns: number, count: number): number | null {
   switch (key) {
     case "ArrowRight":
       return (index + 1) % count;
@@ -33,7 +45,8 @@ function nextStyleIndex(key: string, index: number, columns: number): number | n
 }
 
 /** The art styles, each shown on the same cat. Auto is no style of its own, so it has an icon instead. */
-export function StylePicker({ value, disabled, onChange }: {
+export function StylePicker({ styles, value, disabled, onChange }: {
+  readonly styles: readonly StudioStyleId[];
   readonly value: StudioStyleId;
   readonly disabled: boolean;
   readonly onChange: (next: StudioStyleId) => void;
@@ -42,8 +55,8 @@ export function StylePicker({ value, disabled, onChange }: {
   const buttonsRef = useRef<Array<HTMLButtonElement | null>>([]);
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
-    const nextIndex = nextStyleIndex(event.key, index, countColumns(buttonsRef.current));
-    const next = nextIndex === null ? undefined : STUDIO_STYLE_IDS[nextIndex];
+    const nextIndex = nextStyleIndex(event.key, index, countColumns(buttonsRef.current), styles.length);
+    const next = nextIndex === null ? undefined : styles[nextIndex];
     if (nextIndex === null || !next) return;
     event.preventDefault();
     onChange(next);
@@ -52,7 +65,7 @@ export function StylePicker({ value, disabled, onChange }: {
 
   return (
     <div className="cc-studio-styles" role="radiogroup" aria-label={t("cc.studio.create.styleLabel")}>
-      {STUDIO_STYLE_IDS.map((styleId, index) => {
+      {styles.map((styleId, index) => {
         const selected = value === styleId;
         return (
           <button

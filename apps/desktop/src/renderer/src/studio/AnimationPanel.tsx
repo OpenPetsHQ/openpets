@@ -3,7 +3,6 @@ import {
   IconAlertTriangle,
   IconArrowsLeftRight,
   IconCheck,
-  IconChevronRight,
   IconLoader2,
   IconRefresh,
   IconResize,
@@ -16,6 +15,7 @@ import { useI18n } from "../i18n.js";
 import { catalogV2SpriteLayout, type PetSpriteLayout } from "../pet-preview-state.js";
 import { isVersionInUse, listAnimationVersions, type AnimationVersion } from "./animation-versions.js";
 import { CreditCost } from "./CreditCost.js";
+import { FixRow } from "./FixRow.js";
 import { frameCell } from "./frame-size.js";
 import { studioArtUrl } from "./studio-art.js";
 import { studioAnimationInfo, studioVersionLabelKeys } from "./studio-labels.js";
@@ -270,28 +270,5 @@ function VersionMark({ isLoading }: { readonly isLoading: boolean }) {
     <span className="cc-version-mark">
       {isLoading ? <IconLoader2 className="cc-spin" aria-hidden="true" /> : <IconCheck aria-hidden="true" />}
     </span>
-  );
-}
-
-function FixRow({ icon, title, hint, cost, isAdvised = false, disabled, onClick }: {
-  readonly icon: React.ReactNode;
-  readonly title: string;
-  readonly hint: string;
-  readonly cost?: React.ReactNode;
-  /** Studio found something wrong that this puts right; the hint says what. */
-  readonly isAdvised?: boolean;
-  readonly disabled: boolean;
-  readonly onClick: () => void;
-}) {
-  return (
-    <button type="button" className={`cc-fix-row ${isAdvised ? "is-advised" : ""}`} disabled={disabled} onClick={onClick}>
-      <span className="cc-fix-row-icon">{icon}</span>
-      <span className="cc-fix-row-text">
-        <strong>{title}</strong>
-        <span>{hint}</span>
-      </span>
-      {cost && <span className="cc-fix-row-cost">{cost}</span>}
-      <IconChevronRight className="cc-fix-row-open" aria-hidden="true" />
-    </button>
   );
 }

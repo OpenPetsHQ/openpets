@@ -4,7 +4,7 @@ import { IconSparkles } from "@tabler/icons-react";
 import type { ControlCenterApi } from "../../../ipc/control-center-ipc-contract.js";
 import {
   outfitVersion,
-  type StudioActionCosts,
+  type StudioKindCosts,
   type StudioBillingLinkEvent,
   type StudioProjectSummary,
   type StudioProjectOutfit,
@@ -40,7 +40,7 @@ export function StudioPage({
   signedIn,
   sessionLoaded,
   balance,
-  costs,
+  kindCosts,
   creditsError,
   lastBillingEvent,
   projects,
@@ -73,7 +73,7 @@ export function StudioPage({
   readonly sessionLoaded: boolean;
   /** Null while unknown; Studio then decides whether a paid action can go ahead. */
   readonly balance: number | null;
-  readonly costs: StudioActionCosts;
+  readonly kindCosts: StudioKindCosts;
   readonly creditsError: string | null;
   readonly lastBillingEvent: StudioBillingLinkEvent | null;
   readonly projects: readonly StudioProjectSummary[];
@@ -333,7 +333,7 @@ export function StudioPage({
       {showsWelcome && (
         <StudioWelcome
           signedIn={signedIn}
-          costs={costs}
+          kindCosts={kindCosts}
           onCreate={() => setCreateOpen(true)}
           onSignIn={() => onOpenSignIn(true)}
           onBrowsePets={onOpenGetPets}
@@ -388,7 +388,7 @@ export function StudioPage({
         isOpen={createOpen}
         api={api}
         balance={balance}
-        costs={costs}
+        kindCosts={kindCosts}
         projects={projects}
         onClose={() => setCreateOpen(false)}
         onCreated={(created) => {

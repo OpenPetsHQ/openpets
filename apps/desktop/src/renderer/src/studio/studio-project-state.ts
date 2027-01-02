@@ -5,6 +5,7 @@ import {
   type StudioProjectRow,
   type StudioProjectSummary,
 } from "../../../studio/studio-billing-contract.js";
+import type { StudioClipTake, StudioProjectClip } from "../../../studio/studio-clips-contract.js";
 import type { ComposerPetOption } from "../feed/composer-pet-option.js";
 import { catalogV2SpriteLayout } from "../pet-preview-state.js";
 import { findAnimationWarning } from "./animation-versions.js";
@@ -27,7 +28,7 @@ export function isStudioProjectWorking(project: StudioProjectSummary): boolean {
   if (project.approvedCandidate === null) {
     return project.candidates.some((candidate) => isJobRunning(candidate.status));
   }
-  return project.rows.some((row) => isJobRunning(row.status));
+  return project.rows.some((row) => isJobRunning(row.status)) || project.clips.some((clip) => isJobRunning(clip.status));
 }
 
 /** The outfits of a finished pet are drawn too, without the pet itself being worked on. */
@@ -62,6 +63,7 @@ export function keepLoadedPictures(
       const before = previous.outfits.find((item) => item.projectId === outfit.projectId);
       return before ? { ...outfit, atlasUrl: keepLoadedAtlas(before, outfit, nowMs) } : outfit;
     }),
+    clips: next.clips.map((clip) => keepLoadedTakes(previous.clips.find((item) => item.id === clip.id), clip, nowMs)),
     rows: next.rows.map((row) => keepLoadedStrips(previous.rows.find((item) => item.id === row.id), row, nowMs)),
     candidates: next.candidates.map((candidate) => {
       const before = previous.candidates.find((item) => item.id === candidate.id);
@@ -101,6 +103,54 @@ function keepLoadedStrips(
       const before = loaded.get(take.id);
       return before && isLinkStillGood(before, nowMs) ? { ...take, stripUrl: before } : take;
     }),
+  };
+}
+
+function keepLoadedTakes(
+  previous: StudioProjectClip | undefined,
+  next: StudioProjectClip,
+  nowMs: number,
+): StudioProjectClip {
+  const loaded = new Map(previous?.takes.map((take) => [take.id, take]));
+  return {
+    ...next,
+    takes: next.takes.map((take) => {
+      const before = loaded.get(take.id);
+      return before?.previewUrl && isLinkStillGood(before.previewUrl, nowMs) ? before : take;
+    }),
+  };
+}
+
+/** The version of a clip that is in the pet. */
+export function clipInUse(clip: StudioProjectClip): StudioClipTake | null {
+  return clip.takes.find((take) => take.id === clip.takeId) ?? null;
+}
+
+/** A failed redo leaves a clip as it was, so what counts is whether there is something to show. */
+export function clipState(clip: StudioProjectClip): "working" | "done" | "failed" {
+  if (isJobRunning(clip.status)) return "working";
+  return clip.takeId === null ? "failed" : "done";
+}
+
+/** The still and the moving picture that stand for a finished pet made of clips. */
+export function studioPetClip(project: StudioProjectSummary): StudioClipTake | null {
+  const idle = project.clips.find((clip) => clip.id === "clip-idle");
+  return idle ? clipInUse(idle) : null;
+}
+
+/** How many of a pet's animations are made, whatever its kind. */
+export function studioAnimationProgress(project: StudioProjectSummary): {
+  readonly done: number;
+  readonly failed: number;
+  readonly total: number;
+} {
+  const states = project.kind === "classic"
+    ? listStudioAnimations(project.rows).map((animation) => animation.status)
+    : project.clips.map(clipState);
+  return {
+    done: states.filter((state) => state === "done").length,
+    failed: states.filter((state) => state === "failed").length,
+    total: states.length,
   };
 }
 
@@ -199,6 +249,11 @@ export function isOnDesktop(project: StudioProjectSummary, installedPetIds: Read
 }
 
 export type StudioPetVisibility = "private" | "public" | "hidden";
+
+/** Studio only publishes Classic pets so far. */
+export function canShareStudioPet(project: StudioProjectSummary): boolean {
+  return project.kind === "classic";
+}
 
 /** Who can see a finished pet; a shared pet can still be hidden by a moderator. */
 export function studioPetVisibility(project: StudioProjectSummary): StudioPetVisibility {

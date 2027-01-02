@@ -34,6 +34,7 @@ export const nothingToMake: PetMakeover = { project: null, outfitTarget: null, r
 /** An own pet can be dressed once it is finished, while there is room for another outfit. */
 export function canAddOutfit(project: StudioProjectSummary): boolean {
   return project.status === "ready"
+    && project.kind === "classic"
     && project.outfitOf === null
     && project.outfits.length < STUDIO_PROJECT_LIMITS.maxOutfits;
 }

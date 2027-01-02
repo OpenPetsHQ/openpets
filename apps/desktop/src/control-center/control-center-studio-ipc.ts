@@ -35,6 +35,7 @@ import {
   stripeCheckoutSessionIdPattern,
   type StudioBillingLinkParseResult,
 } from "../studio/studio-billing-link-protocol.js";
+import { parseStudioPetKind } from "../studio/studio-clips-contract.js";
 import { readInviteCode } from "../studio/earn-contract.js";
 import type { MotionUnlocksService } from "../studio/motion-unlocks-service.js";
 import type { StudioClient } from "../studio/studio-client.js";
@@ -44,6 +45,7 @@ import {
   type StudioResult,
 } from "../studio/studio-contract.js";
 import type { StudioSessionStore } from "../studio/studio-session.js";
+import { installStudioClipsIpcHandlers } from "./control-center-studio-clips-ipc.js";
 import type { ControlCenterFeedOpenDialogOptions } from "./control-center-feed-ipc.js";
 import {
   detectImageFormat,
@@ -333,7 +335,7 @@ export function installControlCenterStudioIpcHandlers({
       data: {
         signedIn: true,
         credits: overview.data.credits,
-        costs: overview.data.costs,
+        kindCosts: overview.data.kindCosts,
       } satisfies StudioCreditsSnapshot,
     };
   });
@@ -521,6 +523,7 @@ export function installControlCenterStudioIpcHandlers({
     const input = rawInput as Record<string, unknown>;
     const name = typeof input.name === "string" ? input.name.trim().slice(0, STUDIO_PROJECT_LIMITS.maxName) : "";
     const concept = typeof input.concept === "string" ? input.concept.trim().slice(0, STUDIO_PROJECT_LIMITS.maxConcept) : "";
+    const kind = parseStudioPetKind(input.kind);
     const style: StudioStyleId = isStudioStyleId(input.style) ? input.style : "auto";
     const looks = typeof input.looks === "number" && Number.isInteger(input.looks)
       ? Math.max(1, Math.min(STUDIO_PROJECT_LIMITS.maxLooks, input.looks))
@@ -553,6 +556,7 @@ export function installControlCenterStudioIpcHandlers({
       return { ok: false, kind: "validation", message: "Describe your pet or add a reference photo." };
     }
     const created = await client.createProject(tokenResult.data, {
+      kind,
       name,
       concept,
       style,
@@ -785,6 +789,8 @@ export function installControlCenterStudioIpcHandlers({
     }
     return updated;
   });
+
+  installStudioClipsIpcHandlers({ registerHandle, client, requireToken, notifyCreditsChanged });
 
   registerHandle("openpets:studio-animation-frames", async (_event, rawProjectId: unknown, rawTakes: unknown) => {
     const tokenResult = requireToken();

@@ -20,11 +20,12 @@ import { PetFormatBadge } from "../pets/PetFormatBadge.js";
 import { PageNotice } from "../shell/page-kit.js";
 import { useErrorToast } from "../shell/toasts.js";
 import { AnimationWorkspace } from "./AnimationWorkspace.js";
+import { ClipWorkspace } from "./ClipWorkspace.js";
 import { EditPetDetailsDialog } from "./EditPetDetailsDialog.js";
 import { LookStage } from "./LookStage.js";
 import { VisibilityLabel } from "./StudioPetVisibility.js";
-import { studioStatusLabelKeys } from "./studio-labels.js";
-import { studioPetVisibility } from "./studio-project-state.js";
+import { studioKindFormats, studioStatusLabelKeys } from "./studio-labels.js";
+import { canShareStudioPet, studioPetVisibility } from "./studio-project-state.js";
 import { StudioOutfits } from "./StudioOutfits.js";
 import { StudioPetTabs, type StudioPetTab } from "./StudioPetTabs.js";
 import type { OpenBuyCreditsOptions } from "./use-studio-credits.js";
@@ -136,6 +137,8 @@ export function StudioProjectDetailView({
   const step = currentStep(project);
 
   const isReady = step === 2;
+  // The other kinds are made of clips, and cannot wear outfits yet.
+  const isClassic = project.kind === "classic";
 
   return (
     <div className="cc-studio-detail">
@@ -180,16 +183,16 @@ export function StudioProjectDetailView({
             </button>
           </div>
           <div className="cc-pet-meta">
-            <span className="cc-pet-meta-item"><PetFormatBadge isMotion={false} /></span>
+            <span className="cc-pet-meta-item"><PetFormatBadge {...studioKindFormats[project.kind]} /></span>
             <span className="cc-pet-meta-item">
-              {isReady
+              {isReady && canShareStudioPet(project)
                 ? <VisibilityLabel visibility={studioPetVisibility(project)} />
                 : t(studioStatusLabelKeys[project.status])}
             </span>
           </div>
         </div>
         <div className="cc-studio-pet-actions">
-          {isReady && (
+          {isReady && canShareStudioPet(project) && (
             <Button variant="secondary" icon={<IconShare />} disabled={currentBusyId !== null} onClick={onShare}>
               {t("cc.studio.share.button")}
             </Button>
@@ -246,7 +249,7 @@ export function StudioProjectDetailView({
         />
       )}
 
-      {isReady && (
+      {isReady && isClassic && (
         <StudioPetTabs pet={project} shown={tab} onShow={setTab} onNewOutfit={onNewOutfit} />
       )}
 
@@ -254,7 +257,10 @@ export function StudioProjectDetailView({
       {isReady && tab === "outfits" && (
         <StudioOutfits pet={project} onOpen={onOpenOutfit} onNew={onNewOutfit} />
       )}
-      {step > 0 && !(isReady && tab === "outfits") && (
+      {step > 0 && !isClassic && (
+        <ClipWorkspace api={api} project={project} busyId={currentBusyId} onRun={run} />
+      )}
+      {step > 0 && isClassic && !(isReady && tab === "outfits") && (
         <AnimationWorkspace
           api={api}
           project={project}
