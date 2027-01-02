@@ -14,6 +14,7 @@ import zipfile
 from datetime import datetime, timezone
 from functools import cached_property
 from pathlib import Path
+from types import SimpleNamespace
 
 from PIL import Image, ImageOps
 
@@ -113,7 +114,9 @@ def load(name):
     if name == "sir-bones":
         return knight.COLOURS, knight.clips(), KNIGHT_TRICKS, knight.SIZE, knight.FLOOR, knight.UNITS
     if name == "skeleton":
-        return skeleton.COLOURS, skeleton.clips(), SKELETON_TRICKS, TINY_SIZE, FLOOR, 12
+        bones = SimpleNamespace(still=skeleton.whole(), low=skeleton.whole(head=(0, 1)), shut=skeleton.whole(eyes="shut"), body=FLOOR - 4)
+        clips = {**skeleton.clips(), "eat": (tricks.eat_cookie(bones), 100), "read": (tricks.read_book(bones), 130)}
+        return skeleton.COLOURS, clips, SKELETON_TRICKS, TINY_SIZE, FLOOR, 12
     return *tiny_clips(name), TINY_SIZE, FLOOR, 12
 
 
