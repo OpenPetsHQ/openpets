@@ -60,7 +60,7 @@ export function ClipWorkspace({ api, project, busyId, onRun }: {
     if (clipState(clip) === "failed") return t("cc.studio.detail.animFailed");
     if (clipState(clip) === "working") return null;
     if (clip.error) return t("cc.studio.detail.keptEarlier");
-    return clip.isFlagged ? t("cc.studio.detail.flagged") : null;
+    return clipInUse(clip)?.isFlagged ? t("cc.studio.detail.flagged") : null;
   };
 
   const redo = (note: string) => {

@@ -121,7 +121,8 @@ function ProgressFooter({ label, percent }: { readonly label: string; readonly p
 function useStyleAndAge(project: StudioProjectSummary): string {
   const { t, locale } = useI18n();
   const age = formatTimeAgo(project.createdAt, locale);
-  if (project.style === "auto") return age;
+  // A Pixel pet's only style is already on its badge.
+  if (project.style === "auto" || project.kind === "pixel") return age;
   return `${t(studioStyleLabelKeys[project.style])} · ${age}`;
 }
 

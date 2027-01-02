@@ -30,7 +30,7 @@ export function ClipPanel({ project, clip, note, busy, switchingTo, reducedMotio
   const titleId = useId();
   const name = clipName(clip, t);
   const state = clipState(clip);
-  const isWarned = clip.isFlagged && state === "done";
+  const isWarned = state === "done" && clipInUse(clip)?.isFlagged === true;
   // A warning is told where its fix is, so only the other notes go under the name.
   const nameNote = isWarned ? null : note;
   const shownTake = clip.takes.find((take) => take.id === switchingTo) ?? clipInUse(clip);
