@@ -662,11 +662,67 @@ body.theme-dark .cc-vote-strip {
   font-weight: 700;
 }
 
-.cc-post-tags {
+.cc-post-pet-strips {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  padding: 10px 16px 0;
+}
+
+.cc-post-pet-strip {
+  display: flex;
+  flex: 1 1 200px;
+  align-items: center;
+  gap: 10px;
+  min-inline-size: 0;
+  min-block-size: 64px;
+  padding: 0 16px 0 10px;
+  overflow: hidden;
+  background: var(--cc-stage);
+  color: var(--cc-ink);
+}
+
+button.cc-post-pet-strip:hover {
+  background: var(--cc-pet-ground);
+  color: var(--cc-ink);
+}
+
+/* The pet stands on the strip's lower edge. */
+.cc-post-pet-strip-picture {
+  flex: none;
+  align-self: flex-end;
+  padding-block-start: 8px;
+}
+
+.cc-post-pet-strip-picture > :is(.sprite-frame, .pet-preview-image-shell) {
+  display: block;
+  inline-size: 89px !important;
+  block-size: 96px !important;
+}
+
+.cc-post-pet-strip-name {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-inline-size: 0;
+  font-size: 15px;
+}
+
+.cc-post-pet-strip-name > strong {
+  min-inline-size: 0;
+  overflow: hidden;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cc-post-pet-strip-open {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .cc-post-actions {

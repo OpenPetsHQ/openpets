@@ -1,12 +1,12 @@
 import React, { useState } from "react";
 import {
   IconCheck,
+  IconChevronRight,
   IconDownload,
   IconHeart,
   IconHeartFilled,
   IconLink,
   IconMessageCircle,
-  IconPaw,
   IconPuzzle,
   IconX,
 } from "@tabler/icons-react";
@@ -200,22 +200,32 @@ function MomentPets({ moment, onOpenPet }: {
   );
 }
 
-/** Pets tagged on a post whose picture already fills the card. */
-function TaggedPets({ pets, onOpenPet }: {
+/** Under a post's photos every pet gets a strip in its own color, so nothing covers the photo. */
+function PhotoPostPets({ pets, onOpenPet }: {
   readonly pets: readonly FeedMomentPet[];
   readonly onOpenPet: (pet: PetLinkTarget) => void;
 }) {
+  const { t } = useI18n();
   return (
-    <div className="cc-post-tags">
+    <div className="cc-post-pet-strips">
       {pets.map((pet, index) => (
         <PetLink
           key={`${pet.source}-${pet.id}-${index}`}
           pet={pet}
-          className="cc-feed-moment-pet-pill"
+          className="cc-post-pet-strip"
           onOpenPet={onOpenPet}
         >
-          <IconPaw size={13} aria-hidden="true" />
-          {pet.name}
+          <span className="cc-post-pet-strip-picture"><MomentPetPicture pet={pet} size="detail" /></span>
+          <span className="cc-post-pet-strip-name">
+            <strong>{pet.name}</strong>
+            {pet.format === "motion" && <RarityBadge rarity={pet.rarity} edition={pet.edition} showEdition compact />}
+          </span>
+          {pets.length === 1 && pet.source !== "own" && (
+            <span className="cc-post-pet-strip-open">
+              {t("cc.feed.challenges.seePet")}
+              <IconChevronRight size={16} aria-hidden="true" />
+            </span>
+          )}
         </PetLink>
       ))}
     </div>
@@ -235,7 +245,7 @@ function MomentBody({ moment, onOpenPet, onOpenLightbox }: {
     <>
       {caption && <p className={`cc-feed-caption ${isHeadline ? "is-headline" : ""}`}>{moment.caption}</p>}
       {hasPictures && <PostPictures moment={moment} onOpenLightbox={onOpenLightbox} />}
-      {hasPictures && moment.pets.length > 0 && <TaggedPets pets={moment.pets} onOpenPet={onOpenPet} />}
+      {hasPictures && moment.pets.length > 0 && <PhotoPostPets pets={moment.pets} onOpenPet={onOpenPet} />}
       {!hasPictures && moment.pets.length > 0 && <MomentPets moment={moment} onOpenPet={onOpenPet} />}
     </>
   );
