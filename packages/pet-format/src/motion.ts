@@ -123,6 +123,14 @@ export function hasCompanionBindings(version: MotionVersion): boolean {
   return version !== 1;
 }
 
+/**
+ * Artwork drawn smaller than it is shown is pixel art: every drawn pixel covers
+ * several on screen. It stays sharp-edged, and is drawn looking left.
+ */
+export function isPixelArt(pet: { readonly geometry: { readonly pixelsPerUnit: number }; readonly model?: MotionModel }): boolean {
+  return !pet.model && pet.geometry.pixelsPerUnit < 1;
+}
+
 export interface MotionPetMetadata {
   readonly format: "motion";
   readonly version: MotionVersion;
