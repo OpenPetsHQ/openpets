@@ -70,7 +70,7 @@ export function AboutPanel({
     features.push({
       key: "tricks",
       icon: <IconSparkles />,
-      label: t("cc.getPets.cap.tricks", { count: caps.tricksCount }),
+      label: caps.tricksCount === 1 ? t("cc.getPets.cap.oneTrick") : t("cc.getPets.cap.tricks", { count: caps.tricksCount }),
     });
   }
   if (caps?.care) {

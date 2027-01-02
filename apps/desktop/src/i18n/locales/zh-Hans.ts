@@ -697,6 +697,7 @@ export const zhHans: Messages = {
   "cc.getPets.cap.outfits": "{count} 套服装",
   "cc.getPets.cap.fetch": "接球",
   "cc.getPets.cap.tricks": "{count} 项才艺",
+  "cc.getPets.cap.oneTrick": "1 项才艺",
   "cc.getPets.cap.care": "照料",
   "cc.getPets.stats.downloads": "{count} 次下载",
   "cc.getPets.install.downloading": "正在下载…",

@@ -726,6 +726,7 @@ export const en = {
   "cc.getPets.cap.outfits": "{count} outfits",
   "cc.getPets.cap.fetch": "Fetch",
   "cc.getPets.cap.tricks": "{count} tricks",
+  "cc.getPets.cap.oneTrick": "1 trick",
   "cc.getPets.cap.care": "Care",
   "cc.getPets.stats.downloads": "{count} downloads",
   "cc.getPets.install.downloading": "Downloading…",

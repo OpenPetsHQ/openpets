@@ -697,6 +697,7 @@ export const ja: Messages = {
   "cc.getPets.cap.outfits": "衣装 {count}着",
   "cc.getPets.cap.fetch": "ボール遊び",
   "cc.getPets.cap.tricks": "特技 {count}種",
+  "cc.getPets.cap.oneTrick": "特技 1種",
   "cc.getPets.cap.care": "お世話",
   "cc.getPets.stats.downloads": "{count} ダウンロード",
   "cc.getPets.install.downloading": "ダウンロード中…",

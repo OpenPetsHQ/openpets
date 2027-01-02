@@ -697,6 +697,7 @@ export const ko: Messages = {
   "cc.getPets.cap.outfits": "의상 {count}벌",
   "cc.getPets.cap.fetch": "공 물어오기",
   "cc.getPets.cap.tricks": "재주 {count}개",
+  "cc.getPets.cap.oneTrick": "재주 1개",
   "cc.getPets.cap.care": "돌보기",
   "cc.getPets.stats.downloads": "다운로드 {count}회",
   "cc.getPets.install.downloading": "다운로드 중…",

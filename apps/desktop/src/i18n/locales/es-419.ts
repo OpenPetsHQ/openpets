@@ -697,6 +697,7 @@ export const es419: Messages = {
   "cc.getPets.cap.outfits": "{count} atuendos",
   "cc.getPets.cap.fetch": "Buscar pelota",
   "cc.getPets.cap.tricks": "{count} trucos",
+  "cc.getPets.cap.oneTrick": "1 truco",
   "cc.getPets.cap.care": "Cuidado",
   "cc.getPets.stats.downloads": "{count} descargas",
   "cc.getPets.install.downloading": "Descargando…",

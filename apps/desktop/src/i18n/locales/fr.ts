@@ -697,6 +697,7 @@ export const fr: Messages = {
   "cc.getPets.cap.outfits": "{count} tenues",
   "cc.getPets.cap.fetch": "Balle",
   "cc.getPets.cap.tricks": "{count} tours",
+  "cc.getPets.cap.oneTrick": "1 tour",
   "cc.getPets.cap.care": "Soins",
   "cc.getPets.stats.downloads": "{count} téléchargements",
   "cc.getPets.install.downloading": "Téléchargement…",

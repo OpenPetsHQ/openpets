@@ -697,6 +697,7 @@ export const zhHant: Messages = {
   "cc.getPets.cap.outfits": "{count} 套服裝",
   "cc.getPets.cap.fetch": "撿球",
   "cc.getPets.cap.tricks": "{count} 個才藝",
+  "cc.getPets.cap.oneTrick": "1 個才藝",
   "cc.getPets.cap.care": "照護",
   "cc.getPets.stats.downloads": "{count} 次下載",
   "cc.getPets.install.downloading": "下載中…",
